@@ -1,0 +1,111 @@
+name: Security baseline candidate (temporary)
+
+on:
+  push:
+    branches: [fix/security-baseline-20261203]
+    paths: ['.github/workflows/security-baseline-candidate.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Apply advisory-scoped candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = "fix/security-baseline-20261203"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const config = {"n":"QueenCalifia-CyberAI","manager":"npm","node":"22","dir":"frontend","direct":{"vite":"8.2.4"},"overrides":{"source-map-js":"1.2.2"},"python":true};
+          const file = config.dir === "." ? "package.json" : config.dir + "/package.json";
+          const p = JSON.parse(fs.readFileSync(file, "utf8"));
+          for (const [name, version] of Object.entries(config.direct)) {
+            const section = ["dependencies", "devDependencies"].find(s => p[s] && Object.hasOwn(p[s], name));
+            if (!section) throw new Error("Expected direct dependency missing: " + name);
+            p[section][name] = version;
+          }
+          if (config.workspace) {
+            const path = "pnpm-workspace.yaml";
+            const lines = fs.readFileSync(path, "utf8").split("\n");
+            const start = lines.indexOf("overrides:");
+            if (start < 0) throw new Error("Missing workspace overrides block");
+            for (const [key, version] of Object.entries(config.overrides)) {
+              const entry = "  " + JSON.stringify(key) + ": " + JSON.stringify(version);
+              const index = lines.findIndex((line, i) => i > start && (line.startsWith("  " + key + ":") || line.startsWith("  " + JSON.stringify(key) + ":")));
+              if (index >= 0) lines[index] = entry;
+              else lines.splice(start + 1, 0, entry);
+            }
+            fs.writeFileSync(path, lines.join("\n"));
+          } else if (config.pnpmField) {
+            p.pnpm ??= {};
+            p.pnpm.overrides = { ...p.pnpm.overrides, ...config.overrides };
+          } else {
+            p.overrides = { ...p.overrides, ...config.overrides };
+          }
+          fs.writeFileSync(file, JSON.stringify(p, null, 2) + "\n");
+          if (config.python) {
+            const file = "backend/requirements.txt";
+            let requirements = fs.readFileSync(file, "utf8");
+            for (const [oldPin, newPin] of [["PyJWT==2.13.0", "PyJWT==2.15.0"], ["urllib3==2.7.0", "urllib3==2.8.0"]]) {
+              if (!requirements.split(/\r?\n/).includes(oldPin)) throw new Error("Expected pin missing: " + oldPin);
+              requirements = requirements.replace(oldPin, newPin);
+            }
+            fs.writeFileSync(file, requirements);
+          }
+          NODE
+      - name: Regenerate and verify the lockfile without lifecycle scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd frontend
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Audit candidate with repository severity policy
+        id: audit
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          result=0
+          (cd frontend && npm audit --audit-level=high) || result=1
+          python -m pip install pip-audit
+          pip-audit -r backend/requirements.txt || result=1
+          exit "$result"
+      - name: Commit only the candidate dependency files to the isolated branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = "fix/security-baseline-20261203"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          allowed='frontend/package.json frontend/package-lock.json backend/requirements.txt'
+          while IFS= read -r file; do
+            case " $allowed " in *" $file "*) ;; *) echo "Unexpected tracked change: $file"; exit 1 ;; esac
+          done < <(git diff --name-only)
+          git diff --check
+          git diff --stat
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- frontend/package.json frontend/package-lock.json backend/requirements.txt
+          git diff --cached --quiet && { echo 'No dependency changes'; exit 1; }
+          git commit -m 'fix(security): refresh advisory-affected dependency graph'
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+      - name: Preserve failed audit as a failed candidate gate
+        if: steps.audit.outcome != 'success'
+        run: exit 1
