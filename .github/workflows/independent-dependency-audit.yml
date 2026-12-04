@@ -1,0 +1,41 @@
+name: Independent dependency audit
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  python-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Audit resolved backend and bootstrap dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/qc-app"
+          python -m venv "$RUNNER_TEMP/qc-audit"
+          "$RUNNER_TEMP/qc-app/bin/python" -m pip install -r backend/requirements.txt -r scripts/bootstrap/requirements.txt
+          "$RUNNER_TEMP/qc-audit/bin/python" -m pip install pip-audit==2.9.0
+          site=$("$RUNNER_TEMP/qc-app/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+          "$RUNNER_TEMP/qc-audit/bin/pip-audit" --strict --path "$site"
+  frontend-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+      - name: Audit locked frontend dependencies
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=low
