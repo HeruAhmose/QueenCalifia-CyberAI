@@ -10,6 +10,7 @@ param(
 
     [string]$VmName = '',
     [string]$GuestUser = 'qcadmin',
+    [string]$HyperVGuestIPv4 = '',
     [string]$HyperVKeyPath = (Join-Path $HOME '.ssh\queen-califia-hyperv-control'),
 
     [ValidateSet('gui', 'separate')]
@@ -43,6 +44,18 @@ function Resolve-Hypervisor {
 }
 
 $script:ResolvedHypervisor = Resolve-Hypervisor
+if ($HyperVGuestIPv4) {
+    $parsedAddress = $null
+    if ($script:ResolvedHypervisor -ne 'hyperv' -or
+        -not [System.Net.IPAddress]::TryParse($HyperVGuestIPv4, [ref]$parsedAddress) -or
+        $parsedAddress.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork -or
+        $parsedAddress.ToString() -ne $HyperVGuestIPv4 -or
+        $parsedAddress.GetAddressBytes()[0] -in (0, 127) -or
+        $parsedAddress.GetAddressBytes()[0] -ge 224 -or
+        $HyperVGuestIPv4.StartsWith('169.254.')) {
+        throw 'HyperVGuestIPv4 must be an explicit, canonical unicast IPv4 address for Hyper-V.'
+    }
+}
 if (-not $VmName) {
     $VmName = if ($script:ResolvedHypervisor -eq 'hyperv') {
         'QueenCalifia-Sovereign-Edge-HyperV'
@@ -52,6 +65,9 @@ if (-not $VmName) {
 }
 
 function Get-HyperVIP {
+    # An operator-supplied management address bypasses KVP and neighbor discovery.
+    # Do not silently fall back to a different endpoint if the explicit address fails.
+    if ($HyperVGuestIPv4) { return $HyperVGuestIPv4 }
     $adapter = Get-VMNetworkAdapter -VMName $VmName | Select-Object -First 1
     foreach ($candidate in @($adapter.IPAddresses)) {
         if ($candidate -match '^\d{1,3}(\.\d{1,3}){3}$' -and -not $candidate.StartsWith('169.254.')) {
@@ -108,7 +124,9 @@ function Invoke-HyperVControl {
 
     $ip = Wait-HyperVSSH
     $knownHosts = "$HyperVKeyPath.known_hosts"
-    $sshArgs = @('-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o',"IdentityFile=$HyperVKeyPath",'-o','StrictHostKeyChecking=accept-new','-o',"UserKnownHostsFile=$knownHosts",'-o','ConnectTimeout=5',"$GuestUser@$ip",$Verb)
+    # Explicit addresses require an already independently verified host key.
+    $hostKeyPolicy = if ($HyperVGuestIPv4) { 'StrictHostKeyChecking=yes' } else { 'StrictHostKeyChecking=accept-new' }
+    $sshArgs = @('-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o',"IdentityFile=$HyperVKeyPath",'-o',$hostKeyPolicy,'-o',"UserKnownHostsFile=$knownHosts",'-o','ConnectTimeout=5',"$GuestUser@$ip",$Verb)
     $output = & ssh.exe @sshArgs 2>&1
     $rc = $LASTEXITCODE
     $text = ($output | ForEach-Object { $_.ToString() }) -join "`n"
