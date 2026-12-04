@@ -4,6 +4,8 @@
 
 Version 4.3 | Tamerian Materials | Proprietary
 
+**Public command demonstration:** [Open Queen Califia](https://heruahmose.github.io/QueenCalifia-CyberAI/). The GitHub Pages experience is a static demonstration; connected backend services require a separately configured deployment.
+
 ---
 
 ## Part of TRAI
@@ -17,17 +19,19 @@ gate that names and links all seven lives at
 |---|---|---|---|---|
 | 01 | Skeleton — material sovereignty | Tamerian Materials | U.S. provisional filed | own repo: [`tamerian-materials`](https://github.com/HeruAhmose/tamerian-materials) → tamerian-materials.com |
 | 02 | Heart — biological sovereignty | True Mélange Φ | Formulation set · entity pending | own repo: [`blue-gold-daily`](https://github.com/HeruAhmose/blue-gold-daily) → heruahmose.github.io/blue-gold-daily/layers.html |
-| **03** | **Brain — cognitive sovereignty** | **Queen Califia** | **Demo standing** | **you are here** → queencalifia-cyberai.web.app |
+| **03** | **Brain — cognitive sovereignty** | **Queen Califia** | **Demo standing** | **you are here** → [GitHub Pages](https://heruahmose.github.io/QueenCalifia-CyberAI/) |
 | 04 | Vessels — mobility sovereignty | Mela Nation | EIN filed · early development | a page inside [`trai-portfolio`](https://github.com/HeruAhmose/trai-portfolio) (the estate) — no separate repo |
 | 05 | Skin — identity sovereignty | MeLaNiNa | EIN filed · early development | a page inside [`trai-portfolio`](https://github.com/HeruAhmose/trai-portfolio) (the estate) — no separate repo |
 | 06 | Hands — community reach | TechBridge Collective | Designed · not yet operating | own repo: [`techbridge-collective`](https://github.com/HeruAhmose/techbridge-collective) → techbridge-collective.org |
 | 07 | Lymphatic — regenerative return | The Peoples Foundation | EIN obtained · exemption pending | a page inside [`trai-portfolio`](https://github.com/HeruAhmose/trai-portfolio) (the estate) — no separate repo |
 
-## Production Topology
+## Optional connected deployment topology
+
+The following diagram describes a configured backend-connected deployment, not the static public Pages experience.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                    FIREBASE HOSTING (Frontend)                   │
+│                    CONNECTED FRONTEND HOSTING                    │
 │  Vite/React dashboard · cinematic intro · QC avatar states       │
 │  Cyber Guardian │ Research Companion │ Quant Lab (expert mode)   │
 └───────────────────────────┬─────────────────────────────────────┘
@@ -210,7 +214,7 @@ Notes:
 
 - The repository includes the `sovereignty/` package restored from internal repository history.
 - Playwright smoke tests are optional and require Playwright installed (`pip install playwright`, `playwright install chromium`). They are **not** run by default (`-m "not playwright"` in `pytest.ini`).
-- **Live smoke (production):** set `QC_PLAYWRIGHT_LIVE=1` (defaults dashboard to `https://queencalifia-cyberai.web.app` and API to `https://queencalifia-cyberai.onrender.com`), or set `QC_DASHBOARD_URL` / `QC_API_URL` explicitly. Set `QC_API_KEY` (and optional `QC_ADMIN_KEY`) so tests can fill the dashboard auth panel (`data-testid="qc-auth-*"`) and attach `X-QC-API-Key` to API checks — **never commit keys.** Use `--override-ini="addopts=-q"` when invoking `pytest -m playwright` so the default `not playwright` filter is cleared.
+- **Connected deployment smoke test (legacy defaults):** set `QC_PLAYWRIGHT_LIVE=1` (defaults dashboard to `https://queencalifia-cyberai.web.app` and API to `https://queencalifia-cyberai.onrender.com`), or set `QC_DASHBOARD_URL` / `QC_API_URL` explicitly. Set `QC_API_KEY` (and optional `QC_ADMIN_KEY`) so tests can fill the dashboard auth panel (`data-testid="qc-auth-*"`) and attach `X-QC-API-Key` to API checks — **never commit keys.** Use `--override-ini="addopts=-q"` when invoking `pytest -m playwright` so the default `not playwright` filter is cleared.
 - Run: `pytest tests/test_playwright_smoke.py -m playwright` (targets must respond on `/healthz` and the dashboard URL).
 
 ## Advanced training module (readiness)
@@ -250,6 +254,8 @@ Also: **`scripts/qc_perpetual_learner.py`** (live load, `QC_API_KEY`), **`script
 **Do not** call Anthropic directly from the browser with a secret key — use server-side scripts or a backend proxy. Conversation meta-intents may bypass the external LLM by design; use open-ended scenarios to exercise Claude.
 
 ## Deploy
+
+The public dashboard is published by the GitHub Actions Pages workflow. The commands below describe optional connected deployments; they do not establish that a backend is currently online.
 
 ```bash
 # Backend → Render (uses render.yaml and persistent disk)
