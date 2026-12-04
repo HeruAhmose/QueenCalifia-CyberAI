@@ -76,3 +76,7 @@ jobs:
           chmod +x "${RUNNER_TEMP}/fake-vbox/VBoxManage.exe"
           PATH="${RUNNER_TEMP}/fake-vbox:${PATH}" pwsh -NoLogo -NoProfile -File scripts/edge/windows/qc.ps1 status -Hypervisor virtualbox | tee /tmp/qc-status.txt
           grep -q 'QUEEN_CALIFIA=OFFLINE' /tmp/qc-status.txt
+
+      - name: Hyper-V explicit management address smoke
+        shell: pwsh
+        run: ./scripts/ci/test_hyperv_explicit_management_address.ps1

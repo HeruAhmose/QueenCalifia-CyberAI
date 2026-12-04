@@ -59,7 +59,7 @@ hyperv_install = text(HYPERV_INSTALL)
 require(hyperv_install, "ssh-ed25519", "restrict,command=", "/etc/sudoers.d/queen-califia-hyperv-control", "visudo -cf", "NOPASSWD:")
 
 launcher = text(WINDOWS)
-require(launcher, "#requires -Version 7.0", "ValidateSet('auto', 'hyperv', 'virtualbox')", "QueenCalifia-Sovereign-Edge-HyperV", "Get-VMNetworkAdapter", "Get-NetNeighbor", "Start-VM", "BatchMode=yes", "IdentitiesOnly=yes", "StrictHostKeyChecking=accept-new", "VBoxManage.exe", "TRANSRESET,RDONLYGUEST")
+require(launcher, "#requires -Version 7.0", "ValidateSet('auto', 'hyperv', 'virtualbox')", "QueenCalifia-Sovereign-Edge-HyperV", "Get-VMNetworkAdapter", "Get-NetNeighbor", "Start-VM", "BatchMode=yes", "IdentitiesOnly=yes", "StrictHostKeyChecking=accept-new", "StrictHostKeyChecking=yes", "HyperVGuestIPv4", "if ($HyperVGuestIPv4) { return $HyperVGuestIPv4 }", "VBoxManage.exe", "TRANSRESET,RDONLYGUEST")
 for forbidden in ("--passwordfile", "Read-Host", "SecureString"):
     if forbidden.lower() in launcher.lower():
         raise SystemExit(f"normal Windows launcher must remain noninteractive; found {forbidden}")
