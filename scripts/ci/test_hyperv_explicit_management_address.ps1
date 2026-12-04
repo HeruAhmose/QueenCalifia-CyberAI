@@ -1,8 +1,8 @@
 #requires -Version 7.0
 $ErrorActionPreference = 'Stop'
 $launcher = Join-Path $PSScriptRoot '../edge/windows/qc.ps1'
-$script:probeCount = 0
-$script:sshCount = 0
+$global:QCExplicitTestProbeCount = 0
+$global:QCExplicitTestSshCount = 0
 function Get-VM {
     [CmdletBinding()] param([string]$Name)
     [pscustomobject]@{ State = 'Running' }
@@ -12,7 +12,7 @@ function Get-NetNeighbor { throw 'Explicit address must bypass neighbor discover
 function Test-NetConnection {
     [CmdletBinding()] param([string]$ComputerName, [int]$Port, [string]$InformationLevel)
     if ($ComputerName -ne '192.0.2.2' -or $Port -ne 22) { throw 'Unexpected endpoint' }
-    $script:probeCount++
+    $global:QCExplicitTestProbeCount++
     return $true
 }
 function ssh.exe {
@@ -22,7 +22,7 @@ function ssh.exe {
         'IdentitiesOnly=yes' -notin $args -or
         'qcadmin@192.0.2.2' -notin $args -or
         $args[-1] -ne 'STATUS') { throw 'Unexpected SSH security contract' }
-    $script:sshCount++
+    $global:QCExplicitTestSshCount++
     $global:LASTEXITCODE = 78
     'CONTROL_PLANE=systemd-hyperv-v1'
     'QUEEN_CALIFIA=BLOCKED'
@@ -30,7 +30,7 @@ function ssh.exe {
 $key = New-TemporaryFile
 try {
     & $launcher -Action status -Hypervisor hyperv -HyperVGuestIPv4 192.0.2.2 -HyperVKeyPath $key.FullName
-    if ($script:probeCount -ne 1 -or $script:sshCount -ne 1) { throw 'Explicit endpoint not exercised exactly once' }
+    if ($global:QCExplicitTestProbeCount -ne 1 -or $global:QCExplicitTestSshCount -ne 1) { throw 'Explicit endpoint not exercised exactly once' }
     $rejected = $false
     try {
         & $launcher -Action status -Hypervisor hyperv -HyperVGuestIPv4 '127.0.0.1' -HyperVKeyPath $key.FullName
@@ -38,8 +38,9 @@ try {
         if ($_.Exception.Message -notlike '*canonical unicast IPv4*') { throw }
         $rejected = $true
     }
-    if (-not $rejected -or $script:sshCount -ne 1) { throw 'Invalid endpoint was not rejected' }
+    if (-not $rejected -or $global:QCExplicitTestSshCount -ne 1) { throw 'Invalid endpoint was not rejected' }
     'HYPERV_EXPLICIT_MANAGEMENT_ADDRESS=PASS'
 } finally {
     Remove-Item -LiteralPath $key.FullName -Force
+    Remove-Variable QCExplicitTestProbeCount, QCExplicitTestSshCount -Scope Global -ErrorAction SilentlyContinue
 }
