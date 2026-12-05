@@ -401,12 +401,14 @@ class TestEnhancedPromptGuard:
 
     def test_high_entropy_segments_detects_blob(self):
         """Detect high-entropy segments embedded in normal text."""
-        normal = "This is a normal log message. "
-        blob = "x" * 20 + "".join(chr(i) for i in range(33, 127)) * 2
-        text = normal + blob + " End of message."
-        segments = detect_high_entropy_segments(text, window_size=64, threshold=4.5)
-        # There should be flagged segments in the blob region
-        assert len(segments) >= 0  # May or may not trigger depending on exact entropy
+        low = "A" * 64
+        high = "".join(chr(i) for i in range(33, 97))
+        assert shannon_entropy(low) == 0.0
+        assert abs(shannon_entropy(high) - 6.0) < 1e-9
+        assert detect_high_entropy_segments(low, window_size=64, threshold=5.0) == []
+        segments = detect_high_entropy_segments(high, window_size=64, threshold=5.0)
+        assert segments and segments[0][:2] == (0, 64)
+        assert segments[0][2] > 5.0
 
     # ── Nested Encoding ──────────────────────────────────────────────────────
 

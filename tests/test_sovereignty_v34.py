@@ -539,3 +539,106 @@ class TestLegacyHMAC:
         tb = s.sign("act-2", "h", "admin_b", "admin")
         result = s.verify_dual("act-2", "h", ta, tb)
         assert result.approved
+
+
+class TestAuditFirstFailClosed:
+    """Isolated regression cases; every dispatch is an in-memory callback."""
+
+    @staticmethod
+    def recommendation():
+        return ActionRequest(
+            decision=ModelDecision(
+                action=ProposedAction.recommend, confidence=0.8,
+                summary="synthetic", rationale="fixture",
+            ),
+            actor_role="analyst", environment="dev", tenant_id="test",
+            dry_run=False,
+        )
+
+    @staticmethod
+    def executor(events, chain, store=None, registry=None):
+        def dispatch(_request):
+            events.append("dispatch")
+            return {"mock": True}
+
+        return SovereigntyExecutor(
+            audit_write_fn=lambda record: events.append(record["outcome"]),
+            action_dispatch_fn=dispatch,
+            approval_store=store if store is not None else InMemoryApprovalStore(),
+            key_registry=registry if registry is not None else KeyRegistry(),
+            audit_chain=chain,
+            idempotency_check_fn=lambda _request: False,
+        )
+
+    class BrokenChain(AuditChain):
+        def append(self, record):
+            raise OSError("synthetic audit-chain failure")
+
+    def test_recommendation_chain_failure_is_explicit_block(self):
+        events = []
+        with pytest.raises(SovereigntyError, match="Audit chain append failed") as err:
+            self.executor(events, self.BrokenChain()).execute(self.recommendation())
+        assert err.value.policy_rule == "AUDIT_CHAIN_FAILURE_BLOCK"
+        assert "dispatch" not in events
+
+    @pytest.mark.parametrize("dry_run", [False, True], ids=["containment", "dry_run"])
+    def test_authorized_containment_chain_failure_blocks(
+        self, store, registry, alice, bob, decision, dhash, dry_run, monkeypatch,
+    ):
+        monkeypatch.setenv("QC_CONTAINMENT_MODE", "approval")
+        monkeypatch.setenv("QC_REQUIRE_HYBRID_SIGNATURES", "0")
+        record = store.create(tenant_id="t1", decision_hash=dhash, requested_by="carol")
+        for user in (alice, bob):
+            store.add_signature(record.approval_id, _sign(user, dhash, record.nonce))
+        events = []
+        executor = self.executor(events, self.BrokenChain(), store, registry)
+        with pytest.raises(SovereigntyError, match="Audit chain append failed") as err:
+            executor.execute(_req(decision, approval_id=record.approval_id, dry_run=dry_run))
+        assert err.value.policy_rule == "AUDIT_CHAIN_FAILURE_BLOCK"
+        assert "dispatch" not in events
+
+    def test_denial_remains_denial_when_chain_unavailable(self):
+        events = []
+        request = ActionRequest(
+            decision=ModelDecision(
+                action=ProposedAction.contain_host, confidence=0.99,
+                summary="synthetic", rationale="fixture",
+            ),
+            actor_role="viewer", environment="prod", tenant_id="test", dry_run=False,
+        )
+        with pytest.raises(SovereigntyError, match="Policy denied"):
+            self.executor(events, self.BrokenChain()).execute(request)
+        assert "dispatch" not in events
+
+    def test_postdispatch_chain_failure_preserves_executed_status(self, caplog):
+        class CompletionBrokenChain(AuditChain):
+            def append(self, record):
+                if record["outcome"] == "EXECUTED":
+                    raise OSError("synthetic completion failure")
+                return super().append(record)
+
+        events = []
+        chain = CompletionBrokenChain()
+        with caplog.at_level("CRITICAL"):
+            result = self.executor(events, chain).execute(self.recommendation())
+        assert result["status"] == "executed"
+        assert events.count("dispatch") == 1
+        assert "AUDIT_CHAIN_APPEND_FAILED" in caplog.text
+        assert chain.length == 1
+
+    def test_normal_audit_chain_precedes_dispatch(self):
+        events = []
+        chain = AuditChain()
+
+        def dispatch(_request):
+            assert chain.length == 1
+            assert chain.verify() == (True, None)
+            events.append("dispatch")
+            return {"mock": True}
+
+        executor = self.executor(events, chain)
+        executor.action_dispatch_fn = dispatch
+        assert executor.execute(self.recommendation())["status"] == "executed"
+        assert events == ["EXECUTING", "dispatch", "EXECUTED"]
+        assert chain.length == 2
+        assert chain.verify() == (True, None)
