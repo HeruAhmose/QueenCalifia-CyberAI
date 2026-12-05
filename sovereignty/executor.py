@@ -305,7 +305,13 @@ class SovereigntyExecutor:
         try:
             self.audit_chain.append(record)
         except Exception as exc:
-            logger.warning("sovereignty.audit_chain_append_failed: %s", exc)
+            logger.critical("sovereignty.AUDIT_CHAIN_APPEND_FAILED: outcome=%s error=%s", outcome, exc)
+            # Do not dispatch (or report a successful dry run) without a pre-action chain record.
+            if outcome in ("EXECUTING", "DRY_RUN"):
+                raise SovereigntyError(
+                    "Audit chain append failed — action blocked for safety",
+                    policy_rule="AUDIT_CHAIN_FAILURE_BLOCK",
+                ) from exc
 
         try:
             self.audit_write_fn(record)
