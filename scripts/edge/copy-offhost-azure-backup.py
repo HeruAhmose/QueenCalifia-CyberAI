@@ -41,8 +41,20 @@ def require_closed() -> None:
 def stage_source(name: str, work: Path) -> tuple[Path, str]:
     if not ARCHIVE.fullmatch(name):
         raise ValueError("Expected canonical encrypted host-state archive basename")
-    source = BACKUPS / name
-    manifest = Path(str(source) + ".sha256")
+    # Select a canonical entry from the trusted backup directory. The CLI name
+    # is an equality selector, never a component of a local filesystem path.
+    subprocess.run(["sudo", "test", "-d", str(BACKUPS)], check=True)
+    subprocess.run(["sudo", "test", "!", "-L", str(BACKUPS)], check=True)
+    entries = subprocess.check_output(
+        ["sudo", "find", str(BACKUPS), "-maxdepth", "1", "-type", "f",
+         "-name", "edge-state-*.tar.age", "-printf", "%f\\0"], text=True
+    ).split("\0")
+    selected = next((entry for entry in entries
+                     if ARCHIVE.fullmatch(entry) and entry == name), None)
+    if selected is None:
+        raise ValueError("Archive not found in canonical backup directory")
+    source = BACKUPS / selected
+    manifest = BACKUPS / (selected + ".sha256")
     for path in (source, manifest):
         subprocess.run(["sudo", "test", "-f", str(path)], check=True)
         subprocess.run(["sudo", "test", "!", "-L", str(path)], check=True)
@@ -51,16 +63,16 @@ def stage_source(name: str, work: Path) -> tuple[Path, str]:
         raise ValueError("Invalid source manifest")
     if fields[1] not in (name, str(source)):
         raise ValueError("Manifest names a different archive")
-    staged = work / name
+    staged = work / "source.tar.age"
     with staged.open("xb") as stream:
         subprocess.run(["sudo", "cat", str(source)], stdout=stream, check=True)
     return staged, fields[0]
 
 
 def verify_transfer(source: Path, expected: str, account: str, share: str,
-                    work: Path, run=subprocess.run) -> dict:
+                    work: Path, *, archive_name: str, run=subprocess.run) -> dict:
     base = endpoint(account, share)
-    if not ARCHIVE.fullmatch(source.name) or not DIGEST.fullmatch(expected):
+    if not ARCHIVE.fullmatch(archive_name) or not DIGEST.fullmatch(expected):
         raise ValueError("Invalid archive name or digest")
     if source.is_symlink() or not source.is_file():
         raise ValueError("Source must be a regular file")
@@ -70,7 +82,7 @@ def verify_transfer(source: Path, expected: str, account: str, share: str,
     if sha256(source) != expected:
         raise ValueError("Source SHA-256 mismatch")
     size = source.stat().st_size
-    remote = f"{base}/{uuid.uuid4()}-{source.name}"
+    remote = f"{base}/{uuid.uuid4()}-{archive_name}"
     downloaded = work / "readback.tar.age"
     if downloaded.exists() or downloaded.is_symlink():
         raise ValueError("Read-back destination already exists")
@@ -86,7 +98,7 @@ def verify_transfer(source: Path, expected: str, account: str, share: str,
     return {
         "schema": "queen-califia-azure-offhost-backup-evidence-v1",
         "verified_at_utc": datetime.now(timezone.utc).isoformat(),
-        "source_archive": source.name,
+        "source_archive": archive_name,
         "remote_object": remote,
         "source_sha256": expected,
         "downloaded_sha256": actual,
@@ -126,7 +138,8 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="transfer-", dir=evidence_dir) as tmp:
         work = Path(tmp)
         source, expected = stage_source(args.archive, work)
-        evidence = verify_transfer(source, expected, args.account, args.share, work)
+        evidence = verify_transfer(source, expected, args.account, args.share, work,
+                                   archive_name=args.archive)
         require_closed()
         path = evidence_dir / "verification.json"
         with path.open("x", encoding="utf-8") as stream:
