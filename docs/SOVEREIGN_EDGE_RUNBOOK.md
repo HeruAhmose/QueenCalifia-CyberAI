@@ -88,7 +88,7 @@ The following must remain false until their own evidence exists:
 - production cutover
 - HA, multi-replica API, read-only-rootfs conversion, legacy-storage retirement
 
-Historical Render `backend/data/qc_scans.db` remains `unrecoverable-unverified`. Never synthesize it as empty or absent.
+Historical Render `backend/data/qc_scans.db` is formally dispositioned as unrecoverable through provider evidence and explicit operator approval. Never synthesize it as empty or absent.
 
 ## 0. Hyper-V production-candidate contract
 
@@ -159,7 +159,7 @@ Do not mark final production-host `pki_generated` or `authority_verified` merely
 
 Application runtime uses the pooled TLS endpoint. Migration, manifest, `pg_dump`, and restore evidence use the direct TLS endpoint.
 
-The independent source/restore manifest equality and encrypted backup/restore proof are already recorded in the v2 deployment ledger. This does **not** imply that historical-source migration is complete: the Render container-local `qc_scans.db` remains unresolved.
+The independent source/restore manifest equality and encrypted backup/restore proof are already recorded in the v2 deployment ledger. This does **not** imply that historical-source migration is complete: the Render container-local `qc_scans.db` is formally dispositioned, not recovered or migrated.
 
 ## 5. Cloudflare Tunnel
 
@@ -209,12 +209,12 @@ This proof must never be interpreted as API health, Celery completion, scanner P
 The suspended Render container-local source remains:
 
 ```text
-unrecoverable-unverified
+formally-dispositioned
 ```
 
 Do not synthesize an empty replacement, do not mark it `verified_absent`, and do not retire retained Render evidence unless provider-backed recovery/disposition evidence becomes available.
 
-Because of this unresolved historical source, `postgresql.production_migration_verified` remains false even though the current Neon database backup/restore and manifest proofs are valid.
+Because the historical source was not recovered or migrated, `postgresql.production_migration_verified` remains false even though the current Neon database backup/restore and manifest proofs are valid.
 
 ## 8. Encrypted PostgreSQL backup and independent restore
 
