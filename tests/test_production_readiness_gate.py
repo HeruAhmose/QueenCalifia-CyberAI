@@ -168,3 +168,10 @@ def test_formal_disposition_requires_review_and_preserves_loss_truth() -> None:
     state = copy.deepcopy(baseline)
     state["postgresql"]["production_migration_verified"] = True
     assert gate in {item["gate"] for item in readiness.evaluate("authorization", state, load_topology())["blockers"]}
+
+
+def test_strict_boolean_readiness() -> None:
+    for required in (True, False):
+        for observed in (True, False, 1, 0, 1.0, 0.0, "true", "false", None, [], {}):
+            result = readiness.check("synthetic", observed, required, "test")
+            assert result["ready"] is (observed is required), (observed, required)

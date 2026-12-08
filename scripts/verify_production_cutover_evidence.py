@@ -163,7 +163,7 @@ def _validate_dispositions(
                 _fail(
                     f"disposition {kind} must preserve verified source absence rather than claim migration"
                 )
-            if "evidence_sha256" in entry or entry.get("verified") is True:
+            if "evidence_sha256" in entry or ("verified" in entry and entry["verified"] is not False):
                 _fail(f"absent disposition {kind} must not claim migration evidence")
         else:
             _require_true(entry.get("verified"), f"disposition {kind}.verified")
@@ -179,7 +179,7 @@ def _validate_dispositions(
 def _validate_bundle(bundle: Any) -> dict[str, Any]:
     bundle = _require_dict(bundle, "evidence")
     _reject_secrets(bundle)
-    if bundle.get("kind") != KIND or bundle.get("version") != VERSION:
+    if bundle.get("kind") != KIND or type(bundle.get("version")) is not int or bundle.get("version") != VERSION:
         _fail("unsupported production cutover evidence bundle")
     if bundle.get("environment") != "production":
         _fail("evidence.environment must be production")

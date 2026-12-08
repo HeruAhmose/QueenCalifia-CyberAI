@@ -49,7 +49,7 @@ def validate_request(request: dict[str, Any], evidence_records: list[dict[str, A
         "production_migration_verified": False,
     }
     for key, expected in exact.items():
-        if request.get(key) != expected:
+        if type(request.get(key)) is not type(expected) or request.get(key) != expected:
             errors.append(f"{key} must equal {expected!r}")
 
     observed_at = request.get("provider_evidence_observed_at_utc")

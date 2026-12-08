@@ -26,7 +26,7 @@ def load_json(path: Path) -> dict[str, Any]:
 def check(gate: str, observed: Any, required: Any, scope: str) -> dict[str, Any]:
     return {
         "gate": gate,
-        "ready": observed == required,
+        "ready": type(observed) is type(required) and observed == required,
         "observed": observed,
         "required": required,
         "scope": scope,

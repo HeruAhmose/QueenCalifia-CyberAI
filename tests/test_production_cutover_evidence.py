@@ -219,3 +219,22 @@ def test_whole_database_manifest_detects_post_manifest_mutation():
     finally:
         with psycopg.connect(url) as conn:
             conn.execute(sql.SQL("DROP TABLE IF EXISTS {}").format(table_ident))
+
+
+def test_cutover_requires_integer_schema_version():
+    for value in (True, 1.0, "1", None):
+        bundle = _bundle()
+        bundle["version"] = value
+        with pytest.raises(RuntimeError):
+            verify_evidence_bundle(bundle)
+
+
+def test_absent_source_rejects_malformed_verified_values():
+    for value in (True, 1, 0, 1.0, 0.0, "true", "false", None, [], {}):
+        bundle = _bundle()
+        _mark_source_absent(bundle, "live-scanner-db", "live-scanner")
+        for entry in bundle["dispositions"]:
+            if entry["kind"] == "live-scanner":
+                entry["verified"] = value
+        with pytest.raises(RuntimeError):
+            verify_evidence_bundle(bundle)
