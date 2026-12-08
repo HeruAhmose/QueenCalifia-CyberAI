@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 MODE="${1:---preauth}"
 case "$MODE" in
@@ -25,8 +26,15 @@ set -a
 set +a
 compose=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
 
-"${compose[@]}" config >/tmp/qc-edge-compose.rendered.yml
-if grep -Eq '^[[:space:]]+ports:' /tmp/qc-edge-compose.rendered.yml; then
+# Compose output can contain credentials. Never use shared predictable paths.
+scratch="$(mktemp -d /tmp/qc-runtime.XXXXXXXX)"
+trap 'rm -rf -- "$scratch"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+rendered_compose="$scratch/compose.rendered.yml"
+"${compose[@]}" config >"$rendered_compose"
+if grep -Eq '^[[:space:]]+ports:' "$rendered_compose"; then
   echo "refusing Sovereign Edge runtime with published host ports" >&2
   exit 3
 fi
@@ -51,12 +59,12 @@ done
 # mTLS is mandatory: CA trust without a client certificate must not authenticate.
 if docker exec queen-califia-valkey valkey-cli --tls \
   --cacert /run/valkey-pki/ca.crt \
-  -h 127.0.0.1 -p 6379 ping >/tmp/qc-edge-no-client-cert.out 2>/tmp/qc-edge-no-client-cert.err; then
+  -h 127.0.0.1 -p 6379 ping >"$scratch/no-client-cert.out" 2>"$scratch/no-client-cert.err"; then
   echo "Valkey TLS unexpectedly accepted a client without a client certificate" >&2
   exit 5
 fi
 
-if docker exec queen-califia-valkey valkey-cli -h 127.0.0.1 -p 6379 ping >/tmp/qc-edge-plaintext.out 2>/tmp/qc-edge-plaintext.err; then
+if docker exec queen-califia-valkey valkey-cli -h 127.0.0.1 -p 6379 ping >"$scratch/plaintext.out" 2>"$scratch/plaintext.err"; then
   echo "plaintext Valkey unexpectedly accepted a request" >&2
   exit 5
 fi
@@ -120,7 +128,7 @@ fi
 mkdir -p "$ROOT/evidence"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 evidence="$ROOT/evidence/runtime-${stamp}.json"
-MODE="$MODE" EVIDENCE="$evidence" ROOT="$ROOT" ENV_FILE="$ENV_FILE" COMPOSE_FILE="$COMPOSE_FILE" python3 - <<'PY'
+MODE="$MODE" EVIDENCE="$evidence" ROOT="$ROOT" ENV_FILE="$ENV_FILE" COMPOSE_FILE="$COMPOSE_FILE" RENDERED_COMPOSE="$rendered_compose" python3 - <<'PY'
 import datetime
 import hashlib
 import json
@@ -175,7 +183,7 @@ for name in ("queen-califia-valkey", "queen-califia-api", "queen-califia-worker"
         running_application_containers.append(name)
 
 repo_status = subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True, check=True)
-compose = pathlib.Path("/tmp/qc-edge-compose.rendered.yml").read_bytes()
+compose = pathlib.Path(os.environ["RENDERED_COMPOSE"]).read_bytes()
 cert_fingerprints = {
     name: fingerprint(pki / f"{name}.crt")
     for name in ("ca", "server", "health", "api", "worker")
