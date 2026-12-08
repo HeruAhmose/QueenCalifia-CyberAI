@@ -15,7 +15,7 @@ Neon PostgreSQL 18 remains the authoritative application datastore. Valkey is lo
 - one frontend container
 - one private Caddy reverse proxy on Docker port 8080 only
 - one `cloudflared` connector using a named remotely-managed tunnel
-- one Valkey 9.1.1 container on an internal Docker network
+- one Valkey 9.1.4 target container on an internal Docker network
 - Valkey plaintext listener disabled (`port 0`)
 - Valkey TLS listener on 6379 with mandatory client certificates
 - Valkey AOF persistence (`appendonly yes`, `appendfsync everysec`)
@@ -134,6 +134,8 @@ The Ubuntu guest should retain default-deny inbound policy and expose SSH only t
 Guest UFW evidence is useful candidate evidence, but `host.firewall_default_deny_incoming_verified` in the deployment ledger remains reserved for the final production-host trust boundary.
 
 ## 3. Valkey mTLS
+
+The Compose target is Valkey 9.1.4. The historical deployment ledger and its authority evidence still refer to the observed 9.1.1 runtime until a separate controlled upgrade and fresh authority review are completed. Do not recreate the live queue as part of source synchronization.
 
 Valkey remains private task infrastructure and must satisfy the indivisible queue contract:
 
