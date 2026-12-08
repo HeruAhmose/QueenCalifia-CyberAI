@@ -151,7 +151,19 @@
     "off_host_encrypted_copy_required": true,
     "off_host_encrypted_copy_verified": false,
     "off_host_evidence_path": null,
-    "off_host_evidence_sha256": null
+    "off_host_evidence_sha256": null,
+    "december_recovery_evidence": {
+      "schema": "queen-califia-azure-offhost-backup-evidence-v1",
+      "verification_sha256": "a2191a91856ca3d54e53d26b25156d301042fddf4faae2e15e966b1069c27d29",
+      "archive_sha256": "3d2436a8008c1a8d01420eb5a1be73e4105f25079bdde2d763bb4a06f3e150de",
+      "archive_bytes": 275441496,
+      "isolated_valkey_restore_transcript_sha256": "146481777d5f3ee25de1a971930d84f067f4aeacd92c39cc3708ef03c8ca769b",
+      "transport": "azure-files-https",
+      "evidence_origin": "operator-reported-local-verifier-results",
+      "independent_key_custody_verified": false,
+      "full_host_restore_verified": false,
+      "review_status": "pending-storage-policy-and-recovery-custody-review"
+    }
   },
   "runtime": {
     "authorization_gate": "/srv/queen-califia/app/cutover/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED",
@@ -179,7 +191,18 @@
       "captured": false,
       "reason": "Render workspace was suspended before the container-local source could be captured or verified absent.",
       "operator_context": "Operator reports that the one-click remediation and full brain-to-brain integration never completed successfully before Render suspension, so the historical database is expected to contain no meaningful production data; this observation is not provider-backed proof of absence, capture, or migration.",
-      "policy": "Render is historical context only and is not deployment authority. Do not synthesize absence, do not delete related retained evidence, and revise status only if provider-backed recovery or disposition evidence becomes available."
+      "policy": "Render is historical context only and is not deployment authority. Do not synthesize absence, do not delete related retained evidence, and revise status only if provider-backed recovery or disposition evidence becomes available.",
+      "disposition_review_evidence": {
+        "verification_sha256": "525fe8cb364de1a63367758989c5c242232720237b45f21b24e41402221d0b12",
+        "provider_evidence_sha256": "5a5423456c1a013c697a0685026a4ff13ce24852b4f43ce17a25934800b05c7e",
+        "provider_response_date": "2026-08-24",
+        "provider_recovery_unavailable": true,
+        "provider_correspondence_reviewed": true,
+        "verified_absent": false,
+        "captured": false,
+        "production_migration_verified": false,
+        "human_disposition_approved": false
+      }
     }
   }
 }
