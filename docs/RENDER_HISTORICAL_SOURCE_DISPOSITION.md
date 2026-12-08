@@ -6,13 +6,7 @@ The suspended Render container-local historical source remains:
 /opt/render/project/src/backend/data/qc_scans.db
 ```
 
-with authoritative status:
-
-```text
-unrecoverable-unverified
-```
-
-This procedure exists only for a future **formal evidence-backed disposition review** if retained Render/provider evidence establishes that recovery is unavailable. It does not treat the source as empty, absent, captured, or migrated.
+The Sovereign Edge ledger disposition is `formally-dispositioned` following provider corroboration and explicit operator approval. The historical pre-disposition status was `unrecoverable-unverified`. The original review request and verifier contract below remain historical evidence; do not regenerate or overwrite them. It does not treat the source as empty, absent, captured, or migrated.
 
 ## Evidence boundary
 
@@ -114,7 +108,7 @@ RENDER_SOURCE_AUTHORIZATION_UPDATED=NO
 
 A successful verifier result does **not** prove the contents of the provider evidence are truthful and does not change the deployment ledger. It proves only that a structurally complete, immutable-hashable dossier exists and preserves the required historical semantics.
 
-Before any protected PR changes the historical-source status to `formally-dispositioned`, a human reviewer must inspect the retained provider evidence itself and confirm it supports the requested disposition.
+The December review independently read the original provider correspondence and preceding service-specific request. The operator rechecked the retained evidence hashes and explicitly approved the bounded disposition. The ledger and CI record the exact evidence references; the original verifier remains review-only.
 
 That protected PR must preserve:
 
