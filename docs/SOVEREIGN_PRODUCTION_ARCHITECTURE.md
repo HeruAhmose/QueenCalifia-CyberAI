@@ -23,7 +23,7 @@ Hyper-V: QueenCalifia-Sovereign-Edge-HyperV
       +-- Celery worker: one replica
       +-- Caddy origin
       +-- cloudflared connector
-      +-- Valkey 9.1.1, private Docker network, TLS + mutual TLS, AOF
+      +-- Valkey 9.1.4 target, private Docker network, TLS + mutual TLS, AOF
       |
       +--> Neon PostgreSQL 18 over TLS
 ```
@@ -54,7 +54,7 @@ Neon PostgreSQL 18 is authoritative application state. Application traffic uses 
 
 ### Queue
 
-Valkey 9.1.1 is self-hosted inside the sovereign edge private Docker network. It requires TLS and mutual TLS, refuses plaintext, uses AOF persistence, is not Internet exposed, and is not authoritative application state.
+The Valkey 9.1.4 Compose target is self-hosted inside the sovereign edge private Docker network. Historical live authority evidence is for 9.1.1 until a controlled upgrade and fresh verification. The target requires TLS and mutual TLS, refuses plaintext, uses AOF persistence, is not Internet exposed, and is not authoritative application state.
 
 ### Source
 
