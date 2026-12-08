@@ -186,7 +186,7 @@
   "historical_sources": {
     "render_live_scanner_qc_scans_db": {
       "former_path": "/opt/render/project/src/backend/data/qc_scans.db",
-      "status": "unrecoverable-unverified",
+      "status": "formally-dispositioned",
       "verified_absent": false,
       "captured": false,
       "reason": "Render workspace was suspended before the container-local source could be captured or verified absent.",
@@ -201,7 +201,11 @@
         "verified_absent": false,
         "captured": false,
         "production_migration_verified": false,
-        "human_disposition_approved": false
+        "human_disposition_approved": true,
+        "prior_status": "unrecoverable-unverified",
+        "approval_scope": "historical-source-disposition-only",
+        "approval_statement": "Operator explicitly approves formal disposition of the unrecoverable Render historical source; verified_absent=false, captured=false, production_migration_verified=false, production_authorized=false.",
+        "verification_path": "/srv/queen-califia/evidence/render-source-disposition/verification.json"
       }
     }
   }
