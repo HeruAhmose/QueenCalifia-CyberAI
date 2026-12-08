@@ -105,7 +105,7 @@ jobs:
           set +e
           network_output="$(docker run --rm --user 10001:10001 --network queen-califia-queue \
             -v "${RUNNER_TEMP}/qc-edge/pki/valkey:/run/valkey-pki:ro" \
-            valkey/valkey:9.1.1-alpine3.24 \
+            valkey/valkey:9.1.4-alpine3.24 \
             valkey-cli --tls --cacert /run/valkey-pki/ca.crt \
               --cert /run/valkey-pki/health.crt --key /run/valkey-pki/health.key \
               -h valkey -p 6379 ping 2>&1)"
@@ -120,7 +120,7 @@ jobs:
 
           echo "PLAINTEXT_NEGATIVE_BEGIN"
           set +e
-          plaintext_output="$(docker run --rm --network queen-califia-queue valkey/valkey:9.1.1-alpine3.24 \
+          plaintext_output="$(docker run --rm --network queen-califia-queue valkey/valkey:9.1.4-alpine3.24 \
             valkey-cli -h valkey -p 6379 ping 2>&1)"
           plaintext_rc=$?
           set -e
@@ -137,4 +137,25 @@ jobs:
             echo "Valkey AOF manifest not created" >&2
             exit 1
           }
+          echo "AOF_RESTART_PROBE_BEGIN"
+          cli() {
+            docker exec queen-califia-valkey valkey-cli --raw --tls \
+              --cacert /run/valkey-pki/ca.crt \
+              --cert /run/valkey-pki/health.crt --key /run/valkey-pki/health.key \
+              -h 127.0.0.1 -p 6379 "$@"
+          }
+          test "$(cli SET qc:ci:patch-persistence verified NX)" = OK
+          test "$(cli GET qc:ci:patch-persistence)" = verified
+          docker stop --timeout 30 queen-califia-valkey
+          test "$(docker inspect -f '{{.State.ExitCode}}' queen-califia-valkey)" = 0
+          docker start queen-califia-valkey
+          for _ in $(seq 1 30); do
+            status="$(docker inspect -f '{{.State.Health.Status}}' queen-califia-valkey)"
+            [ "$status" = healthy ] && break
+            sleep 2
+          done
+          test "$(docker inspect -f '{{.State.Health.Status}}' queen-califia-valkey)" = healthy
+          test "$(cli GET qc:ci:patch-persistence)" = verified
+          test "$(cli DEL qc:ci:patch-persistence)" = 1
+          echo "SOVEREIGN_EDGE_VALKEY_AOF_RESTART_PROOF=PASS"
           echo "SOVEREIGN_EDGE_VALKEY_PROOF=PASS"
