@@ -54,7 +54,7 @@ Neon PostgreSQL 18 is authoritative application state. Application traffic uses 
 
 ### Queue
 
-The Valkey 9.1.4 Compose target is self-hosted inside the sovereign edge private Docker network. Historical live authority evidence is for 9.1.1 until a controlled upgrade and fresh verification. The target requires TLS and mutual TLS, refuses plaintext, uses AOF persistence, is not Internet exposed, and is not authoritative application state.
+The Valkey 9.1.4 Compose target is self-hosted inside the sovereign edge private Docker network. The December 2026 ledger records the 9.1.4 preauthorization runtime and renewed cross-host authority, with historical 9.1.1 authority retained. The evidence is limited to the queue; production authorization and physical-host reboot remain open requirements. The target requires TLS and mutual TLS, refuses plaintext, uses AOF persistence, is not Internet exposed, and is not authoritative application state.
 
 ### Source
 

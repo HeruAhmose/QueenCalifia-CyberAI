@@ -29,15 +29,27 @@
     "final_host_evidence": {
       "schema": "queen-califia-hyperv-final-host-evidence-v2",
       "architecture": "windows-physical-host-with-hyperv-ubuntu-guest",
-      "path": "C:\\ProgramData\\QueenCalifia\\evidence\\hyperv-final-host\\hyperv-final-host-v2-20260821T095153Z.json",
-      "sha256": "da9f6d5396d4b155876687de9c5a256e1b569f8df37442aa81499721aecbe8bc",
-      "git_head": "4f2f6949a723ed034db3ccd7196b77c8df3ae99c",
+      "path": "C:\\ProgramData\\QueenCalifia\\evidence\\hyperv-final-host\\hyperv-final-host-v2-20261208T015716Z.json",
+      "sha256": "21a7a6941dd52369c8ddea3d332262417e155d2b9454c05a008a88cd941589e9",
+      "git_head": "cd8f27714599f314ad34c74e1f66cfa281b624b8",
       "vm_id": "b7a57ed1-4245-454f-b004-9f38196b80aa",
       "automated_host_evidence_ready_for_review": true,
       "manual_controls": "BIOS_AND_UPS_REQUIRED"
     },
     "api_replicas": 1,
-    "worker_replicas": 1
+    "worker_replicas": 1,
+    "prior_final_host_evidence": [
+      {
+        "schema": "queen-califia-hyperv-final-host-evidence-v2",
+        "architecture": "windows-physical-host-with-hyperv-ubuntu-guest",
+        "path": "C:\\ProgramData\\QueenCalifia\\evidence\\hyperv-final-host\\hyperv-final-host-v2-20260821T095153Z.json",
+        "sha256": "da9f6d5396d4b155876687de9c5a256e1b569f8df37442aa81499721aecbe8bc",
+        "git_head": "4f2f6949a723ed034db3ccd7196b77c8df3ae99c",
+        "vm_id": "b7a57ed1-4245-454f-b004-9f38196b80aa",
+        "automated_host_evidence_ready_for_review": true,
+        "manual_controls": "BIOS_AND_UPS_REQUIRED"
+      }
+    ]
   },
   "ingress": {
     "provider": "cloudflare-tunnel",
@@ -78,7 +90,7 @@
   },
   "queue": {
     "provider": "self-hosted-valkey",
-    "version": "9.1.1",
+    "version": "9.1.4",
     "scope": "host-local-private-docker-network",
     "authoritative_application_state": false,
     "tls_required": true,
@@ -92,14 +104,43 @@
     "preauthorization_plaintext_refused": true,
     "authority_evidence": {
       "schema": "queen-califia-hyperv-final-valkey-authority-evidence-v2",
-      "path": "C:\\ProgramData\\QueenCalifia\\evidence\\hyperv-valkey-authority\\hyperv-final-valkey-authority-v2-20260821T095159Z.json",
-      "sha256": "87c5627b2e81cd75f5ccc0d019c6b234be35157b8478c0635451a5b8fd78c8b9",
-      "git_head": "4f2f6949a723ed034db3ccd7196b77c8df3ae99c",
+      "path": "C:\\ProgramData\\QueenCalifia\\evidence\\hyperv-valkey-authority\\hyperv-final-valkey-authority-v2-20261208T015749Z.json",
+      "sha256": "c6fc52b78cc65059ca581eda73480a7962d43555bf5bb5f6f35cb116c2ee61f3",
+      "git_head": "cd8f27714599f314ad34c74e1f66cfa281b624b8",
       "vm_id": "b7a57ed1-4245-454f-b004-9f38196b80aa",
       "cross_host_binding": "NIC_HASH",
       "eligible_for_human_review": true,
       "ledger_updated_by_evidence_tool": false,
       "authorization_updated_by_evidence_tool": false
+    },
+    "prior_authority_evidence": [
+      {
+        "version": "9.1.1",
+        "evidence": {
+          "schema": "queen-califia-hyperv-final-valkey-authority-evidence-v2",
+          "path": "C:\\ProgramData\\QueenCalifia\\evidence\\hyperv-valkey-authority\\hyperv-final-valkey-authority-v2-20260821T095159Z.json",
+          "sha256": "87c5627b2e81cd75f5ccc0d019c6b234be35157b8478c0635451a5b8fd78c8b9",
+          "git_head": "4f2f6949a723ed034db3ccd7196b77c8df3ae99c",
+          "vm_id": "b7a57ed1-4245-454f-b004-9f38196b80aa",
+          "cross_host_binding": "NIC_HASH",
+          "eligible_for_human_review": true,
+          "ledger_updated_by_evidence_tool": false,
+          "authorization_updated_by_evidence_tool": false
+        }
+      }
+    ],
+    "patch_acceptance_evidence": {
+      "git_head": "cd8f27714599f314ad34c74e1f66cfa281b624b8",
+      "image_id": "sha256:b5ad35cc4be7a7a7188cbcc76dbd319dfa1b1d65b7bca00dbf67b1b6ca31aeff",
+      "live_restart_transcript_sha256": "a3d058ea5f481873a721fa5101e2f575800a16cd1a1c41545e8d6bd546c9f5d3",
+      "runtime_evidence_name": "runtime-20261208T012127Z.json",
+      "runtime_binding_sha256": "24faefd734d090b34d8f79287231647272550c8bb7dc5b0aeb7b54cb8b3868ab",
+      "scope": "preauthorization-valkey-only",
+      "evidence_origin": "operator-reported-local-verifier-results",
+      "synthetic_restart_probe_verified": true,
+      "logical_dataset_restored": true,
+      "authorized_application_runtime_probed": false,
+      "physical_host_reboot_tested": false
     }
   },
   "backup": {
