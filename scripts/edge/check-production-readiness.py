@@ -79,6 +79,12 @@ def authorization_checks(state: dict[str, Any]) -> list[dict[str, Any]]:
         review = {}
     formal_disposition_valid = (
         historical.get("status") == "formally-dispositioned"
+        and historical.get("former_path") == "/opt/render/project/src/backend/data/qc_scans.db"
+        and review.get("verification_sha256") == "525fe8cb364de1a63367758989c5c242232720237b45f21b24e41402221d0b12"
+        and review.get("provider_evidence_sha256") == "5a5423456c1a013c697a0685026a4ff13ce24852b4f43ce17a25934800b05c7e"
+        and review.get("provider_response_date") == "2026-08-24"
+        and review.get("verification_path") == "/srv/queen-califia/evidence/render-source-disposition/verification.json"
+        and review.get("approval_statement") == "Operator explicitly approves formal disposition of the unrecoverable Render historical source; verified_absent=false, captured=false, production_migration_verified=false, production_authorized=false."
         and historical.get("verified_absent") is False
         and historical.get("captured") is False
         and pg.get("production_migration_verified") is False

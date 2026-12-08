@@ -175,3 +175,18 @@ def test_strict_boolean_readiness() -> None:
         for observed in (True, False, 1, 0, 1.0, 0.0, "true", "false", None, [], {}):
             result = readiness.check("synthetic", observed, required, "test")
             assert result["ready"] is (observed is required), (observed, required)
+
+
+def test_formal_disposition_binds_reviewed_source() -> None:
+    gate = "historical_sources.render_live_scanner_qc_scans_db.disposition"
+    baseline = make_authorization_ready(load_state())
+    key = "render_live_scanner_qc_scans_db"
+    assert readiness.evaluate("authorization", baseline, load_topology())["ready"] is True
+    for field, value in (("verification_sha256", "0" * 64), ("provider_evidence_sha256", "1" * 64), ("provider_response_date", "2026-08-25"), ("verification_path", "/tmp/substitute.json"), ("approval_statement", "Different approval")):
+        state = copy.deepcopy(baseline)
+        state["historical_sources"][key]["disposition_review_evidence"][field] = value
+        report = readiness.evaluate("authorization", state, load_topology())
+        assert gate in {item["gate"] for item in report["blockers"]}, field
+    state = copy.deepcopy(baseline)
+    state["historical_sources"][key]["former_path"] = "/different/source.db"
+    assert gate in {item["gate"] for item in readiness.evaluate("authorization", state, load_topology())["blockers"]}
