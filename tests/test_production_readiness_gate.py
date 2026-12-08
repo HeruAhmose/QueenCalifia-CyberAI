@@ -88,7 +88,6 @@ def test_current_authorization_state_is_fail_closed() -> None:
     assert gates == {
         "host.bios_restore_after_power_loss_verified",
         "host.ups_verified",
-        "historical_sources.render_live_scanner_qc_scans_db.disposition",
         "backup.off_host_encrypted_copy_verified",
     }
     assert "host.provisioned" not in gates
@@ -136,3 +135,36 @@ def test_ha_requires_cutover_plus_ha_completion() -> None:
     assert "runtime_state_topology.completion_gate.rolling_update_tested" in gates
     assert "read_only_root_filesystem_authorized" in gates
     assert "ha_authorized" in gates
+
+
+def test_formal_disposition_requires_review_and_preserves_loss_truth() -> None:
+    gate = "historical_sources.render_live_scanner_qc_scans_db.disposition"
+    baseline = make_authorization_ready(load_state())
+    historical_key = "render_live_scanner_qc_scans_db"
+    for field, value in (
+        ("human_disposition_approved", False),
+        ("provider_correspondence_reviewed", False),
+        ("provider_recovery_unavailable", False),
+        ("verification_sha256", "invalid"),
+        ("provider_evidence_sha256", None),
+        ("approval_scope", "production"),
+        ("approval_statement", ""),
+        ("captured", True),
+        ("verified_absent", True),
+        ("production_migration_verified", True),
+    ):
+        state = copy.deepcopy(baseline)
+        state["historical_sources"][historical_key]["disposition_review_evidence"][field] = value
+        report = readiness.evaluate("authorization", state, load_topology())
+        assert not report["ready"], field
+        assert gate in {item["gate"] for item in report["blockers"]}, field
+    state = copy.deepcopy(baseline)
+    del state["historical_sources"][historical_key]["disposition_review_evidence"]
+    assert gate in {item["gate"] for item in readiness.evaluate("authorization", state, load_topology())["blockers"]}
+    for field in ("captured", "verified_absent"):
+        state = copy.deepcopy(baseline)
+        state["historical_sources"][historical_key][field] = True
+        assert gate in {item["gate"] for item in readiness.evaluate("authorization", state, load_topology())["blockers"]}
+    state = copy.deepcopy(baseline)
+    state["postgresql"]["production_migration_verified"] = True
+    assert gate in {item["gate"] for item in readiness.evaluate("authorization", state, load_topology())["blockers"]}
