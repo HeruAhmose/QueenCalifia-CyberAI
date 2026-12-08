@@ -33,7 +33,7 @@ def require(text: str, *needles: str) -> None:
 compose = COMPOSE.read_text(encoding="utf-8")
 require(
     compose,
-    "valkey/valkey:9.1.1-alpine3.24",
+    "valkey/valkey:9.1.4-alpine3.24",
     'user: "10001:10001"',
     "cloudflare/cloudflared:2026.7.3",
     "container_name: queen-califia-api",
