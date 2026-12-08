@@ -135,7 +135,7 @@ Guest UFW evidence is useful candidate evidence, but `host.firewall_default_deny
 
 ## 3. Valkey mTLS
 
-The Compose target is Valkey 9.1.4. The historical deployment ledger and its authority evidence still refer to the observed 9.1.1 runtime until a separate controlled upgrade and fresh authority review are completed. Do not recreate the live queue as part of source synchronization.
+The Compose target and recorded preauthorization queue runtime are Valkey 9.1.4. The December 2026 authority renewal is linked to operator-reported local verifier results and the live restart transcript digest; the August 9.1.1 evidence remains preserved in the ledger. Queue-only restart validation does not close authorized application restart or physical-host reboot gates. Do not recreate the live queue as part of source synchronization.
 
 Valkey remains private task infrastructure and must satisfy the indivisible queue contract:
 
