@@ -25,12 +25,12 @@ Azure HTTPS is independent remote storage, not a mounted filesystem. Retain the 
 
 ## Historical-source disposition
 
-Original support correspondence was independently read from the provider email thread: August 24, 2026, human Render support confirmed neither of the two specifically queried services had persistent disks and ephemeral files would be lost. The preceding request explicitly named the historical scanner database path. This supports recovery-unavailable disposition, not verified absence, capture or migration. The retained PDF and verifier hashes were rechecked by the operator. Formal human approval of disposition remains required under the existing contract; do not promote the status until recorded.
+Original support correspondence was independently read from the provider email thread: August 24, 2026, human Render support confirmed neither of the two specifically queried services had persistent disks and ephemeral files would be lost. The preceding request explicitly named the historical scanner database path. This supports recovery-unavailable disposition, not verified absence, capture or migration. The retained PDF and verifier hashes were rechecked by the operator. The operator explicitly approved formal disposition only, preserving verified_absent=false, captured=false, production_migration_verified=false and production_authorized=false. The protected ledger candidate records the approval and evidence digests. The disposition does not establish recovery or migration.
 
 ## Acceptance and next actions
 
 1. Human review of the Azure transfer summaries, storage access policy and evidence; secure independently stored recovery identity and verify decryption without disclosing credentials.
-2. Human approval of Render disposition with the three negative historical facts preserved.
+2. Render disposition approval received; protected ledger and CI reconciliation required.
 3. Protected ledger PR and CI must enforce exact evidence references and remaining physical gates.
 4. Fresh post-upgrade backup and separately scoped host recovery exercise, with measured RPO/RTO.
 5. Physical BIOS power recovery and UPS validation before authorization. No application runtime is authorized by this dossier.
