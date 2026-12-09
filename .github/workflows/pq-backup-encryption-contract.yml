@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: "3.12"
+      - name: Offline PostgreSQL producer contract
+        run: python scripts/ci/test_postgres_logical_producer.py
       - name: Stage pinned release and disposable public recipient
         shell: bash
         run: |
@@ -78,7 +80,7 @@ jobs:
           mkdir -m 0755 "$work/unsafe"
           if python "$adapter" --output "$work/unsafe/bad.age" -- /usr/bin/printf bad; then exit 1; fi
           test ! -e "$work/unsafe/bad.age"
-          sudo chmod 0777 /opt/queen-califia-tools
+          sudo chmod 0775 /opt/queen-califia-tools
           if python "$adapter" --output "$work/ancestor.age" -- /usr/bin/printf bad; then exit 1; fi
           test ! -e "$work/ancestor.age"
           sudo chmod 0711 /opt/queen-califia-tools
