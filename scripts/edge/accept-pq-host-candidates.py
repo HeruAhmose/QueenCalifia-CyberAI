@@ -202,6 +202,7 @@ def run_capture(a, directory, name, command, report):
                 "candidate ciphertext missing or oversized")
         report["captures"][name] = {"accepted": True, "ciphertext_sha256": adapter.digest(output),
                                      "ciphertext_bytes": output.stat().st_size,
+                                     "started_utc": samples[0]["at_utc"], "completed_utc": samples[-1]["at_utc"],
                                      "resources": summarize(samples)}
         print("QC_HOST_CAPTURE_ACCEPTED=" + name, flush=True)
     except BaseException:
@@ -258,6 +259,11 @@ def main():
             return
         directory = Path(tempfile.mkdtemp(prefix="qc-pq-host-candidate.", dir=Path.home()))
         report["valkey_before"] = before
+        report["stage_manifest_sha256"] = a.stage_sha256
+        report["public_recipient_sha256"] = a.recipient_sha256
+        report["client_image_ids"] = {"postgres": a.pg_image, "valkey": a.valkey_image}
+        report["direct_neon_authority_matched"] = True
+        session_start = sample()
         report["baseline"] = observe(10)
         print("QC_HOST_CANDIDATE_EVIDENCE_DIRECTORY=" + str(directory), flush=True)
         run_capture(a, directory, "postgres", [str(HERE / "produce-postgres-snapshot.py"),
@@ -273,6 +279,12 @@ def main():
                 and after["aof_last_write_status"] == "ok"
                 and all(after[k] == 0 for k in ("loading", "rdb_bgsave_in_progress", "aof_rewrite_in_progress")),
                 "source identity or persistence status changed")
+        session_end = sample()
+        check_sample(session_start, session_end)
+        report["session_resource_deltas"] = summarize([session_start, session_end])
+        require(not valkey.query("ps", "-a", "--filter", "label=org.queen-califia.rdb-candidate", "--format", "{{.Names}}")
+                and not valkey.query("ps", "-a", "--filter", "label=org.queen-califia.snapshot-candidate", "--format", "{{.Names}}"),
+                "candidate container cleanup unverified")
         logical.marker_closed()
         require(git("rev-parse", "HEAD") == a.commit and not git("status", "--porcelain"),
                 "candidate source changed")
