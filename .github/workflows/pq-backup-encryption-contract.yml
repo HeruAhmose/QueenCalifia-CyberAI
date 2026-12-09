@@ -19,6 +19,8 @@ jobs:
           python-version: "3.12"
       - name: Offline PostgreSQL producer contract
         run: python scripts/ci/test_postgres_logical_producer.py
+      - name: Offline PostgreSQL bundle format contract
+        run: python scripts/ci/test_postgres_bundle_format.py
       - name: Stage pinned release and disposable public recipient
         shell: bash
         run: |
