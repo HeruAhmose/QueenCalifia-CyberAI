@@ -71,6 +71,9 @@ jobs:
           trap 'docker rm -f "$QC_CI_PG_CONTAINER" >/dev/null 2>&1 || true' EXIT
           export QC_CI_PG_PORT="$(docker port "$QC_CI_PG_CONTAINER" 5432/tcp | cut -d: -f2)"
           python scripts/ci/test_postgres_snapshot_bundle.py
+      - name: Native Valkey mTLS hybrid RDB capture and restore
+        timeout-minutes: 8
+        run: bash scripts/ci/test_valkey_rdb_hybrid.sh
       - name: Real hybrid encryption and fail-closed publication tests
         shell: bash
         run: |
