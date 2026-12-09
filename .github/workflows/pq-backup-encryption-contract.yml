@@ -19,6 +19,8 @@ jobs:
           python-version: "3.12"
       - name: Offline guest memory policy contract
         run: python scripts/ci/test_backup_resource_policy.py
+      - name: Offline operator capture acceptance contract
+        run: python scripts/ci/test_pq_host_candidate.py
       - name: Establish no-swap disposable runner boundary
         shell: bash
         run: |
