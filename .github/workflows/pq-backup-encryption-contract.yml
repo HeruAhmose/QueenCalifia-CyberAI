@@ -17,6 +17,19 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: "3.12"
+      - name: Offline guest memory policy contract
+        run: python scripts/ci/test_backup_resource_policy.py
+      - name: Establish no-swap disposable runner boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          # This change is confined to the disposable CI VM, never an edge host.
+          if [ "$(wc -l </proc/swaps)" -gt 1 ]; then
+            awk '/^MemAvailable:/{if ($2<2097152) exit 1; found=1} END{if(!found) exit 1}' /proc/meminfo
+            sudo swapoff -a
+          fi
+          python -c 'import sys; sys.path.insert(0,"scripts/edge"); import backup_resource_policy as p; p.guard(); print("QC_CI_GUEST_NO_SWAP=PASS")'
       - name: Offline PostgreSQL producer contract
         run: python scripts/ci/test_postgres_logical_producer.py
       - name: Offline PostgreSQL bundle format contract
