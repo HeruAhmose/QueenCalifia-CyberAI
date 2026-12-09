@@ -15,6 +15,7 @@ import signal
 import subprocess
 import sys
 import uuid
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backup_resource_policy as resources
 
 spec = importlib.util.spec_from_file_location(
