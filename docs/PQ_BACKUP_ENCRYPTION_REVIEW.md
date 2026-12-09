@@ -106,14 +106,59 @@ Actual CI evidence:
 
 CI uses synthetic local PostgreSQL data and a disposable client image tag.
 The deployed direct-Neon TLS/pgpass/Docker wrapper has not been exercised
-by these integration tests. The snapshot bundle and hybrid adapter were
-tested separately, not as an entire encrypted PostgreSQL recovery chain.
-Production image ID selection remains explicit. Do not apply the existing
-standalone dump restore script to a ZIP bundle. A bounded, format-aware
-recovery verifier and operational approval are still required before adoption.
+by these integration tests. Production image ID selection remains explicit. Do not apply the existing
+standalone dump restore script to a ZIP bundle.
 
-Separate follow-up work must address host/Valkey consistency, full encrypted
-bundle recovery and host execution, Azure unattended identity and retention,
-and mandatory check promotion. The prior physical and production gates remain
+## Format-aware recovery and native Valkey RDB candidate
+
+`scripts/edge/verify-postgres-snapshot.py` verifies an externally pinned
+ciphertext SHA-256, exclusive hybrid recipient format, authenticated
+decryption, bounded ZIP member sizes, exact allowed member names, capture
+flags and internal dump/manifest bindings. It exposes dump bytes only after
+these checks if explicitly requested. It never connects to a database.
+Plaintext scratch is anonymous tmpfs, which may be swapped by the OS.
+The verifier is not a native dump validator or an isolated restore by itself.
+The expected ciphertext digest must come from trusted evidence; a matching
+digest and authenticated encryption alone do not establish source provenance.
+
+`scripts/edge/produce-valkey-rdb.py` uses a pinned local image, the live
+container's network namespace and existing mTLS health credentials, mounted
+individually read-only in a disposable client. It obtains a native RDB using
+replication, validates it with valkey-check-rdb, bounds its scratch tmpfs
+and capture duration, and compares source runtime identity before/after.
+The adapter must reject all failed captures. This is not a copy of live
+AOF files, a cross-database transaction, a full workload consistency proof,
+or a guarantee of zero source impact. Replication can trigger background
+work; production resource impact and job scheduling remain untested.
+
+Actual CI evidence:
+- Run 48431389067, commit 30b3109ac599bebd0380a602547b7ef7a75251f6:
+  real disposable PostgreSQL snapshot bundle, hybrid encryption, verified
+  decryption and native isolated restore with exact public manifest equality.
+  Tampered ciphertext was re-pinned to exercise authenticated-decryption
+  failure independently of the external digest check; no dump bytes escaped.
+- Run 48431665343, commit 7ea2c5f8c923e9bd51e2d96f583c034438f156a3:
+  native Valkey 9.1.4 mTLS RDB capture, structural validation, hybrid
+  encryption/decryption and populated isolated restore; matching synthetic
+  key and count, unchanged source identity, wrong-image rejection and
+  disposable capture container cleanup.
+- Run 48431800903, commit 65aa6862359716115593cecff7ee56556138e8b4:
+  four offline credential-policy groups, four offline bundle-format groups,
+  five disposable PostgreSQL integration groups, the Valkey hybrid restore
+  contract and the fail-closed encryption contract passed together. The
+  format tests reject duplicate or unsafe ZIP members, unexpected compression,
+  inconsistent metadata, duplicate JSON keys and size violations. They
+  exercise the parser directly, not every possible encrypted malformed input.
+
+These are bounded disposable CI results, not live host producer acceptance.
+No production database was contacted. CI uses ephemeral synthetic identities
+and local test image tags. The active recipient and original backup/restore
+scripts remain unchanged. The direct-Neon exporter/pgpass/Docker wrapper
+and production PKI access require separate operator-host validation.
+
+Separate follow-up work must address consistent host-state capture, bounded
+operational scheduling and source load, host execution, unattended Azure
+delivery, retention, independent physical custody, and mandatory check
+promotion. Full host recovery and measured RPO/RTO remain unverified. The prior physical and production gates remain
 closed. Re-encryption does not retroactively protect previously obtained
 classical ciphertext.
