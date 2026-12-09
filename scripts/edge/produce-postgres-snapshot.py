@@ -19,6 +19,7 @@ import sys
 import tempfile
 import uuid
 import zipfile
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backup_resource_policy as resources
 
 SCRIPTS = Path(__file__).resolve().parents[1]
