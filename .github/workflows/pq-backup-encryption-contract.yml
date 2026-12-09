@@ -27,7 +27,7 @@ jobs:
           curl --fail --location --proto '=https' https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz -o "$work/release.tar.gz"
           echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  $work/release.tar.gz" | sha256sum -c -
           tar --no-same-owner -xzf "$work/release.tar.gz" -C "$work"
-          "$work/age/age-keygen" -o "$work/identity.txt"
+          "$work/age/age-keygen" -o "$work/identity.txt" 2>/dev/null
           "$work/age/age-keygen" -y "$work/identity.txt" > "$work/backup-age-pq-recipient.txt"
           export QC_TEST_DIR="$work"
           python - <<'PY'
@@ -44,6 +44,14 @@ jobs:
           (d/"policy-stage.json").write_text(json.dumps(meta))
           PY
           target=/opt/queen-califia-tools/age-v1.4.0
+          # GitHub-hosted ephemeral runner only. The adapter must reject a
+          # writable or non-root-owned ancestor, including /opt.
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -d /opt && test ! -L /opt
+          stat -c 'CI_OPT_BEFORE=%u:%g:%a' /opt
+          sudo chown root:root /opt
+          sudo chmod 0755 /opt
+          stat -c 'CI_OPT_AFTER=%u:%g:%a' /opt
           sudo test ! -e "$target"
           sudo install -d -m 0711 -o root -g root /opt/queen-califia-tools
           sudo install -d -m 0755 -o root -g root "$target"
@@ -70,6 +78,10 @@ jobs:
           mkdir -m 0755 "$work/unsafe"
           if python "$adapter" --output "$work/unsafe/bad.age" -- /usr/bin/printf bad; then exit 1; fi
           test ! -e "$work/unsafe/bad.age"
+          sudo chmod 0777 /opt/queen-califia-tools
+          if python "$adapter" --output "$work/ancestor.age" -- /usr/bin/printf bad; then exit 1; fi
+          test ! -e "$work/ancestor.age"
+          sudo chmod 0711 /opt/queen-califia-tools
           printf 'age1classic-placeholder\n' > "$work/tampered"
           sudo install -m 0644 -o root -g root "$work/tampered" "$target/backup-age-pq-recipient.txt"
           if python "$adapter" --output "$work/tampered.age" -- /usr/bin/printf bad; then exit 1; fi
