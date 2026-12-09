@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from runpy import run_path
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = ROOT / "deploy/edge/docker-compose.edge.yml"
@@ -329,6 +330,11 @@ if backup.get("off_host_encrypted_copy_required") is not True:
     raise SystemExit("off-host encrypted copy must remain required")
 if backup.get("off_host_encrypted_copy_verified") is not False or backup.get("off_host_evidence_path") is not None or backup.get("off_host_evidence_sha256") is not None:
     raise SystemExit("off-host copy gate must remain open until independent storage proof exists")
+
+try:
+    run_path(str(ROOT / "scripts/ci/recovery_evidence_contract.py"))["verify_recovery_evidence"](backup)
+except ValueError as exc:
+    raise SystemExit(str(exc)) from exc
 
 runtime = state.get("runtime", {})
 if runtime.get("preauthorization_verified") is not True or runtime.get("preauthorization_no_host_ports_published") is not True:

@@ -162,7 +162,43 @@
       "evidence_origin": "operator-reported-local-verifier-results",
       "independent_key_custody_verified": false,
       "full_host_restore_verified": false,
-      "review_status": "pending-storage-policy-and-recovery-custody-review"
+      "review_status": "pending-storage-policy-and-recovery-custody-review",
+      "restricted_oauth_readback": {
+        "evidence_origin": "operator-reported-local-verifier-results",
+        "authentication": "Microsoft Entra ID via Azure CLI",
+        "windows_download_job_id": "2883d4d2-c95e-9145-5e19-f26b390d9505",
+        "archive_hash_verified": true,
+        "archive_size_verified": true,
+        "windows_manifest_sha256": "3f2f5628361bd22a2efda1d8c98ddd547fae6186448ae06e3c91d8544be5a985",
+        "restricted_edge_verification_sha256": "4b49d204e24cc06f39544f01c90e5024f73a6423e2cc8c31e05b8dd573abc44a",
+        "independent_key_custody_verified": false,
+        "full_host_restore_verified": false
+      }
+    },
+    "local_sqlite_preservation_evidence": {
+      "schema": "queen-califia-sqlite-offhost-evidence-v1",
+      "evidence_origin": "operator-reported-local-verifier-results",
+      "verified_at_utc": "2026-12-09T17:34:23.3562858Z",
+      "classification": "local-present-logically-empty-origin-unverified",
+      "archive_bytes": 71896,
+      "archive_sha256": "8835d86f6b0251f3db4815b9993c124939cbcf7695a8c99adac60da3c24af2da",
+      "windows_manifest_sha256": "fe604c275ce9d658252b125a35f7bf057e011e00076d842ca0269f71422d8273",
+      "failed_upload_job_id": "e3f52960-88cb-2049-673b-0007b763ef72",
+      "upload_job_id": "28e934a5-202f-d54b-6800-f984f8a6fe22",
+      "readback_job_id": "3dff4c0b-dac9-8542-7966-11558a25b94b",
+      "database_count": 2,
+      "application_table_count": 5,
+      "logical_record_count": 0,
+      "source_integrity_verified": true,
+      "local_decryption_verified": true,
+      "recovered_content_hashes_verified": true,
+      "offhost_ciphertext_readback_verified": true,
+      "manifest_entries_verified": 6,
+      "independent_key_custody_verified": false,
+      "historical_origin_verified": false,
+      "production_migration_verified": false,
+      "live_restore_performed": false,
+      "immutable_retention_verified": false
     }
   },
   "runtime": {
