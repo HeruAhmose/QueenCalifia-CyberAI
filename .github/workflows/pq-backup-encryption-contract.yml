@@ -107,6 +107,8 @@ jobs:
           test ! -e "$work/failed.age"
           if python "$adapter" --timeout-seconds 1 --output "$work/timeout.age" -- /usr/bin/sleep 10; then exit 1; fi
           test ! -e "$work/timeout.age"
+          if python "$adapter" --max-output-bytes 1048576 --output "$work/oversize.age" -- /usr/bin/head -c 2097152 /dev/zero; then exit 1; fi
+          test ! -e "$work/oversize.age"
           ln -s "$work/good.age" "$work/link.age"
           if python "$adapter" --output "$work/link.age" -- /usr/bin/printf bad; then exit 1; fi
           mkdir -m 0755 "$work/unsafe"
