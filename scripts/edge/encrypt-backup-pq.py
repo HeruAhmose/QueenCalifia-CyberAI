@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import resource
 import signal
 import stat
 import subprocess
@@ -149,6 +150,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--timeout-seconds", type=int, default=1200)
+    parser.add_argument("--max-output-bytes", type=int, default=1024 * 1024 * 1024)
     parser.add_argument("producer", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     command = args.producer
@@ -158,6 +160,14 @@ def main():
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, interrupt)
     try:
+        require(1024 * 1024 <= args.max_output_bytes <= 1024 * 1024 * 1024,
+                "invalid ciphertext size limit")
+        old_soft, old_hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+        limit = min(args.max_output_bytes, old_hard) if old_hard != resource.RLIM_INFINITY else args.max_output_bytes
+        if old_soft != resource.RLIM_INFINITY:
+            limit = min(limit, old_soft)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         encrypt(args.output, command, args.timeout_seconds)
     except PolicyError as exc:
         parser.exit(2, f"QC_PQ_CANDIDATE_STOP={exc}\n")
