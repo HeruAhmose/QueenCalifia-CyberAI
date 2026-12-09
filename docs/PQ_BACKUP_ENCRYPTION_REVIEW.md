@@ -48,8 +48,34 @@ database recovery, cloud retention, measured RPO/RTO or independent physical
 custody. Do not substitute it into a production job until the producer contract,
 credential handling, scheduling, monitoring, rollback and actual backup
 recovery are reviewed. Existing backup and restore scripts are unchanged.
+## PostgreSQL logical producer candidate
+
+`scripts/edge/produce-postgres-logical.py` is an opt-in producer for the adapter.
+It accepts an absolute canonical owner-controlled 0600 connection file and
+an explicitly selected local client image ID. It parses the direct URL without
+sourcing the file, requires direct Neon, verify-full TLS and required channel
+binding, mounts a temporary 0600 pgpass file from tmpfs, pins the local Docker
+socket, forbids image pulls, and streams custom-format dump bytes only. It
+uses the existing operator sudo boundary and does not grant new permissions.
+The adapter must be used to ensure failed producers cannot publish ciphertext.
+
+Offline tests exercise URL parsing, password escaping, absence of the password
+in argv, client image pinning and private connection-file checks. No live
+database operation is performed by CI. This single-database logical dump
+candidate is not the exported-snapshot public manifest equality procedure
+previously demonstrated by the operator. It does not verify all database
+objects, non-MVCC sequences, cluster roles, or point-in-time recovery.
+
+The encryption adapter passed actual disposable-key CI at commit
+97fda05382e9af68099c38a381e4e2523e10a0fe (run 48429008430), including
+overwrite, producer failure, symlink, unsafe output directory, writable
+ancestor and recipient tamper rejection. That result does not certify later
+commits or the new PostgreSQL producer. The GitHub-hosted runner's /opt was
+0777; CI tightened only the ephemeral runner to 0755, without weakening the
+adapter's ancestor check.
+
 Separate follow-up work must address host/Valkey consistency, PostgreSQL
-credentials and snapshot boundaries, Azure unattended identity and retention,
-and mandatory check promotion. The prior physical and production gates remain
+exported snapshot evidence and bounded job lifecycle, Azure unattended identity
+and retention, and mandatory check promotion. The prior physical and production gates remain
 closed. Re-encryption does not retroactively protect previously obtained
 classical ciphertext.
