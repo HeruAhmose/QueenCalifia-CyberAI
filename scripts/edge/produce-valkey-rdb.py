@@ -15,6 +15,7 @@ import signal
 import subprocess
 import sys
 import uuid
+import backup_resource_policy as resources
 
 spec = importlib.util.spec_from_file_location(
     "logical_producer", Path(__file__).with_name("produce-postgres-logical.py"))
@@ -66,6 +67,7 @@ def candidate_command(source_id, image, name, token, max_mib):
     require(8 <= max_mib <= 512, "scratch limit outside policy")
     args = logical.DOCKER + ["run", "--rm", "--pull", "never", "--name", name,
         "--label", LABEL + "=" + token, "--network", "container:" + source_id,
+        *resources.docker_limits(max(256, max_mib + 128)),
         "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--user", "10001:10001", "--tmpfs",
         f"/scratch:rw,noexec,nosuid,nodev,size={max_mib}m,uid=10001,gid=10001,mode=0700"]
@@ -92,10 +94,22 @@ def cleanup(name, token):
 def capture(image, max_mib):
     require(os.geteuid() != 0, "unprivileged producer required")
     require(re.fullmatch(r"sha256:[0-9a-f]{64}", image) is not None, "pinned image required")
+    resources.protect_process()
+    require(8 <= max_mib <= 512, "scratch limit outside policy")
+    resources.guard(resources.GIB + max_mib * resources.MIB)
     logical.marker_closed()
     require(query("image", "inspect", "--format", "{{.Id}}", image) == image,
             "pinned local image unavailable")
     before = fingerprint(image)
+    source_memory = query("exec", before[2], "valkey-cli", "--raw", *TLS, "INFO", "memory")
+    used = re.findall(r"^used_memory:(\d+)\r?$", source_memory, re.M)
+    require(len(used) == 1 and int(used[0]) <= 128 * resources.MIB,
+            "initial source memory budget exceeded")
+    resources.guard(resources.GIB + 2 * int(used[0]) + max_mib * resources.MIB)
+    persistence = query("exec", before[2], "valkey-cli", "--raw", *TLS, "INFO", "persistence")
+    for field in ("loading", "rdb_bgsave_in_progress", "aof_rewrite_in_progress"):
+        require(re.findall(r"^" + field + r":(\d+)\r?$", persistence, re.M) == ["0"],
+                "source persistence busy")
     # Confirm source mounts the same PKI at the expected read-only destination.
     mounts = query("inspect", "--format",
                    '{{range .Mounts}}{{if eq .Destination "/run/valkey-pki"}}{{.Source}}|{{.RW}}{{end}}{{end}}',
@@ -132,6 +146,7 @@ def capture(image, max_mib):
                     child.kill()
                     child.wait(timeout=10)
         cleanup(name, token)
+    resources.guard()
     require(fingerprint(image) == before, "source runtime identity changed")
     logical.marker_closed()
     print("QC_VALKEY_NATIVE_RDB_PRODUCER=PASS", file=sys.stderr)
