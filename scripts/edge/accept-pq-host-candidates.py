@@ -14,7 +14,7 @@ import json
 import os
 from pathlib import Path
 import re
-import resource
+import signal
 import shutil
 import subprocess
 import sys
@@ -88,6 +88,16 @@ def summarize(samples):
             "oom_kill_delta": end["oom_kills"]-start["oom_kills"]}
 
 
+def observe(seconds):
+    samples = [sample()]
+    check_sample(samples[0], samples[0])
+    for _ in range(seconds):
+        time.sleep(1)
+        samples.append(sample())
+        check_sample(samples[0], samples[-1])
+    return summarize(samples)
+
+
 def valkey_metrics(image):
     fp = valkey.fingerprint(image)
     out = {}
@@ -157,7 +167,8 @@ def run_capture(a, directory, name, command, report):
     try:
         # Only synthetic/status output is expected; do not persist raw process
         # diagnostics or connection details. Child uses existing sudo context.
-        with subprocess.Popen(full, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as child:
+        with tempfile.TemporaryFile(dir="/dev/shm") as diagnostics, subprocess.Popen(
+                full, stdout=subprocess.DEVNULL, stderr=diagnostics) as child:
             try:
                 while child.poll() is None:
                     time.sleep(1)
@@ -166,7 +177,15 @@ def run_capture(a, directory, name, command, report):
                     check_sample(samples[0], s)
                     require(time.monotonic() - start <= (1120 if name == "postgres" else 520),
                             "operator capture deadline exceeded")
-                require(child.returncode == 0, "candidate producer or encryption failed")
+                if child.returncode != 0:
+                    diagnostics.seek(max(0, os.fstat(diagnostics.fileno()).st_size - 32768))
+                    raw = diagnostics.read(32768).decode("utf-8", errors="replace")
+                    # Only known constant markers and policy categories, not raw logs.
+                    safe = ("QC_PG_SNAPSHOT_BUNDLE_STOP", "QC_VALKEY_NATIVE_RDB_STOP",
+                            "QC_PQ_CANDIDATE_STOP")
+                    report.setdefault("failure_markers", {})[name] = [
+                        marker for marker in safe if re.search(r"(?m)^" + marker + "=", raw)]
+                    raise policy.ResourcePolicyError("candidate producer or encryption failed: " + name)
             finally:
                 if child.poll() is None:
                     child.terminate()
@@ -205,6 +224,10 @@ def publish(directory, report):
     print("QC_HOST_CANDIDATE_EVIDENCE_DIRECTORY=" + str(directory))
 
 
+def interrupted(signum, frame):
+    raise policy.ResourcePolicyError("operator capture interrupted")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--commit", required=True)
@@ -217,6 +240,8 @@ def main():
     p.add_argument("--capture", action="store_true")
     a = p.parse_args()
     os.umask(0o077)
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, interrupted)
     directory = None
     report = {"schema": "queen-califia-operator-candidate-capture-v1", "started_utc": utc(),
               "commit": a.commit, "captures": {}, "accepted": False,
@@ -233,6 +258,7 @@ def main():
             return
         directory = Path(tempfile.mkdtemp(prefix="qc-pq-host-candidate.", dir=Path.home()))
         report["valkey_before"] = before
+        report["baseline"] = observe(10)
         print("QC_HOST_CANDIDATE_EVIDENCE_DIRECTORY=" + str(directory), flush=True)
         run_capture(a, directory, "postgres", [str(HERE / "produce-postgres-snapshot.py"),
                     "--env-file", str(a.env_file), "--client-image-id", a.pg_image], report)
@@ -240,10 +266,13 @@ def main():
         require(current == fp, "Valkey identity changed before capture")
         run_capture(a, directory, "valkey", [str(HERE / "produce-valkey-rdb.py"),
                     "--image-id", a.valkey_image, "--max-mib", "64"], report)
+        report["post_capture"] = observe(10)
         after_fp, after = valkey_metrics(a.valkey_image)
         report["valkey_after"] = after
         require(after_fp == fp and after["rdb_last_bgsave_status"] == "ok"
-                and after["aof_last_write_status"] == "ok", "source identity or persistence status changed")
+                and after["aof_last_write_status"] == "ok"
+                and all(after[k] == 0 for k in ("loading", "rdb_bgsave_in_progress", "aof_rewrite_in_progress")),
+                "source identity or persistence status changed")
         logical.marker_closed()
         require(git("rev-parse", "HEAD") == a.commit and not git("status", "--porcelain"),
                 "candidate source changed")
