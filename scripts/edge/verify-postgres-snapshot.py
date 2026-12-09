@@ -19,6 +19,7 @@ import sys
 import tempfile
 import zipfile
 import signal
+import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backup_resource_policy as resources
 
@@ -110,8 +111,12 @@ def decrypt_bounded(cipher, identity, scratch, limit, env):
     with subprocess.Popen([str(adapter.ROOT / "age"), "-d", "-i", str(identity)],
                           stdin=cipher, stdout=subprocess.PIPE, env=env) as child:
         count = 0
+        last_check = time.monotonic()
         try:
             for block in iter(lambda: child.stdout.read(1024 * 1024), b""):
+                if time.monotonic() - last_check >= 1:
+                    resources.guard()
+                    last_check = time.monotonic()
                 count += len(block)
                 require(count <= limit, "decrypted bundle exceeds policy")
                 scratch.write(block)
@@ -122,6 +127,7 @@ def decrypt_bounded(cipher, identity, scratch, limit, env):
                 child.kill()
                 child.wait(timeout=10)
     scratch.flush()
+    resources.guard()
 
 
 def verify(args):
