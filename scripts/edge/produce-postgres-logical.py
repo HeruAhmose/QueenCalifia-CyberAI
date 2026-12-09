@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backup_resource_policy as resources
 from urllib.parse import parse_qsl, unquote, urlsplit
 
@@ -177,7 +178,7 @@ def main():
     os.umask(0o077)
     try:
         produce(args.env_file, args.client_image_id)
-    except (PolicyError, OSError, ValueError, subprocess.SubprocessError):
+    except (PolicyError, resources.ResourcePolicyError, OSError, ValueError, subprocess.SubprocessError):
         parser.exit(2, "QC_PG_LOGICAL_PRODUCER_STOP=configuration or capture failed\n")
 
 
