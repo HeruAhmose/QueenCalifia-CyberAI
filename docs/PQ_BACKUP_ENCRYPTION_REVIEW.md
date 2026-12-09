@@ -74,8 +74,46 @@ commits or the new PostgreSQL producer. The GitHub-hosted runner's /opt was
 0777; CI tightened only the ephemeral runner to 0755, without weakening the
 adapter's ancestor check.
 
-Separate follow-up work must address host/Valkey consistency, PostgreSQL
-exported snapshot evidence and bounded job lifecycle, Azure unattended identity
-and retention, and mandatory check promotion. The prior physical and production gates remain
+## Exported snapshot bundle candidate
+
+`scripts/edge/produce-postgres-snapshot.py` retains a read-only repeatable-read
+exporter transaction while the dump imports its snapshot. It reuses the
+existing public manifest primitives on that same connection. The producer
+emits a streaming ZIP (not a standalone pg_restore dump) containing exactly
+database.dump, public-manifest.json and capture.json, including the dump
+digest/size and manifest digests. The hybrid adapter must wrap this producer:
+a failed producer can leave a syntactically valid partial ZIP on stdout, which
+must never be treated as accepted recovery evidence.
+
+The producer rejects changed before/after public sequence observations. This
+is not an MVCC guarantee for sequences or proof against all concurrent DDL.
+The bundle does not cover cluster roles, ACLs, all schema objects or PITR.
+It has a 900-second capture deadline and labels its disposable dump container
+for scoped cleanup. The adapter now bounds the encryption subprocess and
+producer exit waits. These are candidate lifecycle controls; uninterruptible
+I/O, daemon failure, process crashes, and complete process-tree cleanup still
+need operational review.
+
+Actual CI evidence:
+- Run 48430245575, commit 6488e880324ace0d8c7b351c55483fe6c26320b6:
+  four offline producer groups and four real disposable PostgreSQL 18 tests
+  passed, including a concurrent insert after snapshot export, native
+  pg_restore into a separate database, exact public manifest equality,
+  sequence drift rejection and invalid dump rejection.
+- Run 48430378116, commit f5ea503901f952a325b58b71822f6f52d91d12fb:
+  all above groups and real hybrid encryption checks passed again; a sleeping
+  producer exceeded the one-second test deadline without publishing a file.
+
+CI uses synthetic local PostgreSQL data and a disposable client image tag.
+The deployed direct-Neon TLS/pgpass/Docker wrapper has not been exercised
+by these integration tests. The snapshot bundle and hybrid adapter were
+tested separately, not as an entire encrypted PostgreSQL recovery chain.
+Production image ID selection remains explicit. Do not apply the existing
+standalone dump restore script to a ZIP bundle. A bounded, format-aware
+recovery verifier and operational approval are still required before adoption.
+
+Separate follow-up work must address host/Valkey consistency, full encrypted
+bundle recovery and host execution, Azure unattended identity and retention,
+and mandatory check promotion. The prior physical and production gates remain
 closed. Re-encryption does not retroactively protect previously obtained
 classical ciphertext.
