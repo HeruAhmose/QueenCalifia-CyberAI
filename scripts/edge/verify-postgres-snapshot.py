@@ -19,6 +19,7 @@ import sys
 import tempfile
 import zipfile
 import signal
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backup_resource_policy as resources
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
