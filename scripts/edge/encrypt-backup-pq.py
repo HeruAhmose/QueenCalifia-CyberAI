@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import stat
 import subprocess
 import tempfile
@@ -78,7 +79,8 @@ def toolchain():
     return env
 
 
-def encrypt(output, command):
+def encrypt(output, command, timeout_seconds=1200):
+    require(1 <= timeout_seconds <= 1800, "invalid pipeline timeout")
     require(os.geteuid() != 0, "run as an unprivileged backup account")
     require(command and os.path.isabs(command[0]), "absolute producer executable required")
     require(output.is_absolute() and output.name.endswith(".age"),
@@ -99,12 +101,27 @@ def encrypt(output, command):
                 try:
                     result = subprocess.run(
                         [str(ROOT / "age"), "-R", str(ROOT / PUBLIC)],
-                        stdin=producer.stdout, stdout=dest, env=env)
+                        stdin=producer.stdout, stdout=dest, env=env,
+                        timeout=timeout_seconds)
                 finally:
                     producer.stdout.close()
                     if producer.poll() is None and ("result" not in locals() or result.returncode):
                         producer.terminate()
-                producer_rc = producer.wait()
+                        try:
+                            producer.wait(timeout=90)
+                        except subprocess.TimeoutExpired:
+                            producer.kill()
+                            producer.wait(timeout=10)
+                try:
+                    producer_rc = producer.wait(timeout=90)
+                except subprocess.TimeoutExpired:
+                    producer.terminate()
+                    try:
+                        producer.wait(timeout=90)
+                    except subprocess.TimeoutExpired:
+                        producer.kill()
+                        producer.wait(timeout=10)
+                    raise PolicyError("producer exit deadline exceeded") from None
             require(result.returncode == 0 and producer_rc == 0, "backup pipeline failed")
             dest.flush()
             os.fsync(dest.fileno())
@@ -124,16 +141,24 @@ def encrypt(output, command):
     print(f"QC_PQ_CANDIDATE_ENCRYPTED=YES;sha256={sha};bytes={size}")
 
 
+def interrupt(signum, frame):
+    raise PolicyError("backup pipeline interrupted")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--timeout-seconds", type=int, default=1200)
     parser.add_argument("producer", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     command = args.producer
     if command and command[0] == "--":
         command = command[1:]
+    os.umask(0o077)
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, interrupt)
     try:
-        encrypt(args.output, command)
+        encrypt(args.output, command, args.timeout_seconds)
     except PolicyError as exc:
         parser.exit(2, f"QC_PQ_CANDIDATE_STOP={exc}\n")
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError):
