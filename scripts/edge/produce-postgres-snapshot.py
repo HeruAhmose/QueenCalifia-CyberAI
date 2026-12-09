@@ -175,7 +175,7 @@ def produce(env_file, image):
                 passfile=str(path), sslmode="verify-full", sslrootcert=str(logical.CA),
                 channel_binding="require", connect_timeout=30, gssencmode="disable",
                 sslnegotiation="postgres", sslsni="1",
-                options="-c default_transaction_read_only=on -c statement_timeout=300000") as conn:
+                options=logical.PG_OPTIONS) as conn:
             require(conn.pgconn.ssl_in_use, "client TLS not active")
             def dump(snapshot, member):
                 return docker_dump(params, image, path, tmp, snapshot, member)
