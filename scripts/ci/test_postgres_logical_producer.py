@@ -39,7 +39,8 @@ class ProducerContract(unittest.TestCase):
         self.assertNotIn(URL, joined)
         for expected in ("--pull never", "PGPASSFILE=/run/qc-pgpass",
                          "PGSSLMODE=verify-full", "PGCHANNELBINDING=require",
-                         "default_transaction_read_only=on", "--format=custom",
+                         "default_transaction_read_only=on", "TimeZone=UTC", "DateStyle=ISO,YMD",
+                         "extra_float_digits=3", "--format=custom",
                          "--no-password", "--read-only", "unix:///var/run/docker.sock"):
             self.assertIn(expected, joined)
         with self.assertRaises(M.PolicyError):
