@@ -25,7 +25,7 @@ PORT = int(os.environ["QC_CI_PG_PORT"])
 def connect(db="postgres", autocommit=False):
     return psycopg.connect(host="127.0.0.1", port=PORT, dbname=db, user="postgres",
                            password="qc-ci-disposable-only", connect_timeout=3,
-                           sslmode="disable", autocommit=autocommit)
+                           sslmode="disable", autocommit=autocommit, options=M.logical.CANONICAL_OPTIONS)
 
 
 def docker(*args, **kwargs):
