@@ -18,7 +18,7 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 
 CA = Path("/etc/ssl/certs/ca-certificates.crt")
 MARKER = Path("/srv/queen-califia/app/cutover/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED")
-DOCKER = ["/usr/bin/sudo", "-n", "/usr/bin/docker"]
+DOCKER = ["/usr/bin/sudo", "-n", "/usr/bin/docker", "--host", "unix:///var/run/docker.sock"]
 
 
 class PolicyError(ValueError):
@@ -61,6 +61,8 @@ def parse_url(url):
 
 
 def load_params(path):
+    require(path.is_absolute() and path.resolve(strict=True) == path,
+            "canonical absolute connection file required")
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as f:
         s = os.fstat(f.fileno())
@@ -139,8 +141,8 @@ def produce(env_file, image):
         command = build_command(params, image, path, os.getuid(), os.getgid())
         # No inherited libpq settings, no secret connection string in argv.
         clean_env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C"}
-        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                              env=clean_env) as dump:
+        with tempfile.TemporaryFile(dir=tmp) as diagnostics, subprocess.Popen(
+                command, stdout=subprocess.PIPE, stderr=diagnostics, env=clean_env) as dump:
             try:
                 header = dump.stdout.read(5)
                 require(header == b"PGDMP", "custom dump signature missing")
@@ -150,6 +152,8 @@ def produce(env_file, image):
                     sys.stdout.buffer.write(block)
                     count += len(block)
                 require(dump.wait() == 0 and count > 5, "logical dump failed")
+                require(os.fstat(diagnostics.fileno()).st_size == 0,
+                        "logical dump diagnostics require private review")
                 sys.stdout.buffer.flush()
             except BaseException:
                 if dump.poll() is None:
