@@ -21,6 +21,8 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 CA = Path("/etc/ssl/certs/ca-certificates.crt")
 MARKER = Path("/srv/queen-califia/app/cutover/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED")
 DOCKER = ["/usr/bin/sudo", "-n", "/usr/bin/docker", "--host", "unix:///var/run/docker.sock"]
+CANONICAL_OPTIONS = "-c TimeZone=UTC -c DateStyle=ISO,YMD -c extra_float_digits=3"
+PG_OPTIONS = "-c default_transaction_read_only=on -c statement_timeout=300000 " + CANONICAL_OPTIONS
 
 
 class PolicyError(ValueError):
@@ -108,7 +110,7 @@ def build_command(params, image, password_file, uid, gid):
         "-e", "PGSSLROOTCERT=/run/qc-ca.crt", "-e", "PGCHANNELBINDING=require",
         "-e", "PGCONNECT_TIMEOUT=30", "-e", "PGGSSENCMODE=disable",
         "-e", "PGSSLNEGOTIATION=postgres", "-e", "PGSSLSNI=1",
-        "-e", "PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=300000",
+        "-e", "PGOPTIONS=" + PG_OPTIONS,
         "--entrypoint", "pg_dump", image, "--no-password",
         "--host=" + host, "--port=5432", "--username=" + user, "--dbname=" + db,
         "--format=custom", "--no-owner", "--no-acl", "--lock-wait-timeout=15s",
