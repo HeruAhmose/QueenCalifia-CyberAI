@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
+import tempfile
 import time
 import unittest
 import zipfile
@@ -98,6 +100,44 @@ class RealSnapshotContract(unittest.TestCase):
             self.assertEqual(c.execute("SELECT count(*) FROM qc_snapshot_test").fetchone()[0], 1)
         with connect() as c:
             self.assertEqual(c.execute("SELECT count(*) FROM qc_snapshot_test").fetchone()[0], 2)
+
+    def test_hybrid_encrypted_bundle_to_isolated_restore(self):
+        target = NonSeekable()
+        with connect() as c:
+            M.bundle_snapshot(c, dump, target)
+        with tempfile.TemporaryDirectory(dir=os.environ["QC_TEST_DIR"]) as work:
+            d = Path(work)
+            raw = target.buffer.getvalue()
+            plain = d / "fixture.zip"
+            plain.write_bytes(raw)  # synthetic test only
+            encrypted = d / "fixture.age"
+            adapter = PATH.with_name("encrypt-backup-pq.py")
+            verifier = PATH.with_name("verify-postgres-snapshot.py")
+            subprocess.run([sys.executable, str(adapter), "--output", str(encrypted),
+                            "--", "/usr/bin/cat", str(plain)], check=True, timeout=60)
+            plain.unlink()
+            sha = hashlib.sha256(encrypted.read_bytes()).hexdigest()
+            cmd = [sys.executable, str(verifier), "--archive", str(encrypted),
+                   "--identity", str(Path(os.environ["QC_TEST_DIR"]) / "identity.txt"),
+                   "--sha256", sha, "--emit-dump"]
+            result = subprocess.run(cmd, check=True, capture_output=True, timeout=60)
+            with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                expected = json.loads(z.read("public-manifest.json"))
+                self.assertEqual(result.stdout, z.read("database.dump"))
+            docker("createdb", "-U", "postgres", "qc_encrypted_restore")
+            docker("pg_restore", "-U", "postgres", "-d", "qc_encrypted_restore",
+                   "--exit-on-error", "--no-owner", "--no-acl", input=result.stdout, capture_output=True)
+            with connect("qc_encrypted_restore") as c:
+                c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                self.assertEqual(M.manifest.build_manifest_on_connection(c), expected)
+            bad = bytearray(encrypted.read_bytes())
+            bad[-1] ^= 1
+            encrypted.write_bytes(bad)
+            # Re-pin corrupted bytes so the AEAD check, not only the SHA check, is exercised.
+            cmd[cmd.index("--sha256") + 1] = hashlib.sha256(bad).hexdigest()
+            failed = subprocess.run(cmd, capture_output=True, timeout=60)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertEqual(failed.stdout, b"")
 
     def test_sequence_drift_rejected(self):
         def change_sequence_then_dump(snapshot, member):
