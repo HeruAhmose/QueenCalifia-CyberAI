@@ -3,8 +3,8 @@
 
 Authenticate ciphertext, validate the exact ZIP contract and both manifest
 digests, then optionally emit the verified dump to stdout. Plaintext scratch
-is an anonymous bounded tmpfs file; tmpfs may be swapped by the operating
-system. No extraction paths, live restore, or production authorization.
+is anonymous bounded tmpfs under a fail-closed guest no-swap policy.
+Hypervisor paging and crash-dump controls require separate acceptance. No extraction paths, live restore, or production authorization.
 """
 import argparse
 import hashlib
@@ -18,6 +18,8 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import signal
+import backup_resource_policy as resources
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import postgres_database_manifest as manifest
@@ -126,6 +128,8 @@ def verify(args):
     require(1 <= args.max_bytes <= MAX_BUNDLE, "invalid recovery size limit")
     require(re.fullmatch(r"[0-9a-f]{64}", args.sha256) is not None, "expected ciphertext digest required")
     require(args.identity.is_absolute() and args.identity.is_file(), "local identity required")
+    resources.protect_process()
+    resources.scratch_guard(args.max_bytes)
     env = adapter.toolchain()
     fs = subprocess.check_output(["/usr/bin/findmnt", "-n", "-o", "FSTYPE",
                                   "--target", "/dev/shm"], text=True, timeout=10)
@@ -146,6 +150,7 @@ def verify(args):
         decrypt_bounded(cipher, args.identity, scratch, args.max_bytes, env)
         require(file_digest(cipher) == args.sha256, "ciphertext changed")
         z, source, proof = checked_bundle(scratch, args.max_bytes)
+        resources.guard(resources.GIB)
         with z:
             if args.emit_dump:
                 with z.open(NAMES[0]) as member:
@@ -153,9 +158,15 @@ def verify(args):
                         sys.stdout.buffer.write(block)
                 sys.stdout.buffer.flush()
             result = {"bundle_verified": True, "isolated_restore_verified": False,
+                      "guest_swap_policy_checked": True,
+                      "host_hypervisor_paging_verified": False,
                       "ciphertext_sha256": args.sha256,
                       "dump": proof["dump"], "public_manifest_sha256": source["database_sha256"]}
             print(json.dumps(result, sort_keys=True), file=sys.stderr if args.emit_dump else sys.stdout)
+
+
+def interrupted(signum, frame):
+    raise resources.ResourcePolicyError("recovery interrupted")
 
 
 def main():
@@ -167,10 +178,15 @@ def main():
     p.add_argument("--emit-dump", action="store_true")
     args = p.parse_args()
     os.umask(0o077)
+    for sig in (signal.SIGALRM, signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, interrupted)
+    signal.alarm(900)
     try:
         verify(args)
     except Exception:
         p.exit(2, "QC_PG_BUNDLE_VERIFY_STOP=integrity or recovery policy failure\n")
+    finally:
+        signal.alarm(0)
 
 
 if __name__ == "__main__":
