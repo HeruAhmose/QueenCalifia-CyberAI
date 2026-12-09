@@ -1,0 +1,84 @@
+name: pq-backup-encryption-contract
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  pq-backup-encryption-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - name: Stage pinned release and disposable public recipient
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/pq-test.XXXXXXXX")"
+          echo "QC_TEST_DIR=$work" >> "$GITHUB_ENV"
+          curl --fail --location --proto '=https' https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz -o "$work/release.tar.gz"
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  $work/release.tar.gz" | sha256sum -c -
+          tar --no-same-owner -xzf "$work/release.tar.gz" -C "$work"
+          "$work/age/age-keygen" -o "$work/identity.txt"
+          "$work/age/age-keygen" -y "$work/identity.txt" > "$work/backup-age-pq-recipient.txt"
+          export QC_TEST_DIR="$work"
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          d = Path(os.environ["QC_TEST_DIR"])
+          def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+          meta = {
+              "schema": "queen-califia-pq-policy-stage-v1",
+              "release_sha256": "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd",
+              "tools": {n: sha(d/"age"/n) for n in ("age", "age-inspect")},
+              "public_recipient_sha256": sha(d/"backup-age-pq-recipient.txt"),
+          }
+          (d/"policy-stage.json").write_text(json.dumps(meta))
+          PY
+          target=/opt/queen-califia-tools/age-v1.4.0
+          sudo test ! -e "$target"
+          sudo install -d -m 0711 -o root -g root /opt/queen-califia-tools
+          sudo install -d -m 0755 -o root -g root "$target"
+          sudo install -m 0755 -o root -g root "$work/age/age" "$work/age/age-inspect" "$target/"
+          sudo install -m 0644 -o root -g root "$work/backup-age-pq-recipient.txt" "$work/policy-stage.json" "$target/"
+      - name: Real hybrid encryption and fail-closed publication tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$QC_TEST_DIR"
+          target=/opt/queen-califia-tools/age-v1.4.0
+          adapter=scripts/edge/encrypt-backup-pq.py
+          python -m py_compile "$adapter"
+          python "$adapter" --output "$work/good.age" -- /usr/bin/printf '%s' 'QC-PQ-CI'
+          test "$(AGE_PQC_REQUIRED=YES "$target/age" -d -i "$work/identity.txt" "$work/good.age")" = QC-PQ-CI
+          sha256sum "$work/good.age" > "$work/original.sha"
+          if python "$adapter" --output "$work/good.age" -- /usr/bin/printf overwrite; then exit 1; fi
+          sha256sum -c "$work/original.sha"
+          if python "$adapter" --output "$work/failed.age" -- /bin/sh -c 'printf partial; exit 17'; then exit 1; fi
+          test ! -e "$work/failed.age"
+          ln -s "$work/good.age" "$work/link.age"
+          if python "$adapter" --output "$work/link.age" -- /usr/bin/printf bad; then exit 1; fi
+          mkdir -m 0755 "$work/unsafe"
+          if python "$adapter" --output "$work/unsafe/bad.age" -- /usr/bin/printf bad; then exit 1; fi
+          test ! -e "$work/unsafe/bad.age"
+          printf 'age1classic-placeholder\n' > "$work/tampered"
+          sudo install -m 0644 -o root -g root "$work/tampered" "$target/backup-age-pq-recipient.txt"
+          if python "$adapter" --output "$work/tampered.age" -- /usr/bin/printf bad; then exit 1; fi
+          test ! -e "$work/tampered.age"
+          echo QC_PQ_BACKUP_ENCRYPTION_CONTRACT=PASS
+      - name: Remove disposable test material
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${QC_TEST_DIR:-}" && "$QC_TEST_DIR" == "$RUNNER_TEMP"/pq-test.* ]]; then
+            rm -rf -- "$QC_TEST_DIR"
+          fi
