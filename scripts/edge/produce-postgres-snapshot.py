@@ -19,6 +19,7 @@ import sys
 import tempfile
 import uuid
 import zipfile
+import backup_resource_policy as resources
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -152,6 +153,8 @@ def produce(env_file, image):
     require(re.fullmatch(r"sha256:[0-9a-f]{64}", image), "pinned image ID required")
     require(not any(k.startswith("PG") for k in os.environ),
             "inherited libpq environment forbidden")
+    resources.protect_process()
+    resources.scratch_guard(1024 * 1024)
     params = logical.load_params(env_file)
     logical.marker_closed()
     require(logical.CA.is_file(), "host CA bundle missing")
@@ -178,6 +181,7 @@ def produce(env_file, image):
             bundle_snapshot(conn, dump, sys.stdout.buffer)
             sys.stdout.buffer.flush()
             conn.rollback()
+    resources.guard()
     logical.marker_closed()
     print("QC_PG_SNAPSHOT_BUNDLE_PRODUCER=PASS", file=sys.stderr)
 
