@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import backup_resource_policy as resources
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 CA = Path("/etc/ssl/certs/ca-certificates.crt")
@@ -97,6 +98,7 @@ def build_command(params, image, password_file, uid, gid):
     require("," not in str(password_file), "unsupported password mount path")
     return DOCKER + [
         "run", "--rm", "--pull", "never", "--network", "bridge",
+        *resources.docker_limits(),
         "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--user", f"{uid}:{gid}", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev",
         "--mount", f"type=bind,src={password_file},dst=/run/qc-pgpass,readonly",
@@ -123,6 +125,8 @@ def marker_closed():
 def produce(env_file, image):
     require(os.geteuid() != 0, "unprivileged producer required")
     require(re.fullmatch(r"sha256:[0-9a-f]{64}", image), "pinned image ID required")
+    resources.protect_process()
+    resources.scratch_guard(1024 * 1024)
     params = load_params(env_file)
     marker_closed()
     require(CA.is_file(), "host CA bundle missing")
@@ -159,6 +163,7 @@ def produce(env_file, image):
                 if dump.poll() is None:
                     dump.kill()
                 raise
+    resources.guard()
     marker_closed()
     # A post-capture failure must propagate before the adapter publishes.
     print("QC_PG_LOGICAL_PRODUCER=PASS", file=sys.stderr)
