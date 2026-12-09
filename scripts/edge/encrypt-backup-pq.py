@@ -20,9 +20,13 @@ RELEASE = "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd"
 PUBLIC = "backup-age-pq-recipient.txt"
 
 
+class PolicyError(ValueError):
+    """Only static policy messages, never producer arguments."""
+
+
 def require(condition, message):
     if not condition:
-        raise ValueError(message)
+        raise PolicyError(message)
 
 
 def digest(path):
@@ -34,7 +38,7 @@ def protected(path, directory=False):
     st = path.lstat()
     kind = stat.S_ISDIR if directory else stat.S_ISREG
     require(kind(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o022,
-            "untrusted protected toolchain path")
+            "untrusted protected toolchain path: " + str(path))
 
 
 def exclusive_hybrid(text):
@@ -130,6 +134,8 @@ def main():
         command = command[1:]
     try:
         encrypt(args.output, command)
+    except PolicyError as exc:
+        parser.exit(2, f"QC_PQ_CANDIDATE_STOP={exc}\n")
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError):
         # Avoid leaking producer arguments or credentials into logs.
         parser.exit(2, "QC_PQ_CANDIDATE_STOP=policy or pipeline failure\n")
