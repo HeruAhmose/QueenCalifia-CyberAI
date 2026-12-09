@@ -19,18 +19,6 @@ jobs:
           python-version: "3.12"
       - name: Offline PostgreSQL producer contract
         run: python scripts/ci/test_postgres_logical_producer.py
-      - name: Real disposable PostgreSQL exported snapshot and restore
-        timeout-minutes: 8
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$RUNNER_ENVIRONMENT" = github-hosted
-          python -m pip install "psycopg[binary]==3.3.4"
-          export QC_CI_PG_CONTAINER="qc-snapshot-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          docker run --rm -d --name "$QC_CI_PG_CONTAINER" -e POSTGRES_PASSWORD=qc-ci-disposable-only -p 127.0.0.1::5432 postgres:18-alpine
-          trap 'docker rm -f "$QC_CI_PG_CONTAINER" >/dev/null 2>&1 || true' EXIT
-          export QC_CI_PG_PORT="$(docker port "$QC_CI_PG_CONTAINER" 5432/tcp | cut -d: -f2)"
-          python scripts/ci/test_postgres_snapshot_bundle.py
       - name: Stage pinned release and disposable public recipient
         shell: bash
         run: |
@@ -71,6 +59,18 @@ jobs:
           sudo install -d -m 0755 -o root -g root "$target"
           sudo install -m 0755 -o root -g root "$work/age/age" "$work/age/age-inspect" "$target/"
           sudo install -m 0644 -o root -g root "$work/backup-age-pq-recipient.txt" "$work/policy-stage.json" "$target/"
+      - name: Real disposable PostgreSQL exported snapshot and restore
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          python -m pip install "psycopg[binary]==3.3.4"
+          export QC_CI_PG_CONTAINER="qc-snapshot-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker run --rm -d --name "$QC_CI_PG_CONTAINER" -e POSTGRES_PASSWORD=qc-ci-disposable-only -p 127.0.0.1::5432 postgres:18-alpine
+          trap 'docker rm -f "$QC_CI_PG_CONTAINER" >/dev/null 2>&1 || true' EXIT
+          export QC_CI_PG_PORT="$(docker port "$QC_CI_PG_CONTAINER" 5432/tcp | cut -d: -f2)"
+          python scripts/ci/test_postgres_snapshot_bundle.py
       - name: Real hybrid encryption and fail-closed publication tests
         shell: bash
         run: |
