@@ -72,3 +72,12 @@ def test_operator_attestation_cannot_rewrite_history() -> None:
     request["operator_attestation"] = "Source is gone, treat it as absent."
     errors = verifier.validate_request(request, valid_evidence())
     assert any("operator_attestation" in error for error in errors)
+
+
+def test_disposition_requires_exact_boolean_types() -> None:
+    for field in ("provider_recovery_unavailable", "provider_contact_attempted", "verified_absent", "captured", "production_migration_verified"):
+        for convert in (int, float):
+            request = valid_request()
+            request[field] = convert(request[field])
+            errors = verifier.validate_request(request, valid_evidence())
+            assert any(field in error for error in errors), field

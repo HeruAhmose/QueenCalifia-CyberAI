@@ -151,7 +151,55 @@
     "off_host_encrypted_copy_required": true,
     "off_host_encrypted_copy_verified": false,
     "off_host_evidence_path": null,
-    "off_host_evidence_sha256": null
+    "off_host_evidence_sha256": null,
+    "december_recovery_evidence": {
+      "schema": "queen-califia-azure-offhost-backup-evidence-v1",
+      "verification_sha256": "a2191a91856ca3d54e53d26b25156d301042fddf4faae2e15e966b1069c27d29",
+      "archive_sha256": "3d2436a8008c1a8d01420eb5a1be73e4105f25079bdde2d763bb4a06f3e150de",
+      "archive_bytes": 275441496,
+      "isolated_valkey_restore_transcript_sha256": "146481777d5f3ee25de1a971930d84f067f4aeacd92c39cc3708ef03c8ca769b",
+      "transport": "azure-files-https",
+      "evidence_origin": "operator-reported-local-verifier-results",
+      "independent_key_custody_verified": false,
+      "full_host_restore_verified": false,
+      "review_status": "pending-storage-policy-and-recovery-custody-review",
+      "restricted_oauth_readback": {
+        "evidence_origin": "operator-reported-local-verifier-results",
+        "authentication": "Microsoft Entra ID via Azure CLI",
+        "windows_download_job_id": "2883d4d2-c95e-9145-5e19-f26b390d9505",
+        "archive_hash_verified": true,
+        "archive_size_verified": true,
+        "windows_manifest_sha256": "3f2f5628361bd22a2efda1d8c98ddd547fae6186448ae06e3c91d8544be5a985",
+        "restricted_edge_verification_sha256": "4b49d204e24cc06f39544f01c90e5024f73a6423e2cc8c31e05b8dd573abc44a",
+        "independent_key_custody_verified": false,
+        "full_host_restore_verified": false
+      }
+    },
+    "local_sqlite_preservation_evidence": {
+      "schema": "queen-califia-sqlite-offhost-evidence-v1",
+      "evidence_origin": "operator-reported-local-verifier-results",
+      "verified_at_utc": "2026-12-09T17:34:23.3562858Z",
+      "classification": "local-present-logically-empty-origin-unverified",
+      "archive_bytes": 71896,
+      "archive_sha256": "8835d86f6b0251f3db4815b9993c124939cbcf7695a8c99adac60da3c24af2da",
+      "windows_manifest_sha256": "fe604c275ce9d658252b125a35f7bf057e011e00076d842ca0269f71422d8273",
+      "failed_upload_job_id": "e3f52960-88cb-2049-673b-0007b763ef72",
+      "upload_job_id": "28e934a5-202f-d54b-6800-f984f8a6fe22",
+      "readback_job_id": "3dff4c0b-dac9-8542-7966-11558a25b94b",
+      "database_count": 2,
+      "application_table_count": 5,
+      "logical_record_count": 0,
+      "source_integrity_verified": true,
+      "local_decryption_verified": true,
+      "recovered_content_hashes_verified": true,
+      "offhost_ciphertext_readback_verified": true,
+      "manifest_entries_verified": 6,
+      "independent_key_custody_verified": false,
+      "historical_origin_verified": false,
+      "production_migration_verified": false,
+      "live_restore_performed": false,
+      "immutable_retention_verified": false
+    }
   },
   "runtime": {
     "authorization_gate": "/srv/queen-califia/app/cutover/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED",
@@ -174,12 +222,27 @@
   "historical_sources": {
     "render_live_scanner_qc_scans_db": {
       "former_path": "/opt/render/project/src/backend/data/qc_scans.db",
-      "status": "unrecoverable-unverified",
+      "status": "formally-dispositioned",
       "verified_absent": false,
       "captured": false,
       "reason": "Render workspace was suspended before the container-local source could be captured or verified absent.",
       "operator_context": "Operator reports that the one-click remediation and full brain-to-brain integration never completed successfully before Render suspension, so the historical database is expected to contain no meaningful production data; this observation is not provider-backed proof of absence, capture, or migration.",
-      "policy": "Render is historical context only and is not deployment authority. Do not synthesize absence, do not delete related retained evidence, and revise status only if provider-backed recovery or disposition evidence becomes available."
+      "policy": "Render is historical context only and is not deployment authority. Do not synthesize absence, do not delete related retained evidence, and revise status only if provider-backed recovery or disposition evidence becomes available.",
+      "disposition_review_evidence": {
+        "verification_sha256": "525fe8cb364de1a63367758989c5c242232720237b45f21b24e41402221d0b12",
+        "provider_evidence_sha256": "5a5423456c1a013c697a0685026a4ff13ce24852b4f43ce17a25934800b05c7e",
+        "provider_response_date": "2026-08-24",
+        "provider_recovery_unavailable": true,
+        "provider_correspondence_reviewed": true,
+        "verified_absent": false,
+        "captured": false,
+        "production_migration_verified": false,
+        "human_disposition_approved": true,
+        "prior_status": "unrecoverable-unverified",
+        "approval_scope": "historical-source-disposition-only",
+        "approval_statement": "Operator explicitly approves formal disposition of the unrecoverable Render historical source; verified_absent=false, captured=false, production_migration_verified=false, production_authorized=false.",
+        "verification_path": "/srv/queen-califia/evidence/render-source-disposition/verification.json"
+      }
     }
   }
 }

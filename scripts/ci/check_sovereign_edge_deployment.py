@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from runpy import run_path
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = ROOT / "deploy/edge/docker-compose.edge.yml"
@@ -247,7 +248,7 @@ if pg.get("provider") != "neon" or pg.get("project_id") != "delicate-poetry-2575
 if pg.get("authoritative_application_state") is not True or pg.get("tls_required") is not True:
     raise SystemExit("Neon must remain authoritative application state over TLS")
 if pg.get("production_migration_verified") is not False:
-    raise SystemExit("historical-source migration must remain open while Render qc_scans.db is unrecoverable-unverified")
+    raise SystemExit("formal historical disposition must not imply historical-source migration")
 if pg.get("database_manifest_verified") is not True:
     raise SystemExit("independent source/restore database manifest equality is verified and must remain recorded")
 if pg.get("database_manifest_sha256") != "efd4ec38a752f41255309635638aaa1c59e0f59dbd5953c0b7b89871882eaaed":
@@ -330,6 +331,11 @@ if backup.get("off_host_encrypted_copy_required") is not True:
 if backup.get("off_host_encrypted_copy_verified") is not False or backup.get("off_host_evidence_path") is not None or backup.get("off_host_evidence_sha256") is not None:
     raise SystemExit("off-host copy gate must remain open until independent storage proof exists")
 
+try:
+    run_path(str(ROOT / "scripts/ci/recovery_evidence_contract.py"))["verify_recovery_evidence"](backup)
+except ValueError as exc:
+    raise SystemExit(str(exc)) from exc
+
 runtime = state.get("runtime", {})
 if runtime.get("preauthorization_verified") is not True or runtime.get("preauthorization_no_host_ports_published") is not True:
     raise SystemExit("fresh fail-closed preauthorization evidence must remain recorded")
@@ -340,7 +346,24 @@ for key in ("production_cutover_complete", "ha_authorized", "read_only_root_file
     if state.get(key) is not False:
         raise SystemExit(f"production safety gate must remain false: {key}")
 loss = state.get("historical_sources", {}).get("render_live_scanner_qc_scans_db", {})
-if loss.get("status") != "unrecoverable-unverified" or loss.get("verified_absent") is not False or loss.get("captured") is not False:
-    raise SystemExit("Render qc_scans.db evidence truth must remain unrecoverable-unverified")
+if loss.get("status") != "formally-dispositioned" or loss.get("verified_absent") is not False or loss.get("captured") is not False:
+    raise SystemExit("Render disposition must preserve absence/capture truth")
+required_disposition = {
+    "verification_sha256": "525fe8cb364de1a63367758989c5c242232720237b45f21b24e41402221d0b12",
+    "provider_evidence_sha256": "5a5423456c1a013c697a0685026a4ff13ce24852b4f43ce17a25934800b05c7e",
+    "provider_response_date": "2026-08-24",
+    "provider_recovery_unavailable": True,
+    "provider_correspondence_reviewed": True,
+    "verified_absent": False,
+    "captured": False,
+    "production_migration_verified": False,
+    "human_disposition_approved": True,
+    "prior_status": "unrecoverable-unverified",
+    "approval_scope": "historical-source-disposition-only",
+    "approval_statement": "Operator explicitly approves formal disposition of the unrecoverable Render historical source; verified_absent=false, captured=false, production_migration_verified=false, production_authorized=false.",
+    "verification_path": "/srv/queen-califia/evidence/render-source-disposition/verification.json",
+}
+if loss.get("disposition_review_evidence") != required_disposition:
+    raise SystemExit("Render formal disposition requires exact reviewed evidence and bounded operator approval")
 
-print("Sovereign Edge guard verified: final Windows host and host-bound Valkey authority evidence are recorded; local encrypted backup is verified; BIOS/UPS/off-host/historical-source/authorized-runtime/cutover gates remain closed")
+print("Sovereign Edge guard verified: final Windows host and host-bound Valkey authority evidence are recorded; local encrypted backup is verified; Render loss is formally dispositioned without migration; BIOS/UPS/off-host/authorized-runtime/cutover gates remain closed")

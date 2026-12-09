@@ -76,10 +76,10 @@ The former Render container-local scanner database path is:
 /opt/render/project/src/backend/data/qc_scans.db
 ```
 
-Its evidence status remains:
+The Sovereign Edge historical-source status after provider review and explicit operator approval is:
 
 ```text
-status=unrecoverable-unverified
+status=formally-dispositioned
 captured=false
 verified_absent=false
 production_migration_verified=false

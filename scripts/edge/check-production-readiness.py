@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,7 @@ def load_json(path: Path) -> dict[str, Any]:
 def check(gate: str, observed: Any, required: Any, scope: str) -> dict[str, Any]:
     return {
         "gate": gate,
-        "ready": observed == required,
+        "ready": type(observed) is type(required) and observed == required,
         "observed": observed,
         "required": required,
         "scope": scope,
@@ -73,12 +74,44 @@ def authorization_checks(state: dict[str, Any]) -> list[dict[str, Any]]:
     # A historical source can be resolved either by verified migration/recovery
     # or by an explicit evidence-backed disposition. Do not force a false
     # "migrated" claim for a provider-confirmed unrecoverable source.
-    historical_resolved = (
-        pg.get("production_migration_verified") is True
-        or historical.get("captured") is True
-        or historical.get("verified_absent") is True
-        or historical.get("status") in {"recovered-verified", "provider-verified-absent", "formally-dispositioned"}
+    review = historical.get("disposition_review_evidence")
+    if not isinstance(review, dict):
+        review = {}
+    formal_disposition_valid = (
+        historical.get("status") == "formally-dispositioned"
+        and historical.get("former_path") == "/opt/render/project/src/backend/data/qc_scans.db"
+        and review.get("verification_sha256") == "525fe8cb364de1a63367758989c5c242232720237b45f21b24e41402221d0b12"
+        and review.get("provider_evidence_sha256") == "5a5423456c1a013c697a0685026a4ff13ce24852b4f43ce17a25934800b05c7e"
+        and review.get("provider_response_date") == "2026-08-24"
+        and review.get("verification_path") == "/srv/queen-califia/evidence/render-source-disposition/verification.json"
+        and review.get("approval_statement") == "Operator explicitly approves formal disposition of the unrecoverable Render historical source; verified_absent=false, captured=false, production_migration_verified=false, production_authorized=false."
+        and historical.get("verified_absent") is False
+        and historical.get("captured") is False
+        and pg.get("production_migration_verified") is False
+        and all(review.get(key) is True for key in (
+            "provider_recovery_unavailable", "provider_correspondence_reviewed", "human_disposition_approved"
+        ))
+        and all(review.get(key) is False for key in (
+            "verified_absent", "captured", "production_migration_verified"
+        ))
+        and review.get("prior_status") == "unrecoverable-unverified"
+        and review.get("approval_scope") == "historical-source-disposition-only"
+        and isinstance(review.get("approval_statement"), str)
+        and bool(review["approval_statement"].strip())
+        and all(
+            isinstance(review.get(key), str) and re.fullmatch(r"[0-9a-f]{64}", review[key])
+            for key in ("verification_sha256", "provider_evidence_sha256")
+        )
     )
+    if historical.get("status") == "formally-dispositioned":
+        historical_resolved = formal_disposition_valid
+    else:
+        historical_resolved = (
+            pg.get("production_migration_verified") is True
+            or historical.get("captured") is True
+            or historical.get("verified_absent") is True
+            or historical.get("status") in {"recovered-verified", "provider-verified-absent"}
+        )
     checks.append(
         {
             "gate": "historical_sources.render_live_scanner_qc_scans_db.disposition",
@@ -88,6 +121,7 @@ def authorization_checks(state: dict[str, Any]) -> list[dict[str, Any]]:
                 "status": historical.get("status"),
                 "captured": historical.get("captured"),
                 "verified_absent": historical.get("verified_absent"),
+                "formal_disposition_evidence_valid": formal_disposition_valid,
             },
             "required": "verified migration/recovery, provider-verified absence, or formal evidence-backed disposition",
             "scope": "historical-source-disposition",
