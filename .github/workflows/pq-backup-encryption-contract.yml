@@ -25,6 +25,8 @@ jobs:
         run: python scripts/ci/test_independent_evidence_contract.py
       - name: Offline evidence governance contract
         run: python scripts/ci/test_evidence_governance.py
+      - name: Offline evidence acquisition contract
+        run: python scripts/ci/test_evidence_observation.py
       - name: Offline guest memory policy contract
         run: python scripts/ci/test_backup_resource_policy.py
       - name: Offline operator capture acceptance contract
