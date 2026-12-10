@@ -44,9 +44,10 @@ class EvidenceContract(unittest.TestCase):
         self.pin = M.digest(raw)
         self.originals = {self.pin: raw}
 
-    def payload(self, gate):
+    def payload(self, gate, synthetic=True):
         return {"schema": "qc-independent-observation-v1", "gate": gate, "scope": SCOPE,
-                "commit": COMMIT, "synthetic": True, "operator": "operator", "reviewer": "reviewer",
+                "commit": COMMIT, "registry_sha256": M.digest(M.canonical(self.registry)),
+                "synthetic": synthetic, "operator": "operator", "reviewer": "reviewer",
                 "observed_utc": "2026-12-10T10:00:00Z", "reviewed_utc": "2026-12-10T11:00:00Z",
                 "method": "direct-observation", "limitations": [],
                 "checks": {name: {"result": "pass", "original_sha256": self.pin}
@@ -74,6 +75,26 @@ class EvidenceContract(unittest.TestCase):
                     "merge_authorized", "physical_observations_performed"):
             self.assertIs(out[key], False)
         self.assertEqual(set(self.evaluate([])["gates"].values()), {"unverified"})
+
+    def test_review_branch_semantics_with_ephemeral_keys_only(self):
+        # Exercise the non-synthetic API branch with disposable test data.
+        # This is not an actual independent observation or operational registry.
+        self.registry["synthetic"] = False
+        receipts = [self.sign(self.payload(g, synthetic=False)) for g in M.GATES]
+        out = self.evaluate(receipts, synthetic=False)
+        self.assertIs(out["all_reviewer_attestations_pass"], True)
+        self.assertEqual(set(out["gates"].values()), {"reviewer-attested-pass"})
+        for key in ("physical_observations_performed", "production_authorized", "merge_authorized"):
+            self.assertIs(out[key], False)
+
+    def test_receipt_cannot_replay_under_changed_registry(self):
+        old = self.sign(self.payload("host-memory"))
+        self.registry["actors"][0]["gates"].remove("codeql")
+        # Same reviewer key, same gate authority, different pinned registry.
+        with self.assertRaises(M.EvidenceError):
+            self.evaluate([old])
+        self.assertEqual(self.evaluate([self.sign(self.payload("host-memory"))])["gates"]["host-memory"],
+                         "synthetic-pass")
 
     def test_tamper_and_wrong_signer(self):
         p = self.payload("host-memory")

@@ -111,8 +111,8 @@ def decode_b64(value, size):
 
 def registry(raw, expected_sha, scope, synthetic):
     """The expected digest must come from independent governance, not the report."""
-    require(digest(raw) == hex_digest(expected_sha), "registry digest mismatch")
     obj = strict_json(raw)
+    require(digest(raw) == hex_digest(expected_sha), "registry digest mismatch")
     exact(obj, "schema scope synthetic actors")
     require(obj["schema"] == "qc-independent-reviewer-registry-v1"
             and obj["scope"] == scope and obj["synthetic"] is synthetic,
@@ -170,6 +170,9 @@ def evaluate(packet_raw, registry_raw, registry_sha256, originals, *,
             "exact commit required")
     identifier(expected_scope)
     require(type(originals) is dict and len(originals) <= 64, "invalid original evidence inventory")
+    require(all(type(v) is bytes and 0 < len(v) <= MAX_ORIGINAL for v in originals.values())
+            and sum(map(len, originals.values())) <= 64 * 1024 * 1024,
+            "original evidence inventory exceeds bounds")
     actors = registry(registry_raw, registry_sha256, expected_scope, synthetic)
     packet = strict_json(packet_raw)
     exact(packet, "schema receipts")
@@ -181,9 +184,10 @@ def evaluate(packet_raw, registry_raw, registry_sha256, originals, *,
     for envelope in receipts:
         exact(envelope, "payload signature")
         p = envelope["payload"]
-        exact(p, "schema gate scope commit synthetic operator reviewer observed_utc reviewed_utc method limitations checks")
+        exact(p, "schema gate scope commit registry_sha256 synthetic operator reviewer observed_utc reviewed_utc method limitations checks")
         require(p["schema"] == "qc-independent-observation-v1"
                 and p["scope"] == expected_scope and p["commit"] == expected_commit
+                and p["registry_sha256"] == registry_sha256
                 and p["synthetic"] is synthetic, "receipt context mismatch")
         gate = identifier(p["gate"])
         require(gate in GATES and gate not in seen, "unknown or duplicate gate")

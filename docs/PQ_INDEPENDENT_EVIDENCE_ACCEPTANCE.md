@@ -12,6 +12,10 @@ collector, production approval workflow or independent custodian.
    operator and reviewer identities/keys and explicit per-gate authority.
    The registry SHA-256, expected scope, exact reviewed commit and UTC clock
    must be obtained from trusted independent sources, not from the packet.
+   Scope must be a fresh governance-issued assessment identifier, not a
+   permanent host alias. Each receipt signs the exact registry digest.
+   Registry revocation and the unique assessment lifecycle remain external;
+   replay within a still-valid assessment is not a new observation.
 4. Production and merge authorization are separate decisions; the evaluator
    always returns false for both, including for complete valid receipts.
 
@@ -34,7 +38,7 @@ evaluate(packet_raw, registry_raw, registry_sha256, originals,
 expected_commit=..., expected_scope=..., now=..., synthetic=...).
 No operational registry, private key, receipt or original is included.
 Originals are supplied as a private mapping of SHA-256 to bytes (16 MiB
-maximum per original); evidence that exceeds the bound needs a separately
+maximum per original and 64 MiB total); evidence that exceeds the bound needs a separately
 reviewed capture/manifest design. Do not upload private originals or
 passphrases to CI, Git, logs or this chat. Do not use the synthetic fixture
 keys for actual evidence. The caller must establish the registry pin,
@@ -51,3 +55,8 @@ CI generates disposable Ed25519 keys and synthetic originals only, exercises
 positive and adversarial cases, and never invokes a physical-host collector.
 No change to permissions, Azure settings, host state, historical evidence,
 production markers or review authority is authorized by this contract.
+
+The non-synthetic evaluator branch is also exercised with ephemeral fixture
+keys to verify that even an all-pass reviewer assertion cannot authorize
+merge or production. This is a test of code semantics only, not a real
+independent assessment. No test keys are persisted or trusted operationally.
