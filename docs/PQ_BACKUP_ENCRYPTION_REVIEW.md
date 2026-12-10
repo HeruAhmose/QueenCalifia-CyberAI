@@ -210,3 +210,56 @@ archives. Unattended delivery, scheduling, immutable retention, independent
 physical recovery, remote Neon resource impact, sustained workload impact,
 fresh consistent host-state capture, full host recovery, RPO/RTO and active
 recipient cutover remain unverified. No production readiness flag is promoted.
+
+
+## Off-host read-back and unattended delivery candidate
+
+The operator subsequently reported Azure Files OAuth read-back acceptance of
+both actual recovered operational archives (2/2), under the existing manual
+Azure CLI authentication procedure. The private cloud evidence manifest
+and original reports remain outside Git. This is operator-reported
+acceptance for these two ciphertexts, not independent inspection of all
+cloud job logs. No unattended delivery, immutable retention or recipient
+cutover was reported. Earlier four-archive acceptance remains distinct.
+
+`scripts/edge/deliver-pq-candidates-azure.py` is a review-only Linux
+certificate service-principal delivery candidate. It requires explicit
+private configuration, pinned absolute AzCopy and certificate fingerprints,
+the accepted staged toolchain/recipient digests, a pinned capture manifest,
+exact accepted archive inventory and exclusive hybrid ciphertext inspection.
+No user-session, device-code, SAS, storage-key or client-secret fallback.
+Default mode is local preflight only. Explicit --deliver reads a
+password-protected certificate's password from a systemd credential file,
+uses an isolated AzCopy home and allowlisted environment, uploads unique
+names without overwrite, and downloads each object to verify its size and
+SHA-256. Private result records distinguish partial upload from verified
+read-back. Interrupted processes can leave remote ciphertext; never delete
+or overwrite automatically. A local result is not immutable cloud evidence.
+
+Provisioning is a separate approval gate. Use a dedicated non-root delivery
+identity, reviewed executable and encrypted certificate storage, a
+service-owned private staging area for the ciphertexts and verified capture
+report, and a read/traverse-only authorization marker boundary. Do not give
+the delivery account Docker, sudo, database credentials or recovery keys.
+The script deliberately fails if the actual marker parent cannot be
+inspected. It does not create a service account, certificate, Entra app,
+RBAC assignment, systemd unit or timer. Configure and test credential
+delivery separately. Certificate expiration, renewal, network route,
+effective Azure permissions and storage policy need verification before
+any live use. The pinned config is operator-controlled, not an independent
+signed policy. The candidate verifies accepted capture evidence, not
+isolated restore evidence for every future backup. No automatic deletion,
+retention enforcement, retry/reconciliation or recurring scheduling exists.
+
+Azure Files OAuth backup-semantics access can bypass filesystem ACLs.
+The built-in privileged contributor role includes delete and ACL changes.
+Review minimum supported data actions, scope, and effective/inherited
+permissions with the Azure administrator; do not assign broad roles simply
+to satisfy the prototype. Keep the existing firewall, Shared Key denial and
+manual recovery path unchanged. Test the dedicated identity with a separate
+approved synthetic canary before real unattended archival acceptance.
+
+References:
+- https://learn.microsoft.com/en-us/azure/storage/common/storage-use-azcopy-authorize-service-principal
+- https://learn.microsoft.com/en-us/azure/storage/files/authorize-oauth-rest
+- https://learn.microsoft.com/en-us/azure/storage/common/storage-ref-azcopy-configuration-settings
