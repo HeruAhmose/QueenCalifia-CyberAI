@@ -1,0 +1,92 @@
+"""R14.4 review-only governance wrapper. Trust pins come from outside Git.
+
+No registry, root key, authorization, revocation feed or custody is provisioned.
+The caller supplies the independently current state pin and trusted UTC time.
+"""
+from datetime import datetime, timedelta
+import re
+import independent_evidence_contract as E
+
+MAX_STATE_AGE = timedelta(hours=24)
+
+
+def review(packet_raw, registry_raw, originals, governance_raw, *,
+           root_public_key, root_sha256, current_governance_sha256,
+           expected_sequence, expected_scope, expected_commit,
+           historical_manifest_raw, historical_sha256, now, synthetic=False):
+    E.require(type(now) is datetime and now.utcoffset() == timedelta(0)
+              and type(synthetic) is bool, "explicit UTC and mode required")
+    E.require(type(root_public_key) is bytes and len(root_public_key) == 44
+              and root_public_key.startswith(E.ED25519_SPKI)
+              and E.digest(root_public_key) == E.hex_digest(root_sha256),
+              "governance root pin mismatch")
+    env = E.strict_json(governance_raw)
+    E.require(E.digest(governance_raw) == E.hex_digest(current_governance_sha256),
+              "current governance state pin mismatch")
+    E.exact(env, "payload signature")
+    p = env["payload"]
+    E.exact(p, "schema sequence scope commit synthetic registry_sha256 historical_sha256 issued_utc expires_utc status revoked_keys")
+    E.require(p["schema"] == "qc-evidence-governance-v1" and p["synthetic"] is synthetic
+              and p["scope"] == E.identifier(expected_scope)
+              and type(expected_commit) is str and re.fullmatch(r"[0-9a-f]{40}", expected_commit)
+              and p["commit"] == expected_commit, "governance context mismatch")
+    E.require(type(expected_sequence) is int and 1 <= expected_sequence <= 2**63-1
+              and type(p["sequence"]) is int and p["sequence"] == expected_sequence,
+              "governance sequence mismatch")
+    issued, expires = E.timestamp(p["issued_utc"]), E.timestamp(p["expires_utc"])
+    E.require(issued <= now < expires and timedelta(0) < expires-issued <= MAX_STATE_AGE,
+              "governance state expired or not yet valid")
+    E.require(p["status"] == "active", "assessment not active")
+    E.verify_signature(root_public_key, p, E.decode_b64(env["signature"], 64))
+    actors = E.registry(registry_raw, p["registry_sha256"], expected_scope, synthetic)
+    revoked = p["revoked_keys"]
+    E.require(type(revoked) is list and len(revoked) <= 256, "invalid revocation inventory")
+    revoked_set = {E.hex_digest(x) for x in revoked}
+    E.require(len(revoked_set) == len(revoked), "duplicate revocation")
+    E.require(all(key != root_public_key and E.digest(key) not in revoked_set
+                  for _, key, _ in actors.values()), "revoked or governance-shared actor key")
+    # Every receipt must originate during the issued assessment. A reviewer
+    # cannot re-date old operator observations to satisfy a fresh assessment.
+    packet = E.strict_json(packet_raw)
+    E.exact(packet, "schema receipts")
+    E.require(type(packet["receipts"]) is list and len(packet["receipts"]) <= len(E.GATES),
+              "invalid receipt inventory")
+    for receipt in packet["receipts"]:
+        E.exact(receipt, "payload signature")
+        payload = receipt["payload"]
+        E.require(type(payload) is dict and "observed_utc" in payload
+                  and issued <= E.timestamp(payload["observed_utc"]),
+                  "observation predates assessment")
+    history = historical_index(historical_manifest_raw, historical_sha256, p["historical_sha256"])
+    result = E.evaluate(packet_raw, registry_raw, p["registry_sha256"], originals,
+                        expected_commit=expected_commit, expected_scope=expected_scope,
+                        now=now, synthetic=synthetic)
+    # Do not upgrade any historical claim, even if a new receipt shares its hash.
+    result["governance_state_sha256"] = current_governance_sha256
+    result["governance_sequence"] = expected_sequence
+    result["historical_manifest_sha256"] = historical_sha256
+    result["historical_records"] = len(history)
+    result["historical_claims_promoted"] = False
+    result["packet_sha256"] = E.digest(packet_raw)
+    result["external_currentness_and_independence_attested"] = False
+    return result
+
+
+def historical_index(raw, expected_sha, issued_sha):
+    obj = E.strict_json(raw)
+    E.require(E.digest(raw) == E.hex_digest(expected_sha) == E.hex_digest(issued_sha),
+              "historical index pin mismatch")
+    E.exact(obj, "schema records")
+    E.require(obj["schema"] == "qc-historical-evidence-index-v1"
+              and type(obj["records"]) is list and len(obj["records"]) <= 256,
+              "invalid historical index")
+    ids = set()
+    for record in obj["records"]:
+        E.exact(record, "id sha256 origin")
+        ident = E.identifier(record["id"])
+        E.require(ident not in ids and record["origin"] in
+                  ("operator-reported", "repository-tested", "unverified"),
+                  "invalid historical origin or duplicate record")
+        E.hex_digest(record["sha256"])
+        ids.add(ident)
+    return obj["records"]
