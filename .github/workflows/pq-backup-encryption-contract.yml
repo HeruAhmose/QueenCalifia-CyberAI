@@ -31,6 +31,8 @@ jobs:
         run: python scripts/ci/test_administrative_observation.py
       - name: Offline guest memory policy contract
         run: python scripts/ci/test_backup_resource_policy.py
+      - name: Guest crash policy and rendered Compose contract
+        run: python scripts/ci/test_guest_crash_policy.py
       - name: Offline operator capture acceptance contract
         run: python scripts/ci/test_pq_host_candidate.py
       - name: Offline certificate Azure delivery contract
