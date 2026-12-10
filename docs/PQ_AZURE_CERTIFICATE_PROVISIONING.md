@@ -228,3 +228,43 @@ crash, power loss or full-host recovery. Keep existing positive and
 negative controls unchanged, use a fresh synthetic UUID, and retain
 all intent and observation evidence. No operational delivery, scheduling
 or broader Azure permissions are authorized by these experiments.
+
+
+## R12 accepted operator evidence and publication review
+
+The operator reported an actual SIGKILL of the synthetic transfer child
+after the second Azure range response (201), before durable acknowledgement.
+The journal retained one of two range acknowledgements; a separate
+read-only observation returned HEAD 200 and two range GETs 206 with both
+ranges exact. The experiment passed with backup acceptance, retry and
+adoption all denied. This was deliberately injected acknowledgement loss
+after a known server response, not a real network outage or host crash.
+
+For publication, Microsoft documents same-share SMB FileREST Rename File
+with `x-ms-file-rename-replace-if-exists: false`. The OAuth operation
+permission matrix lists file write plus write backup semantics for Rename
+File. It also lists those permissions for Delete File and Delete Directory;
+therefore omission of a separate explicit file-delete data action is NOT
+proof that this OAuth identity cannot delete files. Never infer WORM,
+append-only semantics, or universally denied deletion from this role.
+References:
+- https://learn.microsoft.com/en-us/rest/api/storageservices/rename-file
+- https://learn.microsoft.com/en-us/rest/api/storageservices/authorize-with-azure-active-directory
+- https://learn.microsoft.com/en-us/rest/api/storageservices/file-service-error-codes
+
+The proposed R13 operator experiment uses two NEW independently generated
+synthetic ciphertexts, each with accepted two-range staging delivery, and
+a third fresh final name in the isolated canary share. Verify the first
+source and destination absence, rename without replacement, verify source
+absence and destination integrity, then intentionally attempt a
+non-replacing rename of the second source to that newly published name.
+Require an explicit destination-exists conflict, not arbitrary failure,
+and reverify destination bytes and ETag and the remaining source bytes.
+Persist each request intent before issuing it and retain responses and
+readback evidence. Do not target existing historical controls. If any
+step is uncertain, stop without retry, repair or deletion. This tests
+server-enforced non-replacement for that rename request, not protection
+against a privileged writer deliberately using another operation.
+No operational backup delivery, schedule, permission expansion or vault
+access is authorized. The host-specific R13 utility remains outside this
+repository pending generic integration and review.
