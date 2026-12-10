@@ -1,7 +1,9 @@
-"""Offline policy tests and rendered Compose validation, no container startup."""
+"""Offline policy and rendered Compose tests plus isolated hosted process probe."""
 import json
 import os
 import re
+import stat
+from types import SimpleNamespace
 from pathlib import Path
 import shutil
 import subprocess
@@ -37,19 +39,38 @@ def validate_compose(obj):
 
 class GuestCrashPolicy(unittest.TestCase):
     def test_explicit_candidate_only(self):
-        result = P.classify("core", "0", (0, 0))
+        result = P.classify("/dev/null", "0", (0, 0),
+                            uses_pid="0", null_device=True)
         self.assertTrue(result["candidate_policy_match"])
         self.assertFalse(result["independent_acceptance"])
         self.assertFalse(result["production_authorized"])
 
     def test_piped_privileged_unknown_and_unlimited_rejected(self):
         for args in (("|/usr/share/apport/apport", "0", (0, 0)),
-                     ("core", "2", (0, 0)), ("core", "0", (0, -1)),
-                     ("core", "0", (False, False)), (None, "0", (0, 0)),
-                     ("core", None, (0, 0)), ("core", "0", None),
-                     (" /tmp/core", "0", (0, 0))):
+                     ("core", "0", (0, 0)), ("/dev/null", "2", (0, 0)),
+                     ("/dev/null", "0", (0, -1)),
+                     ("/dev/null", "0", (False, False)), (None, "0", (0, 0)),
+                     ("/dev/null", None, (0, 0)), ("/dev/null", "0", None),
+                     ("/dev/null.%p", "0", (0, 0)),
+                     ("/dev/null ", "0", (0, 0))):
             with self.subTest(args=args):
-                self.assertFalse(P.classify(*args)["candidate_policy_match"])
+                self.assertFalse(P.classify(*args, uses_pid="0",
+                                           null_device=True)["candidate_policy_match"])
+
+    def test_suffix_and_device_fail_closed(self):
+        for pid, device in (("1", True), (None, True), ("0", False),
+                            ("0", None), ("0", 1)):
+            self.assertFalse(P.classify("/dev/null", "0", (0, 0),
+                                       uses_pid=pid, null_device=device)["candidate_policy_match"])
+
+    def test_null_device_type_and_number(self):
+        for mode, major, minor, expected in (
+                (stat.S_IFCHR, 1, 3, True), (stat.S_IFCHR, 1, 5, False),
+                (stat.S_IFREG, 1, 3, False), (stat.S_IFLNK, 1, 3, False),
+                (stat.S_IFBLK, 1, 3, False)):
+            st = SimpleNamespace(st_mode=mode, st_rdev=os.makedev(major, minor))
+            self.assertEqual(P.is_null_device(st), expected)
+        self.assertTrue(P.observe_null_device())
 
     def test_unit_explicit_hard_and_soft_zero(self):
         unit = (ROOT / "deploy/edge/systemd/queen-califia-edge.service").read_text()
