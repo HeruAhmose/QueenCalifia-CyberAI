@@ -1,0 +1,120 @@
+# Azure certificate delivery provisioning review
+
+Review-only. No identity, RBAC, cloud setting, timer or certificate has been
+created by this document. Existing manual backup and recovery remains intact.
+
+## Step 1: administrator inventory, read only
+
+In the existing authorized Azure CLI context, verify tenant and subscription
+against the private accepted inventory. Inspect the exact storage account,
+file share resource ID and network rules. Confirm HTTPS-only, minimum TLS
+1.2 or later, Shared Key disabled, anonymous blob access disabled, enabled
+public endpoint with default deny, bypass None, exactly the approved single
+IPv4 address and no additional virtual-network or resource-access rules.
+Inspect custom-role capability, current assignments (including inherited
+scope) and Entra app registration authority. Never export tokens, storage
+keys, private credentials or connection strings into evidence. Inspect any
+existing matching application by exact object ID; do not reuse an unrelated
+app on the basis of its display name.
+
+## Step 2: identity and role design
+
+Create a new single-tenant application and service principal only after
+review of administrator authority and existing objects. Generate an
+encrypted private certificate locally under separate delivery custody;
+register only its public certificate. Use a short initial validity period
+(90 days proposed), explicit expiry monitoring and tested renewal overlap.
+Do not create a client secret or use the recovery age identity as a TLS
+certificate. The delivery account is dedicated, non-root, without Docker
+or sudo, DB access or recovery keys. Its read/traverse access to the actual
+cutover marker parent must be explicitly reviewed, not granted broadly.
+
+Candidate custom Azure RBAC data actions (from Microsoft documented
+privileged file contributor role, omitting delete and modifypermissions):
+
+- Microsoft.Storage/storageAccounts/fileServices/fileshares/files/read
+- Microsoft.Storage/storageAccounts/fileServices/fileshares/files/write
+- Microsoft.Storage/storageAccounts/fileServices/readFileBackupSemantics/action
+- Microsoft.Storage/storageAccounts/fileServices/writeFileBackupSemantics/action
+
+No control-plane Actions, wildcard, delete, ownership or permission-modify
+actions. Use the smallest supported assignable scope (resource group or
+subscription for definition; exact file share for assignment). This is a
+proposed subset, not a tested minimum for AzCopy. Write access may overwrite
+objects if a malicious or compromised client ignores the no-overwrite flag.
+Backup semantics bypass NTFS ACLs. Verify inherited/other role grants and
+service-principal group memberships; absence of delete in this definition
+does not deny permissions from other roles. If AzCopy requires more
+privileges, stop and review rather than assign a built-in broad role.
+No destructive negative tests against existing recovery archives.
+
+## Step 3: pinned observation and config
+
+Administrator ARM observation must be exported privately as a JSON object
+with the following schema and field names:
+```json
+{
+  "schema": "qc-azure-storage-observation-v1",
+  "account": "exampleaccount",
+  "share": "example-share",
+  "tenant_id": "00000000-0000-0000-0000-000000000000",
+  "observed_utc": "2026-12-10T00:00:00Z",
+  "shared_key_allowed": false,
+  "anonymous_blob_allowed": false,
+  "https_only": true,
+  "minimum_tls": "TLS1_2",
+  "public_network_access": "Enabled",
+  "default_action": "Deny",
+  "bypass": "None",
+  "virtual_network_rules": [],
+  "resource_access_rules": [],
+  "allowed_ips": ["8.8.8.8"]
+}
+```
+Example only: never substitute these values for the actual observation.
+Pin the receipt SHA-256 from trusted administrator evidence. The delivery
+script rejects altered, stale (over 24h), future and mismatched receipts.
+It does not query ARM itself; this avoids giving the delivery principal
+control-plane privileges but leaves a policy-change window. Automated
+independent policy refresh remains a separate gate.
+
+Private delivery config schema qc-azure-delivery-v1 now additionally
+requires allowed_ips exactly equal to the independently reviewed route.
+The config includes account, share, tenant_id, application_id, azcopy_path,
+azcopy_sha256, certificate_path, certificate_sha256, stage_sha256 and
+recipient_sha256. Protect owner-only 0600 files and private directories.
+Install the reviewed AzCopy binary root-owned under protected ancestors.
+Use a protected systemd credential named azcopy-cert-password, not a
+shell argument or environment exported from an interactive user session.
+AzCopy receives the certificate password in its allowlisted process
+environment; same-UID and privileged process inspection remains a risk.
+
+## Step 4: synthetic canary
+
+Run deliver-pq-candidates-azure.py with --canary, --config, --evidence-root,
+--storage-policy and --storage-policy-sha256. Omit --capture and
+--capture-manifest-sha256 entirely. Default is local preflight only.
+Only after effective role and certificate custody review, run the
+same command with --deliver inside the dedicated service credential
+context. The canary uses unique synthetic ciphertext, no operational
+source data or recovery identity. Accept only QC_AZURE_CERTIFICATE_CANARY_READBACK=PASS
+plus sealed local journal/report evidence, independently reviewed Azure
+audit evidence and unchanged storage settings. Retain canary ciphertext
+until an administrator-approved disposition; no automated deletion.
+
+## Step 5: failure reconciliation
+
+journal.json persists each unique remote object name and upload intent
+before transfer and read-back intent before download. If a process crashes
+or transfer fails, classify that object as unknown until reviewed with
+read-only provider evidence. An upload intent is not a proof of successful
+upload; even a failed call may have created a remote object. Do not
+automatically retry, delete or overwrite. The journal is private local
+evidence, not immutable or authenticated off-host. No automated restart or
+timer until reconciliation, overlap prevention, independent policy refresh
+and alert delivery have been exercised.
+
+References:
+https://learn.microsoft.com/en-us/azure/storage/common/storage-use-azcopy-authorize-service-principal
+https://learn.microsoft.com/en-us/azure/storage/files/authorize-oauth-rest
+https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/storage
