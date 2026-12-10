@@ -88,6 +88,22 @@ jobs:
           sudo install -d -m 0755 -o root -g root "$target"
           sudo install -m 0755 -o root -g root "$work/age/age" "$work/age/age-inspect" "$target/"
           sudo install -m 0644 -o root -g root "$work/backup-age-pq-recipient.txt" "$work/policy-stage.json" "$target/"
+      - name: Real synthetic hybrid delivery canary (no cloud)
+        run: |
+          python -B - <<'PY'
+          import os, runpy, tempfile, subprocess
+          from pathlib import Path
+          m = runpy.run_path("scripts/edge/deliver-pq-candidates-azure.py")
+          a = m["adapter"]
+          env = a.toolchain()
+          with tempfile.TemporaryDirectory(dir=os.environ["QC_TEST_DIR"]) as tmp:
+              item = m["stage_canary"](Path(tmp), env)["canary.age"]
+              clear = subprocess.check_output([str(a.ROOT / "age"), "-d", "-i",
+                  str(Path(os.environ["QC_TEST_DIR"]) / "identity.txt"), str(item["path"])], env=env)
+              assert clear.startswith(b"QC-CERTIFICATE-DELIVERY-CANARY:")
+              assert a.digest(item["path"]) == item["sha256"]
+          print("QC_SYNTHETIC_HYBRID_DELIVERY_CANARY=PASS")
+          PY
       - name: Real disposable PostgreSQL exported snapshot and restore
         timeout-minutes: 8
         shell: bash
