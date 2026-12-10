@@ -274,6 +274,21 @@ def transfer(cfg, env, staged, work, record, run=subprocess.run, persist=lambda:
     require_closed()
 
 
+def stage_canary(work, env):
+    """Create a unique encrypted synthetic payload; never read operational data."""
+    path = work / "canary.age"
+    payload = ("QC-CERTIFICATE-DELIVERY-CANARY:" + str(uuid.uuid4()) + "\n").encode("ascii")
+    with path.open("xb") as f:
+        subprocess.run([str(adapter.ROOT / "age"), "-R", str(adapter.ROOT / adapter.PUBLIC)],
+                       input=payload, stdout=f, stderr=subprocess.DEVNULL,
+                       env=env, timeout=30, check=True)
+    checked = subprocess.run([str(adapter.ROOT / "age-inspect"), str(path)],
+                             env=env, capture_output=True, text=True, timeout=30, check=True)
+    require(adapter.exclusive_hybrid(checked.stdout) and 0 < path.stat().st_size <= 16384,
+            "canary encryption policy failed")
+    return {"canary.age": {"path": path, "sha256": digest(path), "bytes": path.stat().st_size}}
+
+
 def interrupted(signum, frame):
     raise PolicyError("delivery interrupted; reconcile journal before retry")
 
@@ -281,13 +296,19 @@ def interrupted(signum, frame):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config", type=Path, required=True)
-    p.add_argument("--capture", type=Path, required=True)
-    p.add_argument("--capture-manifest-sha256", required=True)
+    p.add_argument("--capture", type=Path)
+    p.add_argument("--capture-manifest-sha256")
+    p.add_argument("--canary", action="store_true", help="Synthetic encrypted data only")
     p.add_argument("--evidence-root", type=Path, required=True)
     p.add_argument("--storage-policy", type=Path, required=True)
     p.add_argument("--storage-policy-sha256", required=True)
     p.add_argument("--deliver", action="store_true")
     a = p.parse_args()
+    if a.canary:
+        if a.capture is not None or a.capture_manifest_sha256 is not None:
+            p.error("canary cannot receive operational capture inputs")
+    elif a.capture is None or a.capture_manifest_sha256 is None:
+        p.error("capture directory and manifest pin required")
     os.umask(0o077)
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, interrupted)
@@ -295,6 +316,7 @@ def main():
     record = {"schema": "qc-azure-candidate-delivery-v1", "run_id": str(uuid.uuid4()),
               "started_utc": utc(), "archives": {}, "accepted": False,
               "auth": "certificate service principal", "source_manifest_sha256": a.capture_manifest_sha256,
+              "synthetic_canary": a.canary,
               "immutable_retention_verified": False, "production_authorization_changed": False}
     result = None
     try:
@@ -311,10 +333,15 @@ def main():
         journal(result, record)
         with tempfile.TemporaryDirectory(prefix="work-", dir=result) as tmp:
             work = Path(tmp)
-            proof, staged = stage_capture(a.capture, a.capture_manifest_sha256, work, inspect_env)
-            require(proof["stage_manifest_sha256"] == cfg["stage_sha256"]
-                    and proof["public_recipient_sha256"] == cfg["recipient_sha256"],
-                    "capture policy mismatch")
+            if a.canary:
+                staged = stage_canary(work, inspect_env)
+                names = ("canary.age",)
+            else:
+                proof, staged = stage_capture(a.capture, a.capture_manifest_sha256, work, inspect_env)
+                require(proof["stage_manifest_sha256"] == cfg["stage_sha256"]
+                        and proof["public_recipient_sha256"] == cfg["recipient_sha256"],
+                        "capture policy mismatch")
+                names = NAMES
             require_closed()
             print("QC_AZURE_DELIVERY_PREFLIGHT=PASS", flush=True)
             if a.deliver:
@@ -324,7 +351,7 @@ def main():
                 password = private_file(Path(credentials) / "azcopy-cert-password", 4096,
                                         modes=(0o400, 0o600)).decode("utf-8")
                 env = credential_env(cfg, password.removesuffix("\n"), work)
-                transfer(cfg, env, staged, work, record, persist=lambda: journal(result, record))
+                transfer(cfg, env, staged, work, record, persist=lambda: journal(result, record), names=names)
                 record["accepted"] = True
             else:
                 record["preflight_only"] = True
@@ -348,7 +375,8 @@ def main():
             print("QC_AZURE_DELIVERY_REPORT_SHA256=" + digest(path))
             print("QC_AZURE_DELIVERY_REPORT=" + str(path))
     if record["accepted"]:
-        print("QC_AZURE_CERTIFICATE_READBACK=2/2")
+        print("QC_AZURE_CERTIFICATE_CANARY_READBACK=PASS" if a.canary else
+              "QC_AZURE_CERTIFICATE_READBACK=2/2")
     return return_code
 
 
