@@ -167,3 +167,34 @@ a pre-create absence observation is not an overwrite guarantee.
 A future live integration must bind the request authority, verify
 hybrid ciphertext, enforce journal persistence and reconcile uncertain
 writes, before any operational delivery or scheduling is authorized.
+
+
+## Accepted multi-range canary and reconciliation review
+
+The operator subsequently reported removal of the redundant management
+assignment and a fresh R8 positive control (HTTP 200), share metadata
+negative control (403) and recovery-share HEAD negative control (403).
+The scope conclusion remains limited to those tested operations.
+
+The operator's R9 experiment used the exact reviewed multi-range core
+at blob `70715b799d259d2eb8081c0894fd2c3da1e6e938`. The synthetic
+hybrid ciphertext was 5,245,803 bytes, with two range writes (201)
+and two range reads (206); the operator reported exact SHA-256 and
+byte-count equality. This is actual reported host execution, not a
+simulated transfer. All seven workflows at the R9-reviewed commit
+`afd009aa10214003e0a1f929a4982aca66f3aa3f` were independently
+observed successful. No operational delivery or timer was authorized.
+
+The new `filerest_reconcile.py` review contract only observes a
+pinned synthetic source through HEAD and bounded GET requests. It
+distinguishes absent, divergent-size, divergent-content, exact and
+unverified observations. It neither retries nor adopts an existing
+object. A full-size allocation can contain incomplete content, so a
+matching length alone is never sufficient. Stable ETag and per-range
+hashes are required for an exact observation. The caller remains
+responsible for independent journal and source custody, authenticated
+request scoping, timeouts, durable evidence and closed authorization.
+Offline simulated interruption and reconciliation do not establish
+actual interrupted-transfer recovery. A separate controlled synthetic
+failure experiment must demonstrate that boundary before any
+operational archive delivery or scheduling.
