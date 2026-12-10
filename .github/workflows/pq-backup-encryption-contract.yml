@@ -21,6 +21,8 @@ jobs:
         run: test "$GITHUB_ACTIONS" = true && test "$RUNNER_ENVIRONMENT" = github-hosted
       - name: Offline CI authority contract
         run: python scripts/ci/test_pq_ci_scope.py
+      - name: Offline independent evidence acceptance contract
+        run: python scripts/ci/test_independent_evidence_contract.py
       - name: Offline guest memory policy contract
         run: python scripts/ci/test_backup_resource_policy.py
       - name: Offline operator capture acceptance contract
