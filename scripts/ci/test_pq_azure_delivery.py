@@ -1,4 +1,5 @@
 """Offline certificate delivery contract; no real credentials or cloud access."""
+from datetime import datetime, timezone, timedelta
 import hashlib
 import importlib.util
 import json
@@ -29,6 +30,48 @@ class DeliveryContract(unittest.TestCase):
         path.write_bytes(raw)
         path.chmod(0o600)
         return hashlib.sha256(raw).hexdigest()
+
+    def test_pinned_storage_observation_and_fail_closed_drift(self):
+        now = datetime(2026, 12, 10, tzinfo=timezone.utc)
+        self.cfg["allowed_ips"] = ["8.8.8.8"]
+        good = {"schema": "qc-azure-storage-observation-v1",
+                "account": self.cfg["account"], "share": self.cfg["share"],
+                "tenant_id": self.cfg["tenant_id"], "observed_utc": now.isoformat(),
+                "shared_key_allowed": False, "anonymous_blob_allowed": False,
+                "https_only": True, "minimum_tls": "TLS1_2",
+                "public_network_access": "Enabled", "default_action": "Deny",
+                "bypass": "None", "virtual_network_rules": [],
+                "resource_access_rules": [], "allowed_ips": self.cfg["allowed_ips"]}
+        path = self.root / "policy.json"
+        pin = self.write(path, json.dumps(good).encode())
+        self.assertFalse(M.policy_receipt(path, pin, self.cfg, now)["live_arm_verified"])
+        for change in ({"shared_key_allowed": True}, {"default_action": "Allow"},
+                       {"allowed_ips": ["1.1.1.1"]}, {"bypass": "AzureServices"},
+                       {"virtual_network_rules": ["unapproved"]},
+                       {"observed_utc": (now - timedelta(hours=25)).isoformat()},
+                       {"observed_utc": (now + timedelta(seconds=1)).isoformat()}):
+            with self.subTest(change=change):
+                pin = self.write(path, json.dumps({**good, **change}).encode())
+                with self.assertRaises(M.PolicyError):
+                    M.policy_receipt(path, pin, self.cfg, now)
+
+    def test_transfer_intent_survives_failure_and_no_implicit_retry(self):
+        path = self.root / "canary.age"
+        pin = self.write(path, b"synthetic")
+        staged = {"canary.age": {"path": path, "sha256": pin, "bytes": 9}}
+        rec = {"run_id": "test", "archives": {}, "accepted": False}
+        calls = []
+        def failed(cmd, **kw):
+            calls.append(cmd)
+            persisted = json.loads((self.root / "journal.json").read_text())
+            self.assertEqual(persisted["archives"]["canary.age"]["state"], "upload_intent")
+            raise subprocess.CalledProcessError(1, cmd)
+        with patch.object(M, "require_closed"):
+            with self.assertRaises(subprocess.CalledProcessError):
+                M.transfer(self.cfg, {}, staged, self.root, rec, run=failed,
+                           persist=lambda: M.journal(self.root, rec), names=("canary.age",))
+        self.assertEqual(len(calls), 1)
+        self.assertFalse(json.loads((self.root / "journal.json").read_text())["accepted"])
 
     def test_certificate_environment_does_not_inherit_other_credentials(self):
         with patch.dict(os.environ, {"AZCOPY_SPA_CLIENT_SECRET": "unwanted",
