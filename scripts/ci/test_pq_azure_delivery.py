@@ -6,7 +6,9 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+import uuid
 import unittest
 from unittest.mock import patch
 
@@ -59,7 +61,7 @@ class DeliveryContract(unittest.TestCase):
         path = self.root / "canary.age"
         pin = self.write(path, b"synthetic")
         staged = {"canary.age": {"path": path, "sha256": pin, "bytes": 9}}
-        rec = {"run_id": "test", "archives": {}, "accepted": False}
+        rec = {"run_id": str(uuid.uuid4()), "archives": {}, "accepted": False}
         calls = []
         def failed(cmd, **kw):
             calls.append(cmd)
@@ -123,7 +125,7 @@ class DeliveryContract(unittest.TestCase):
                     path = work / name
                     raw = name.encode()
                     staged[name] = {"path": path, "sha256": self.write(path, raw), "bytes": len(raw)}
-                rec = {"run_id": "synthetic-id", "archives": {}}
+                rec = {"run_id": str(uuid.uuid4()), "archives": {}}
                 remote = {}
                 calls = []
                 def fake(cmd, **kw):
@@ -160,6 +162,75 @@ class DeliveryContract(unittest.TestCase):
             marker.symlink_to(self.root / "absent")
             with self.assertRaises(M.PolicyError):
                 M.require_closed()
+
+    def test_operational_live_delivery_denied_before_config(self):
+        argv = ["delivery", "--config", "unused", "--capture", "unused",
+                "--capture-manifest-sha256", "0"*64, "--evidence-root", "unused",
+                "--storage-policy", "unused", "--storage-policy-sha256", "0"*64, "--deliver"]
+        with patch.object(sys, "argv", argv), patch.object(M, "config") as cfg, \
+                patch.object(M, "transfer") as transfer:
+            with self.assertRaises(SystemExit) as stopped:
+                M.main()
+            self.assertEqual(stopped.exception.code, 2)
+            cfg.assert_not_called()
+            transfer.assert_not_called()
+
+    def test_journal_relative_publication_and_final_nonreplacement(self):
+        victim = self.root / "victim"
+        self.write(victim, b"preserve")
+        journal = self.root / "journal.json"
+        journal.symlink_to(victim)
+        M.journal(self.root, {"accepted": False})
+        self.assertFalse(journal.is_symlink())
+        self.assertEqual(victim.read_bytes(), b"preserve")
+        self.assertEqual(json.loads(journal.read_text()), {"accepted": False})
+        final = self.root / "verification.json"
+        final.symlink_to(victim)
+        with self.assertRaises(FileExistsError):
+            M.persist_record(self.root, {"accepted": True}, final=True)
+        self.assertTrue(final.is_symlink())
+        self.assertEqual(victim.read_bytes(), b"preserve")
+        final.unlink()
+        sha = M.persist_record(self.root, {"accepted": False}, final=True)
+        self.assertEqual(sha, hashlib.sha256(final.read_bytes()).hexdigest())
+        with self.assertRaises(FileExistsError):
+            M.persist_record(self.root, {"accepted": True}, final=True)
+        self.assertEqual(sha, hashlib.sha256(final.read_bytes()).hexdigest())
+        self.assertEqual(list(self.root.glob(".journal-*")), [])
+
+    def test_transfer_preflight_rejects_path_uuid_pin_and_readback_collision(self):
+        path = self.root / "canary.age"
+        pin = self.write(path, b"synthetic")
+        good = {"path": path, "sha256": pin, "bytes": 9}
+        rec = {"run_id": str(uuid.uuid4()), "archives": {}}
+        for row, run_id in (({**good, "path": self.root / "outside.age"}, rec["run_id"]),
+                            ({**good, "sha256": "0"*64}, rec["run_id"]),
+                            (good, "../escape")):
+            with self.subTest(row=row, run_id=run_id):
+                with patch.object(M, "require_closed"), patch.object(M.subprocess, "run") as run:
+                    with self.assertRaises(M.PolicyError):
+                        M.transfer(self.cfg, {}, {"canary.age": row}, self.root,
+                                   {**rec, "run_id": run_id}, run=run, names=("canary.age",))
+                    run.assert_not_called()
+        back = self.root / "readback-canary.age"
+        back.symlink_to(path)
+        with patch.object(M, "require_closed"), patch.object(M.subprocess, "run") as run:
+            with self.assertRaises(M.PolicyError):
+                M.transfer(self.cfg, {}, {"canary.age": good}, self.root, rec,
+                           run=run, names=("canary.age",))
+            run.assert_not_called()
+
+    def test_gate_rechecked_before_readback(self):
+        path = self.root / "canary.age"
+        pin = self.write(path, b"synthetic")
+        staged = {"canary.age": {"path": path, "sha256": pin, "bytes": 9}}
+        rec = {"run_id": str(uuid.uuid4()), "archives": {}}
+        with patch.object(M, "require_closed", side_effect=[None, M.PolicyError("closed gate check failed")]), \
+                patch.object(M.subprocess, "run") as run:
+            with self.assertRaises(M.PolicyError):
+                M.transfer(self.cfg, {}, staged, self.root, rec, run=run, names=("canary.age",))
+            self.assertEqual(run.call_count, 1)
+            self.assertFalse(rec["archives"]["canary.age"]["readback_verified"])
 
     def test_reject_noncanonical_endpoint_and_duplicate_json(self):
         for account, share in (("abc/path", "share"), ("abc", "a--b"), ("abc", "abc?sig=x")):

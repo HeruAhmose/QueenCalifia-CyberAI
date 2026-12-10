@@ -45,14 +45,16 @@ def utc():
 
 
 def digest(path):
-    with path.open("rb") as f:
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as f:
+        require(stat.S_ISREG(os.fstat(f.fileno()).st_mode), "regular digest input required")
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def directory(path):
     require(path.is_absolute() and path.resolve(strict=True) == path,
             "canonical directory required")
-    s = path.stat()
+    s = path.lstat()
     require(stat.S_ISDIR(s.st_mode) and s.st_uid == os.getuid()
             and stat.S_IMODE(s.st_mode) == 0o700, "private directory required")
     return path
@@ -68,7 +70,11 @@ def private_file(path, limit, modes=(0o600,)):
                 and stat.S_IMODE(s.st_mode) in modes and 0 < s.st_size <= limit,
                 "private owner-controlled file required")
         data = f.read(limit + 1)
-        require(len(data) == s.st_size, "private file changed")
+        after = os.fstat(f.fileno())
+        require(len(data) == s.st_size and
+                (after.st_size, after.st_mtime_ns, after.st_ctime_ns, after.st_mode, after.st_uid) ==
+                (s.st_size, s.st_mtime_ns, s.st_ctime_ns, s.st_mode, s.st_uid),
+                "private file changed")
     return data
 
 
@@ -219,29 +225,67 @@ def policy_receipt(path, expected_sha, cfg, now=None):
             "live_arm_verified": False}
 
 
-def journal(directory, record):
-    """Persist intent before remote writes, including on crash or interrupted transfer."""
-    fd, tmp = tempfile.mkstemp(prefix=".journal-", dir=directory)
+def persist_record(root, record, final=False):
+    """Durably publish a fixed-name record relative to an opened private directory.
+
+    The operator must control the ancestor paths and service account. This
+    does not protect against a malicious process with the same UID.
+    """
+    directory(root)
+    dfd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    temp = ".journal-" + str(uuid.uuid4())
+    created = False
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(record, f, sort_keys=True, indent=2)
-            f.write("\n")
+        s = os.fstat(dfd)
+        require(stat.S_ISDIR(s.st_mode) and s.st_uid == os.getuid()
+                and stat.S_IMODE(s.st_mode) == 0o700, "private journal directory required")
+        data = (json.dumps(record, sort_keys=True, indent=2) + "\n").encode("utf-8")
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                     0o600, dir_fd=dfd)
+        created = True
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, directory / "journal.json")
-        dfd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+        if final:
+            # Publish the final report exactly once; never replace a prior report.
+            os.link(temp, "verification.json", src_dir_fd=dfd, dst_dir_fd=dfd,
+                    follow_symlinks=False)
+            os.unlink(temp, dir_fd=dfd)
+        else:
+            os.replace(temp, "journal.json", src_dir_fd=dfd, dst_dir_fd=dfd)
+        created = False
+        os.fsync(dfd)
+        return hashlib.sha256(data).hexdigest()
+    finally:
         try:
-            os.fsync(dfd)
+            if created:
+                os.unlink(temp, dir_fd=dfd)
         finally:
             os.close(dfd)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
+
+
+def journal(directory, record):
+    """Persist intent before remote writes, including on interrupted transfer."""
+    return persist_record(directory, record)
 
 
 def transfer(cfg, env, staged, work, record, run=subprocess.run, persist=lambda: None, names=NAMES):
     base = endpoint(cfg["account"], cfg["share"])
-    require(tuple(names) in (NAMES, ("canary.age",)), "unexpected transfer inventory")
+    require(tuple(names) in (NAMES, ("canary.age",)) and set(staged) == set(names),
+            "unexpected transfer inventory")
+    run_id = record["run_id"]
+    require(isinstance(run_id, str) and re.fullmatch(r"[0-9a-f-]{36}", run_id)
+            and str(uuid.UUID(run_id)) == run_id, "canonical delivery UUID required")
+    directory(work)
+    # Establish all local pins and reserve readback names before any network I/O.
+    for name in names:
+        item = staged[name]
+        require(item["path"] == work / name and not os.path.lexists(work / ("readback-" + name)),
+                "unexpected transfer path")
+        raw = private_file(item["path"], LIMIT)
+        require(type(item["bytes"]) is int and len(raw) == item["bytes"]
+                and hashlib.sha256(raw).hexdigest() == item["sha256"], "staged ciphertext mismatch")
     for name in names:
         item = staged[name]
         remote = base + "/" + record["run_id"] + "-" + name
@@ -259,12 +303,12 @@ def transfer(cfg, env, staged, work, record, run=subprocess.run, persist=lambda:
         entry["upload_completed"] = True
         entry["state"] = "readback_intent"
         persist()
+        require_closed()
         run([cfg["azcopy_path"], "copy", remote, str(back),
              "--overwrite=false", "--check-md5=FailIfDifferentOrMissing"], **common)
         s = back.lstat()
         require(stat.S_ISREG(s.st_mode) and s.st_uid == os.getuid(),
                 "invalid read-back file")
-        back.chmod(0o600)
         raw = private_file(back, LIMIT)
         require(len(raw) == item["bytes"] and hashlib.sha256(raw).hexdigest() == item["sha256"]
                 and digest(item["path"]) == item["sha256"], "read-back mismatch")
@@ -304,6 +348,8 @@ def main():
     p.add_argument("--storage-policy-sha256", required=True)
     p.add_argument("--deliver", action="store_true")
     a = p.parse_args()
+    if a.deliver and not a.canary:
+        p.error("operational live delivery is not authorized by this review contract")
     if a.canary:
         if a.capture is not None or a.capture_manifest_sha256 is not None:
             p.error("canary cannot receive operational capture inputs")
@@ -367,12 +413,8 @@ def main():
             record["completed_utc"] = utc()
             journal(result, record)
             path = result / "verification.json"
-            with path.open("x", encoding="utf-8") as f:
-                json.dump(record, f, indent=2, sort_keys=True)
-                f.write("\n")
-                f.flush()
-                os.fsync(f.fileno())
-            print("QC_AZURE_DELIVERY_REPORT_SHA256=" + digest(path))
+            report_sha = persist_record(result, record, final=True)
+            print("QC_AZURE_DELIVERY_REPORT_SHA256=" + report_sha)
             print("QC_AZURE_DELIVERY_REPORT=" + str(path))
     if record["accepted"]:
         print("QC_AZURE_CERTIFICATE_CANARY_READBACK=PASS" if a.canary else

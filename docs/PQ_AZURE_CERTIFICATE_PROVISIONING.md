@@ -295,3 +295,22 @@ offline tests exercise success, unrelated conflict, timeout, changed
 destination ETag, divergent destination bytes, lost staging source,
 scope rejection and guard failure. No operational delivery, scheduling
 or immutable retention claim follows from this review increment.
+
+
+## R14 review-only delivery containment increment
+
+The live CLI now refuses operational captures with --deliver before reading
+configuration or contacting Azure. Offline candidate validation remains
+available. This does not authorize a fresh canary, scheduling or operational
+publication. The internal transport contract is still exercised with fake
+requests, including the two-archive inventory. Before any transport request,
+validate the canonical run UUID, exact staged inventory, ciphertext pins and
+unused readback paths. Recheck the closed gate immediately before readback.
+Evidence journal replacement and final report non-replacement now use a
+validated private directory descriptor and fixed basenames, with file and
+directory fsync; neither follows a destination symlink. Readback files must
+already satisfy the private-file policy. No chmod of an untrusted readback.
+These controls assume a trusted operator, controlled ancestors and dedicated
+service UID; they are not a sandbox against a malicious process sharing that
+UID, nor proof of immutable retention. R9-R13 host tools and evidence remain
+unchanged. All new tests use synthetic local fixtures only.
