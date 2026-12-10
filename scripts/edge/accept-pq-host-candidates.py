@@ -115,6 +115,15 @@ def valkey_metrics(image):
     return fp, out
 
 
+def docker_capabilities():
+    # JSON API field spelling is independent of Go template struct names.
+    data = json.loads(valkey.query("info", "--format", "{{json .}}"))
+    names = ("MemoryLimit", "SwapLimit", "CpuCfsQuota", "PidsLimit")
+    require(isinstance(data, dict) and all(data.get(n) is True for n in names),
+            "Docker resource controllers unavailable or unverified")
+    return {n: data[n] for n in names}
+
+
 def preflight(a):
     require(os.geteuid() != 0, "operator must be unprivileged")
     require(re.fullmatch(r"[0-9a-f]{40}", a.commit) is not None, "exact commit required")
@@ -138,8 +147,7 @@ def preflight(a):
         require(valkey.query("image", "inspect", "--format", "{{.Id}}", image) == image,
                 "pinned local image missing")
     # Check the actual daemon's advertised resource controller capability.
-    caps = valkey.query("info", "--format", "{{.MemoryLimit}}|{{.SwapLimit}}|{{.CpuCfsQuota}}|{{.PidsLimit}}")
-    require(caps == "true|true|true|true", "Docker resource controllers unavailable")
+    docker_capabilities()
     fp, metrics = valkey_metrics(a.valkey_image)
     require(metrics["used_memory"] <= 128 * MIB
             and all(metrics[k] == 0 for k in ("loading", "rdb_bgsave_in_progress", "aof_rewrite_in_progress"))
@@ -294,7 +302,13 @@ def main():
         if type(exc) is policy.ResourcePolicyError:
             print("QC_HOST_CANDIDATE_STOP=" + str(exc), file=sys.stderr)
         else:
+            # Do not include exception text, subprocess argv, or environment values.
             print("QC_HOST_CANDIDATE_STOP=preflight or capture failed; no acceptance", file=sys.stderr)
+            import traceback
+            print("QC_HOST_CANDIDATE_EXCEPTION_TYPE=" + type(exc).__name__, file=sys.stderr)
+            print("QC_HOST_CANDIDATE_TRACE=" + " -> ".join(
+                Path(frame.filename).name + ":" + str(frame.lineno) + ":" + frame.name
+                for frame in traceback.extract_tb(exc.__traceback__)), file=sys.stderr)
         if directory is not None:
             report["completed_utc"] = utc()
             publish(directory, report)
