@@ -23,6 +23,8 @@ jobs:
         run: python scripts/ci/test_pq_host_candidate.py
       - name: Offline certificate Azure delivery contract
         run: python scripts/ci/test_pq_azure_delivery.py
+      - name: Offline FileREST multi-range transport contract
+        run: python scripts/ci/test_filerest_multirange.py
       - name: Actual Docker resource controller discovery
         run: |
           python -B - <<'PY'
