@@ -162,3 +162,51 @@ delivery, retention, independent physical custody, and mandatory check
 promotion. Full host recovery and measured RPO/RTO remain unverified. The prior physical and production gates remain
 closed. Re-encryption does not retroactively protect previously obtained
 classical ciphertext.
+
+
+## Operator-host acceptance addendum — December 9, 2026 EST
+
+Evidence origin: operator-reported, hash-verified local capture and restore
+reports; private originals remain outside Git. The accepted candidate
+source commit was 07ba25ffbf7e5a32812764d0fc14479a121709f3.
+All seven exact-commit workflows passed. Dedicated workflow 48438283580
+passed Docker JSON capability discovery, 22 Python tests, and real disposable
+PostgreSQL and Valkey hybrid recovery exercises.
+
+The actual direct Neon wrapper and actual Sovereign Edge Valkey producer
+subsequently passed preflight and sequential monitored capture, followed by
+native isolated restoration of both exact ciphertexts. This supersedes the
+earlier disposable-only limitation for these specific artifacts and workload.
+
+| Measurement | PostgreSQL | Valkey |
+|---|---:|---:|
+| Capture duration (s) | 16.023 | 7.006 |
+| Isolated restore duration (s) | 14.676 | 18.631 |
+| Mean guest CPU during capture (%) | 1.99 | 2.79 |
+| Native restore | PASS | PASS |
+
+Baseline and post-capture mean guest CPU were both 0.43 percent. Observed
+available guest memory stayed above the 1 GiB policy floor, active guest
+swap was absent, and sampled swap/OOM counters did not change. The total
+isolated restore exercise took 33.392 seconds including authentication and
+verification; it is not a system RTO. PostgreSQL public manifest equality
+passed. Valkey native RDB validation, isolated loading and synthetic
+write/read/delete passed; actual source snapshot was empty, and independent
+per-key source content comparison was not performed. The original Valkey
+runtime fingerprint remained unchanged and the production authorization
+marker was absent after the restore. Exact artifact hashes, database inventory,
+recipient and staging fingerprints, local paths, credentials and raw private
+reports are not published by this addendum.
+
+The Windows operator reported BitLocker protection on and future checkpoint
+policy changed to ProductionOnly with automatic checkpoints disabled.
+Historical Standard checkpoint disposition, host paging/crash/hibernation
+risk and physical memory confidentiality remain open. No historical disk
+retirement or checkpoint merge is accepted by this record.
+
+The two new operational ciphertexts still require their own off-host
+read-back. Previous four-archive preservation does not certify these newer
+archives. Unattended delivery, scheduling, immutable retention, independent
+physical recovery, remote Neon resource impact, sustained workload impact,
+fresh consistent host-state capture, full host recovery, RPO/RTO and active
+recipient cutover remain unverified. No production readiness flag is promoted.
