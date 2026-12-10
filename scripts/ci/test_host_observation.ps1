@@ -11,14 +11,16 @@ if ($errors.Count -ne 0) { throw 'Collector parse error' }
 $fn = @($ast.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Observe'}, $true))
 if ($fn.Count -ne 1) { throw 'Unexpected observation helper' }
 . ([scriptblock]::Create($fn[0].Extent.Text))
-$good = Observe { [pscustomobject]@{fixture=42} }
+$good = Observe { ConvertTo-Json -InputObject @([pscustomobject]@{fixture=42}) -Compress }
 if ($good.status -ne 'observed' -or $good.value[0].fixture -ne 42) { throw 'Positive fixture failed' }
 $bad = Observe { throw 'synthetic permission denied' }
 if ($bad.status -ne 'unknown' -or $null -ne $bad.value) { throw 'Error classification failed' }
 $empty = Observe { }
 if ($empty.status -ne 'unknown') { throw 'Empty classification failed' }
-$large = Observe { 1..65 }
+$large = Observe { ConvertTo-Json -InputObject @(1..65) -Compress }
 if ($large.status -ne 'unknown') { throw 'Bounded inventory classification failed' }
+$ambiguous = Observe { '{"value":1,"Value":2}' }
+if ($ambiguous.status -ne 'unknown') { throw 'Ambiguous JSON classification failed' }
 $raw = & $path -ClaimedCommit ('a'*40) -Scope 'synthetic-windows-ci' -VMName 'qc-ci-nonexistent-vm'
 $obj = ($raw -join [Environment]::NewLine) | ConvertFrom-Json
 if ($obj.schema -ne 'qc-host-observation-v1' -or $obj.platform -ne 'windows-hyperv' -or
