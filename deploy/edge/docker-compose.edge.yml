@@ -1,5 +1,9 @@
 services:
   valkey:
+    ulimits:
+      core:
+        soft: 0
+        hard: 0
     image: valkey/valkey:9.1.4-alpine3.24
     container_name: queen-califia-valkey
     user: "10001:10001"
@@ -17,6 +21,10 @@ services:
     restart: unless-stopped
 
   api:
+    ulimits:
+      core:
+        soft: 0
+        hard: 0
     container_name: queen-califia-api
     build:
       context: ../..
@@ -57,6 +65,10 @@ services:
     restart: unless-stopped
 
   worker:
+    ulimits:
+      core:
+        soft: 0
+        hard: 0
     container_name: queen-califia-worker
     build:
       context: ../..
@@ -89,6 +101,10 @@ services:
     restart: unless-stopped
 
   frontend:
+    ulimits:
+      core:
+        soft: 0
+        hard: 0
     container_name: queen-califia-frontend
     build:
       context: ../../frontend
@@ -104,6 +120,10 @@ services:
     restart: unless-stopped
 
   caddy:
+    ulimits:
+      core:
+        soft: 0
+        hard: 0
     image: caddy:2.10.2-alpine
     container_name: queen-califia-caddy
     volumes:
@@ -115,6 +135,10 @@ services:
     restart: unless-stopped
 
   cloudflared:
+    ulimits:
+      core:
+        soft: 0
+        hard: 0
     image: cloudflare/cloudflared:2026.7.3
     container_name: queen-califia-cloudflared
     command: ["tunnel", "--no-autoupdate", "run", "--token", "${CF_TUNNEL_TOKEN:?CF_TUNNEL_TOKEN is required}"]
