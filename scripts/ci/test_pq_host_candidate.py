@@ -1,5 +1,6 @@
 """Offline operator-harness tests; never invokes a real database or Docker."""
 import importlib.util
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -23,6 +24,23 @@ def fixture(**kw):
 
 
 class HostCandidateContract(unittest.TestCase):
+    def test_docker_json_capabilities_fail_closed(self):
+        good = {"MemoryLimit": True, "SwapLimit": True, "CpuCfsQuota": True, "PidsLimit": True}
+        with patch.object(M.valkey, "query", return_value=json.dumps(good)) as query:
+            self.assertEqual(M.docker_capabilities(), good)
+            query.assert_called_once_with("info", "--format", "{{json .}}")
+        for key in good:
+            for value in (False, None, "true", 1):
+                bad = dict(good)
+                bad[key] = value
+                with patch.object(M.valkey, "query", return_value=json.dumps(bad)):
+                    with self.assertRaises(M.policy.ResourcePolicyError):
+                        M.docker_capabilities()
+        for bad in ([], {}, {"CPUCfsQuota": True}):
+            with patch.object(M.valkey, "query", return_value=json.dumps(bad)):
+                with self.assertRaises(M.policy.ResourcePolicyError):
+                    M.docker_capabilities()
+
     def test_monitor_rejects_resource_changes(self):
         first = fixture()
         M.check_sample(first, first)
