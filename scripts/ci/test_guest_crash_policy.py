@@ -130,5 +130,61 @@ class GuestCrashPolicy(unittest.TestCase):
                                cwd=root, timeout=30, check=True)
 
 
+    def test_disposable_valkey_supervisor_and_server_limits(self):
+        self.assertEqual(os.environ.get("RUNNER_ENVIRONMENT"), "github-hosted")
+        self.assertEqual(os.environ.get("GITHUB_ACTIONS"), "true")
+        with tempfile.TemporaryDirectory(prefix="qc-core-ci-") as tmp:
+            root = Path(tmp)
+            fixture = root / "compose.yml"
+            source = (ROOT / "deploy/edge/docker-compose.edge.yml").read_text()
+            block = re.search(r"^  valkey:\n(    ulimits:\n      core:\n        soft: 0\n        hard: 0\n)", source, re.M)
+            self.assertIsNotNone(block)
+            fixture.write_text("services:\n  probe:\n"
+                "    image: valkey/valkey:9.1.4-alpine3.24\n"
+                "    network_mode: none\n    user: '10001:10001'\n"
+                "    tmpfs: ['/data:rw,nosuid,nodev,uid=10001,gid=10001,mode=0700']\n"
+                "    command: ['valkey-server', '--bind', '127.0.0.1', '--port', '6379', '--save', '', '--appendonly', 'no']\n"
+                + block.group(1))
+            command = ["docker", "compose", "--project-name", root.name.lower(),
+                       "-f", str(fixture)]
+            def call(*args):
+                return subprocess.check_output(command + list(args), cwd=root,
+                                               text=True, timeout=180).strip()
+            try:
+                # Retain the actual image entrypoint; no live mounts or credentials.
+                call("up", "-d", "--no-build", "probe")
+                cid = call("ps", "-q", "probe")
+                self.assertRegex(cid, r"^[a-f0-9]{12,64}$")
+                import time
+                for _ in range(30):
+                    check = subprocess.run(["docker", "exec", cid, "valkey-cli", "PING"],
+                                           capture_output=True, text=True, timeout=5)
+                    if check.returncode == 0 and check.stdout.strip() == "PONG":
+                        break
+                    time.sleep(1)
+                else:
+                    self.fail("disposable Valkey did not become ready")
+                raw = subprocess.check_output(["docker", "exec", cid, "sh", "-c",
+                    'for f in /proc/[0-9]*/comm; do '
+                    'n=$(cat "$f" 2>/dev/null) || continue; '
+                    'case "$n" in tini|valkey-server) '
+                    'printf "%s %s " "$n" "${f%/comm}"; '
+                    'grep "^PPid:" "${f%/comm}/status" | tr "\\n" " "; '
+                    'grep "Max core file size" "${f%/comm}/limits";; esac; done'
+                    ], text=True, timeout=15)
+                lines = raw.splitlines()
+                self.assertEqual(len(lines), 2, raw)
+                self.assertTrue(any(re.fullmatch(
+                    r"tini /proc/1 PPid:\s+0\s+Max core file size\s+0\s+0\s+bytes", l)
+                    for l in lines), raw)
+                self.assertTrue(any(re.fullmatch(
+                    r"valkey-server /proc/[1-9][0-9]* PPid:\s+1\s+Max core file size\s+0\s+0\s+bytes", l)
+                    for l in lines), raw)
+                print("QC_DISPOSABLE_VALKEY_TINI_AND_SERVER_CORE_LIMITS=PASS")
+            finally:
+                subprocess.run(command + ["down", "--remove-orphans"],
+                               cwd=root, timeout=30, check=True)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
