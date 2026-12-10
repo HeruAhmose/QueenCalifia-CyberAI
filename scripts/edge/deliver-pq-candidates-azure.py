@@ -14,11 +14,12 @@ import os
 from pathlib import Path
 import re
 import resource
+import signal
 import stat
 import subprocess
 import tempfile
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 spec = importlib.util.spec_from_file_location(
     "adapter", Path(__file__).with_name("encrypt-backup-pq.py"))
@@ -106,7 +107,7 @@ def config(path):
     value = unique_json(private_file(path, 16384))
     keys = {"schema", "account", "share", "tenant_id", "application_id",
             "azcopy_path", "azcopy_sha256", "certificate_path",
-            "certificate_sha256", "stage_sha256", "recipient_sha256"}
+            "certificate_sha256", "stage_sha256", "recipient_sha256", "allowed_ips"}
     require(set(value) == keys and value["schema"] == "qc-azure-delivery-v1",
             "unexpected configuration")
     endpoint(value["account"], value["share"])
@@ -188,21 +189,76 @@ def stage_capture(source, manifest_sha, work, inspect_env):
     return proof, staged
 
 
-def transfer(cfg, env, staged, work, record, run=subprocess.run):
+def policy_receipt(path, expected_sha, cfg, now=None):
+    """Validate externally pinned, recent operator ARM observation, not live ARM."""
+    require(HEX.fullmatch(expected_sha) is not None, "storage policy receipt pin required")
+    raw = private_file(path, 65536)
+    require(hashlib.sha256(raw).hexdigest() == expected_sha, "storage policy receipt mismatch")
+    p = unique_json(raw)
+    require(p.get("schema") == "qc-azure-storage-observation-v1"
+            and p.get("account") == cfg["account"] and p.get("share") == cfg["share"]
+            and p.get("tenant_id") == cfg["tenant_id"], "storage policy authority mismatch")
+    stamp = datetime.fromisoformat(p["observed_utc"].replace("Z", "+00:00"))
+    require(stamp.tzinfo is not None, "storage policy timestamp required")
+    now = now or datetime.now(timezone.utc)
+    require(timedelta(0) <= now - stamp <= timedelta(hours=24), "storage policy receipt stale or future")
+    require(p.get("shared_key_allowed") is False and p.get("anonymous_blob_allowed") is False
+            and p.get("https_only") is True and p.get("minimum_tls") in ("TLS1_2", "TLS1_3")
+            and p.get("public_network_access") == "Enabled"
+            and p.get("default_action") == "Deny" and p.get("bypass") == "None"
+            and p.get("virtual_network_rules") == [] and p.get("resource_access_rules") == [],
+            "storage policy outside reviewed boundary")
+    # The currently approved route is a single explicit IPv4 address.
+    import ipaddress
+    ips = p.get("allowed_ips")
+    require(isinstance(ips, list) and len(ips) == 1 and isinstance(ips[0], str),
+            "expected one approved IPv4 address")
+    ip = ipaddress.IPv4Address(ips[0])
+    require(ip.is_global and ips == cfg["allowed_ips"], "approved route mismatch")
+    return {"receipt_sha256": expected_sha, "observed_utc": p["observed_utc"],
+            "live_arm_verified": False}
+
+
+def journal(directory, record):
+    """Persist intent before remote writes, including on crash or interrupted transfer."""
+    fd, tmp = tempfile.mkstemp(prefix=".journal-", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(record, f, sort_keys=True, indent=2)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, directory / "journal.json")
+        dfd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def transfer(cfg, env, staged, work, record, run=subprocess.run, persist=lambda: None, names=NAMES):
     base = endpoint(cfg["account"], cfg["share"])
-    for name in NAMES:
+    require(tuple(names) in (NAMES, ("canary.age",)), "unexpected transfer inventory")
+    for name in names:
         item = staged[name]
         remote = base + "/" + record["run_id"] + "-" + name
         back = work / ("readback-" + name)
         entry = {"remote": remote, "sha256": item["sha256"], "bytes": item["bytes"],
                  "upload_completed": False, "readback_verified": False}
         record["archives"][name] = entry
+        entry["state"] = "upload_intent"
+        persist()
         common = {"env": env, "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
                   "stderr": subprocess.DEVNULL, "timeout": 180, "check": True}
         require_closed()
         run([cfg["azcopy_path"], "copy", str(item["path"]), remote,
              "--overwrite=false", "--put-md5=true"], **common)
         entry["upload_completed"] = True
+        entry["state"] = "readback_intent"
+        persist()
         run([cfg["azcopy_path"], "copy", remote, str(back),
              "--overwrite=false", "--check-md5=FailIfDifferentOrMissing"], **common)
         s = back.lstat()
@@ -213,7 +269,13 @@ def transfer(cfg, env, staged, work, record, run=subprocess.run):
         require(len(raw) == item["bytes"] and hashlib.sha256(raw).hexdigest() == item["sha256"]
                 and digest(item["path"]) == item["sha256"], "read-back mismatch")
         entry["readback_verified"] = True
+        entry["state"] = "verified"
+        persist()
     require_closed()
+
+
+def interrupted(signum, frame):
+    raise PolicyError("delivery interrupted; reconcile journal before retry")
 
 
 def main():
@@ -222,9 +284,13 @@ def main():
     p.add_argument("--capture", type=Path, required=True)
     p.add_argument("--capture-manifest-sha256", required=True)
     p.add_argument("--evidence-root", type=Path, required=True)
+    p.add_argument("--storage-policy", type=Path, required=True)
+    p.add_argument("--storage-policy-sha256", required=True)
     p.add_argument("--deliver", action="store_true")
     a = p.parse_args()
     os.umask(0o077)
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, interrupted)
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     record = {"schema": "qc-azure-candidate-delivery-v1", "run_id": str(uuid.uuid4()),
               "started_utc": utc(), "archives": {}, "accepted": False,
@@ -235,12 +301,14 @@ def main():
         require(os.geteuid() != 0, "unprivileged delivery account required")
         require_closed()
         cfg = config(a.config)
+        record["storage_policy"] = policy_receipt(a.storage_policy, a.storage_policy_sha256, cfg)
         root = directory(a.evidence_root)
         inspect_env = adapter.toolchain()
         require(digest(adapter.ROOT / "policy-stage.json") == cfg["stage_sha256"]
                 and digest(adapter.ROOT / adapter.PUBLIC) == cfg["recipient_sha256"],
                 "staged policy mismatch")
         result = Path(tempfile.mkdtemp(prefix="delivery-", dir=root))
+        journal(result, record)
         with tempfile.TemporaryDirectory(prefix="work-", dir=result) as tmp:
             work = Path(tmp)
             proof, staged = stage_capture(a.capture, a.capture_manifest_sha256, work, inspect_env)
@@ -256,7 +324,7 @@ def main():
                 password = private_file(Path(credentials) / "azcopy-cert-password", 4096,
                                         modes=(0o400, 0o600)).decode("utf-8")
                 env = credential_env(cfg, password.removesuffix("\n"), work)
-                transfer(cfg, env, staged, work, record)
+                transfer(cfg, env, staged, work, record, persist=lambda: journal(result, record))
                 record["accepted"] = True
             else:
                 record["preflight_only"] = True
@@ -270,6 +338,7 @@ def main():
     finally:
         if result is not None:
             record["completed_utc"] = utc()
+            journal(result, record)
             path = result / "verification.json"
             with path.open("x", encoding="utf-8") as f:
                 json.dump(record, f, indent=2, sort_keys=True)
