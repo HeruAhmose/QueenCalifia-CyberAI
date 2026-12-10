@@ -1,6 +1,8 @@
 """Offline tests for the review-only PostgreSQL logical backup producer."""
 import importlib.util
+import os
 from pathlib import Path
+import stat
 import tempfile
 import unittest
 
@@ -45,6 +47,27 @@ class ProducerContract(unittest.TestCase):
             self.assertIn(expected, joined)
         with self.assertRaises(M.PolicyError):
             M.build_command(params, "postgres:latest", Path("/dev/shm/test/pgpass"), 1000, 1000)
+
+    def test_pgpass_is_private_at_creation_and_never_overwrites(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp).resolve() / "pgpass"
+            params = M.parse_url(URL)
+            old = os.umask(0)
+            try:
+                M.create_pgpass(path, params)
+            finally:
+                os.umask(old)
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            self.assertEqual(path.read_text(), M.pgpass(params))
+            with self.assertRaises(FileExistsError):
+                M.create_pgpass(path, params)
+            victim = path.with_name("victim")
+            victim.write_text("preserve")
+            path.unlink()
+            path.symlink_to(victim)
+            with self.assertRaises(FileExistsError):
+                M.create_pgpass(path, params)
+            self.assertEqual(victim.read_text(), "preserve")
 
     def test_private_connection_file(self):
         with tempfile.TemporaryDirectory() as tmp:

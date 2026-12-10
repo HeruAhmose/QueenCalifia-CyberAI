@@ -5,6 +5,8 @@ import io
 import json
 import os
 from pathlib import Path
+import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -20,6 +22,15 @@ M = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(M)
 NAME = os.environ["QC_CI_PG_CONTAINER"]
 PORT = int(os.environ["QC_CI_PG_PORT"])
+if not re.fullmatch(r"qc-snapshot-ci-[0-9]+-[0-9]+", NAME) or not 1 <= PORT <= 65535:
+    raise RuntimeError("invalid disposable PostgreSQL runner scope")
+RUNNER_ROOT = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+TEST_ROOT = Path(os.environ["QC_TEST_DIR"])
+if (TEST_ROOT.resolve(strict=True) != TEST_ROOT or TEST_ROOT.parent != RUNNER_ROOT
+        or not TEST_ROOT.name.startswith("pq-test.")
+        or TEST_ROOT.stat().st_uid != os.getuid()
+        or stat.S_IMODE(TEST_ROOT.stat().st_mode) != 0o700):
+    raise RuntimeError("invalid disposable fixture root")
 
 
 def connect(db="postgres", autocommit=False):
@@ -45,6 +56,8 @@ class NonSeekable:
 
 
 def dump(snapshot, member):
+    if not re.fullmatch(r"[0-9A-Fa-f-]+", snapshot):
+        raise RuntimeError("invalid exported snapshot token")
     result = docker("pg_dump", "-U", "postgres", "-d", "postgres",
                     "--format=custom", "--no-owner", "--no-acl",
                     "--snapshot=" + snapshot, capture_output=True)
@@ -105,7 +118,7 @@ class RealSnapshotContract(unittest.TestCase):
         target = NonSeekable()
         with connect() as c:
             M.bundle_snapshot(c, dump, target)
-        with tempfile.TemporaryDirectory(dir=os.environ["QC_TEST_DIR"]) as work:
+        with tempfile.TemporaryDirectory(dir=TEST_ROOT) as work:
             d = Path(work)
             raw = target.buffer.getvalue()
             plain = d / "fixture.zip"
@@ -118,7 +131,7 @@ class RealSnapshotContract(unittest.TestCase):
             plain.unlink()
             sha = hashlib.sha256(encrypted.read_bytes()).hexdigest()
             cmd = [sys.executable, str(verifier), "--archive", str(encrypted),
-                   "--identity", str(Path(os.environ["QC_TEST_DIR"]) / "identity.txt"),
+                   "--identity", str(TEST_ROOT / "identity.txt"),
                    "--sha256", sha, "--emit-dump"]
             result = subprocess.run(cmd, check=True, capture_output=True, timeout=60)
             with zipfile.ZipFile(io.BytesIO(raw)) as z:

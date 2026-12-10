@@ -168,9 +168,7 @@ def produce(env_file, image):
     host, user, db, password = params
     with tempfile.TemporaryDirectory(prefix="qc-pg-snapshot-", dir="/dev/shm") as tmp:
         path = Path(tmp) / "pgpass"
-        with path.open("x", encoding="utf-8") as stream:
-            stream.write(logical.pgpass(params))
-        path.chmod(0o600)
+        logical.create_pgpass(path, params)
         with psycopg.connect(host=host, port=5432, user=user, dbname=db,
                 passfile=str(path), sslmode="verify-full", sslrootcert=str(logical.CA),
                 channel_binding="require", connect_timeout=30, gssencmode="disable",

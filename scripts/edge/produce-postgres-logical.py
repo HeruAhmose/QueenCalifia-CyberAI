@@ -74,7 +74,11 @@ def load_params(path):
                 and stat.S_IMODE(s.st_mode) == 0o600 and s.st_size <= 1024 * 1024,
                 "private owner-controlled 0600 connection file required")
         raw = f.read(1024 * 1024 + 1)
-    require(len(raw) == s.st_size, "connection file size changed")
+        after = os.fstat(f.fileno())
+        require(len(raw) == s.st_size and
+                (after.st_size, after.st_mtime_ns, after.st_ctime_ns, after.st_uid, after.st_mode) ==
+                (s.st_size, s.st_mtime_ns, s.st_ctime_ns, s.st_uid, s.st_mode),
+                "connection file changed")
     values = []
     for line in raw.decode("utf-8").splitlines():
         m = re.fullmatch(r"\s*QC_DATABASE_DIRECT_URL\s*=\s*(.*?)\s*", line)
@@ -93,6 +97,18 @@ def pgpass(params):
     def esc(s):
         return s.replace("\\", "\\\\").replace(":", "\\:")
     return ":".join(map(esc, (host, "5432", db, user, password))) + "\n"
+
+
+def create_pgpass(path, params):
+    """Create mode-0600 credentials before writing; callers verify tmpfs."""
+    st = path.parent.lstat()
+    require(path.is_absolute() and path.parent.resolve(strict=True) == path.parent
+            and stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid()
+            and stat.S_IMODE(st.st_mode) == 0o700, "private password directory required")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        require(stat.S_IMODE(os.fstat(f.fileno()).st_mode) == 0o600, "private password mode required")
+        f.write(pgpass(params))
 
 
 def build_command(params, image, password_file, uid, gid):
@@ -142,9 +158,7 @@ def produce(env_file, image):
     require(local.strip() == image, "pinned local image not available")
     with tempfile.TemporaryDirectory(prefix="qc-pgpass-", dir="/dev/shm") as tmp:
         path = Path(tmp) / "pgpass"
-        with path.open("x", encoding="utf-8") as f:
-            f.write(pgpass(params))
-        path.chmod(0o600)
+        create_pgpass(path, params)
         command = build_command(params, image, path, os.getuid(), os.getgid())
         # No inherited libpq settings, no secret connection string in argv.
         clean_env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C"}
