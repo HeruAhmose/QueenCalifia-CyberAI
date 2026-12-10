@@ -118,3 +118,27 @@ References:
 https://learn.microsoft.com/en-us/azure/storage/common/storage-use-azcopy-authorize-service-principal
 https://learn.microsoft.com/en-us/azure/storage/files/authorize-oauth-rest
 https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/storage
+
+
+## Operator provisioning correction
+
+For resource-group custom role verification, list by exact role name and
+explicit scope, require exactly one result, then retrieve using
+`az role definition show --name <role-guid> --scope <resource-group-id>`.
+Do not recreate a role because a subsequent query failed. Stop on query
+failure, compare the actual data actions and assignable scopes before
+publishing verified evidence, and preserve failed evidence separately.
+On Windows parse CLI JSON with PowerShell rather than relying on JMESPath
+function parentheses passing through the batch launcher.
+
+For systemd inventory use `systemctl --version` and inspect PID 1.
+A missing systemd executable in the interactive PATH does not justify
+reinstalling systemd. Inspect current directory ACLs before provisioning
+the dedicated delivery account. The authorization check only needs
+search/traverse access to the actual marker's ancestors and parent,
+not directory listing, file contents or write permission. Prefer narrowly
+reviewed named-user execute-only ACLs over broad chmod, root-group
+membership, sudo access or changing runtime ownership. Verify absence
+and presence/dangling-symlink behavior against a separate synthetic
+fixture before actual marker-boundary acceptance; never create a
+production authorization marker to test the delivery service.
