@@ -67,7 +67,7 @@ class GovernanceContract(unittest.TestCase):
              "checks": {k: {"result": "pass", "original_sha256": self.pin} for k in E.GATES["host-memory"]}}
         return self.sign({**p, **changes}, "reviewer")
 
-    def review(self, receipts=None, signer="governance", **overrides):
+    def review(self, receipts=None, signer="governance", counter_signer="operator", **overrides):
         env = E.canonical(self.sign(self.state, signer))
         hist = E.canonical(self.history)
         args = dict(root_public_key=self.keys["governance"],
@@ -75,9 +75,16 @@ class GovernanceContract(unittest.TestCase):
                     expected_sequence=1, expected_scope=SCOPE, expected_commit=COMMIT,
                     historical_manifest_raw=hist, historical_sha256=E.digest(hist),
                     now=NOW, synthetic=True)
+        receipts = [] if receipts is None else receipts
+        counters = {"schema": "qc-operator-countersignatures-v1", "signatures": {}}
+        for receipt in receipts:
+            binding = {"schema": "qc-operator-countersignature-v1",
+                       "receipt_sha256": E.digest(E.canonical(receipt)),
+                       "governance_state_sha256": E.digest(env)}
+            counters["signatures"][receipt["payload"]["gate"]] = self.sign(binding, counter_signer)["signature"]
+        args["operator_signatures_raw"] = E.canonical(counters)
         args.update(overrides)
-        packet = E.canonical({"schema": "qc-independent-evidence-v1",
-                              "receipts": [] if receipts is None else receipts})
+        packet = E.canonical({"schema": "qc-independent-evidence-v1", "receipts": receipts})
         return G.review(packet, E.canonical(self.reg), {self.pin: self.original}, env, **args)
 
     def test_valid_and_historical_nonpromotion(self):
@@ -116,6 +123,33 @@ class GovernanceContract(unittest.TestCase):
         self.state["registry_sha256"] = E.digest(E.canonical(self.reg))
         with self.assertRaisesRegex(E.EvidenceError, "governance-shared"):
             self.review()
+
+    def test_required_operator_countersignature(self):
+        with self.assertRaisesRegex(E.EvidenceError, "countersignature required"):
+            self.review([self.receipt()], operator_signatures_raw=E.canonical({
+                "schema": "qc-operator-countersignatures-v1", "signatures": {}}))
+        with self.assertRaisesRegex(E.EvidenceError, "signature invalid"):
+            self.review([self.receipt()], counter_signer="reviewer")
+        self.assertEqual(self.review([self.receipt()])["gates"]["host-memory"], "synthetic-pass")
+
+    def test_historical_reference_index_matches_existing_ledger(self):
+        import recovery_evidence_contract as L
+        path = Path(__file__).resolve().parents[2] / "docs/evidence/december-2026-historical-index.json"
+        raw = path.read_bytes()
+        rows = G.historical_index(raw, E.digest(raw), E.digest(raw))
+        existing = L.EXPECTED_RECOVERY
+        dec = existing["december_recovery_evidence"]
+        oauth = dec["restricted_oauth_readback"]
+        sqlite = existing["local_sqlite_preservation_evidence"]
+        expected = {"december-azure-verification": dec["verification_sha256"],
+                    "december-archive": dec["archive_sha256"],
+                    "isolated-valkey-restore": dec["isolated_valkey_restore_transcript_sha256"],
+                    "windows-oauth-manifest": oauth["windows_manifest_sha256"],
+                    "edge-oauth-verification": oauth["restricted_edge_verification_sha256"],
+                    "sqlite-archive": sqlite["archive_sha256"],
+                    "sqlite-windows-manifest": sqlite["windows_manifest_sha256"]}
+        self.assertEqual({row["id"]: row["sha256"] for row in rows}, expected)
+        self.assertTrue(all(row["origin"] == "operator-reported" for row in rows))
 
     def test_receipt_before_issuance(self):
         with self.assertRaisesRegex(E.EvidenceError, "predates"):

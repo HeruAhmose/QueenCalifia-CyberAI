@@ -36,9 +36,20 @@ without editing the source history. No existing records are rewritten.
 This validates index bytes and signed assertions, not original historical
 artifact bytes or semantic accuracy. Physical observations, governance
 currentness, human independence, trusted time and actual custody are external.
-The reviewer verifies the operator's identity and method independently;
-this design does not require an operator countersignature and does not
-prove that the operator authored the source artifact.
+Each receipt additionally requires a distinct registered operator
+countersignature over its full signed receipt digest and exact governance
+state digest. The operator acknowledges the reviewer-signed receipt, not
+a separately authenticated raw capture event. Changed state requires fresh
+countersignatures; human independence and original capture provenance
+remain external. Countersignatures do not prove physical truth.
 
 No production or merge authorization is emitted. Synthetic tests use
 disposable keys and evidence only. No live host, cloud or account changes.
+
+The initial historical reference index is docs/evidence/december-2026-historical-index.json.
+Its seven hashes are verified in CI against the existing
+scripts/ci/recovery_evidence_contract.py ledger without changing that file.
+This is a selected reference set, not exhaustive evidence inventory.
+All seven origins remain operator-reported. Governance must independently
+pin the index before issuing an assessment. No historical original bytes
+were accessed or reclassified by this reference consistency test.

@@ -44,6 +44,14 @@ class ObservationContract(unittest.TestCase):
         with self.assertRaisesRegex(E.EvidenceError, "SARIF digest mismatch"):
             O.trace_inventory(raw, "0"*64)
 
+    def test_sarif_nested_invalid_location_rejected(self):
+        raw = E.canonical({"version": "2.1.0", "runs": [{"results": [
+            {"ruleId": "py/path-injection", "codeFlows": [{"threadFlows": [
+                {"locations": [{"location": {"physicalLocation": {
+                    "artifactLocation": {"uri": "scripts/test.py"}, "region": {"startLine": True}}}}]}]}]}]}]})
+        with self.assertRaises(E.EvidenceError):
+            O.trace_inventory(raw, E.digest(raw))
+
     def test_no_flow_is_not_trace_evidence(self):
         raw = E.canonical({"version": "2.1.0", "runs": [{"results": [{"ruleId": "py/path-injection"}]}]})
         self.assertEqual(O.trace_inventory(raw, E.digest(raw))["results"][0]["paths"], [])

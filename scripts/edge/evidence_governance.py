@@ -13,7 +13,8 @@ MAX_STATE_AGE = timedelta(hours=24)
 def review(packet_raw, registry_raw, originals, governance_raw, *,
            root_public_key, root_sha256, current_governance_sha256,
            expected_sequence, expected_scope, expected_commit,
-           historical_manifest_raw, historical_sha256, now, synthetic=False):
+           historical_manifest_raw, historical_sha256, operator_signatures_raw,
+           now, synthetic=False):
     E.require(type(now) is datetime and now.utcoffset() == timedelta(0)
               and type(synthetic) is bool, "explicit UTC and mode required")
     E.require(type(root_public_key) is bytes and len(root_public_key) == 44
@@ -51,12 +52,32 @@ def review(packet_raw, registry_raw, originals, governance_raw, *,
     E.exact(packet, "schema receipts")
     E.require(type(packet["receipts"]) is list and len(packet["receipts"]) <= len(E.GATES),
               "invalid receipt inventory")
+    counters = E.strict_json(operator_signatures_raw)
+    E.exact(counters, "schema signatures")
+    E.require(counters["schema"] == "qc-operator-countersignatures-v1"
+              and type(counters["signatures"]) is dict
+              and len(counters["signatures"]) <= len(E.GATES),
+              "invalid operator countersignature inventory")
+    seen = set()
     for receipt in packet["receipts"]:
         E.exact(receipt, "payload signature")
         payload = receipt["payload"]
         E.require(type(payload) is dict and "observed_utc" in payload
                   and issued <= E.timestamp(payload["observed_utc"]),
                   "observation predates assessment")
+        gate = E.identifier(payload.get("gate"))
+        operator = E.identifier(payload.get("operator"))
+        E.require(gate in E.GATES and gate not in seen and operator in actors,
+                  "invalid countersignature scope")
+        role, key, gates = actors[operator]
+        E.require(role == "operator" and gate in gates
+                  and gate in counters["signatures"], "operator countersignature required")
+        binding = {"schema": "qc-operator-countersignature-v1",
+                   "receipt_sha256": E.digest(E.canonical(receipt)),
+                   "governance_state_sha256": current_governance_sha256}
+        E.verify_signature(key, binding, E.decode_b64(counters["signatures"][gate], 64))
+        seen.add(gate)
+    E.require(set(counters["signatures"]) == seen, "unexpected operator countersignature")
     history = historical_index(historical_manifest_raw, historical_sha256, p["historical_sha256"])
     result = E.evaluate(packet_raw, registry_raw, p["registry_sha256"], originals,
                         expected_commit=expected_commit, expected_scope=expected_scope,
@@ -68,6 +89,7 @@ def review(packet_raw, registry_raw, originals, governance_raw, *,
     result["historical_records"] = len(history)
     result["historical_claims_promoted"] = False
     result["packet_sha256"] = E.digest(packet_raw)
+    result["operator_signatures_sha256"] = E.digest(operator_signatures_raw)
     result["external_currentness_and_independence_attested"] = False
     return result
 
