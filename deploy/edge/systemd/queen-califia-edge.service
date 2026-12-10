@@ -18,6 +18,7 @@ ExecStop=/opt/queen-califia/scripts/edge/activate-runtime.sh stop
 TimeoutStartSec=5min
 TimeoutStopSec=2min
 NoNewPrivileges=true
+LimitCORE=0:0
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true

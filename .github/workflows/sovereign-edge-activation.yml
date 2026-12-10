@@ -26,6 +26,10 @@ jobs:
       - name: One-command activation invariants
         run: python scripts/ci/check_sovereign_edge_activation.py
 
+      - name: Guest crash policy and disposable Valkey process hierarchy
+        timeout-minutes: 8
+        run: python scripts/ci/test_guest_crash_policy.py
+
       - name: Shell syntax
         run: |
           bash -n scripts/edge/activate-runtime.sh
