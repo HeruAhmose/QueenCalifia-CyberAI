@@ -268,3 +268,30 @@ against a privileged writer deliberately using another operation.
 No operational backup delivery, schedule, permission expansion or vault
 access is authorized. The host-specific R13 utility remains outside this
 repository pending generic integration and review.
+
+
+## R13 accepted publication experiment
+
+Operator-reported R13 staged two distinct 5,245,803-byte synthetic
+hybrid ciphertexts, each with two successful range writes and two
+verified range reads. The first non-replacing rename returned HTTP
+200 and the old staging path returned 404. The collision attempt
+returned HTTP 409 ResourceAlreadyExists. Subsequent bounded reads
+verified the published destination's bytes and unchanged ETag and
+the second staging source's bytes. The operator accepted synthetic
+delivery only; immutable retention and retry authorization remained
+unverified and denied, respectively. All seven workflows at
+`ca049e919a01eea0086ece718b4d00712841e3f6` were independently observed
+successful.
+
+The review-only `filerest_publication.py` extracts the bounded
+publication/collision contract without private deployment identifiers,
+credentials, live CLI or operational support. It accepts independently
+pinned source streams and uses range digests, a durable-journal
+callback, a closed-gate callback and an authenticated request callback.
+The caller must independently constrain the HTTPS host and paths,
+verify staging acceptance and establish real journal custody. Its
+offline tests exercise success, unrelated conflict, timeout, changed
+destination ETag, divergent destination bytes, lost staging source,
+scope rejection and guard failure. No operational delivery, scheduling
+or immutable retention claim follows from this review increment.
