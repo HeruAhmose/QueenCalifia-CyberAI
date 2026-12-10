@@ -172,7 +172,8 @@ class GuestCrashPolicy(unittest.TestCase):
                     'grep "^PPid:" "${f%/comm}/status" | tr "\\n" " "; '
                     'grep "Max core file size" "${f%/comm}/limits";; esac; done'
                     ], text=True, timeout=15)
-                lines = raw.splitlines()
+                # procfs pads its column-oriented limits output with spaces.
+                lines = [line.rstrip() for line in raw.splitlines()]
                 self.assertEqual(len(lines), 2, raw)
                 self.assertTrue(any(re.fullmatch(
                     r"tini /proc/1 PPid:\s+0\s+Max core file size\s+0\s+0\s+bytes", l)
