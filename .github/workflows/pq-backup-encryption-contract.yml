@@ -21,6 +21,16 @@ jobs:
         run: python scripts/ci/test_backup_resource_policy.py
       - name: Offline operator capture acceptance contract
         run: python scripts/ci/test_pq_host_candidate.py
+      - name: Actual Docker resource controller discovery
+        run: |
+          python -B - <<'PY'
+          import runpy
+          import sys
+          sys.path.insert(0, "scripts/edge")
+          m = runpy.run_path("scripts/edge/accept-pq-host-candidates.py")
+          m["docker_capabilities"]()
+          print("QC_DOCKER_RESOURCE_CAPABILITIES=PASS")
+          PY
       - name: Establish no-swap disposable runner boundary
         shell: bash
         run: |
