@@ -198,3 +198,33 @@ Offline simulated interruption and reconciliation do not establish
 actual interrupted-transfer recovery. A separate controlled synthetic
 failure experiment must demonstrate that boundary before any
 operational archive delivery or scheduling.
+
+
+## Controlled interruption and independent observation
+
+Operator-reported R10 execution audited 17 durable journal snapshots
+and six request correlations, then independently observed the complete
+5,245,803-byte R9 ciphertext through HEAD (200) and two range GETs (206).
+The resulting exact-at-observation state was read-only and did not
+authorize a retry. All seven workflows at the R10-reviewed revision
+`bd6619b6a8d257e6eefd43ac99fb83a9cbec7e2f` were independently observed
+successful.
+
+Operator-reported R11 execution stopped after the first acknowledged
+range of a new synthetic two-range file. A separate authenticated
+observation returned HEAD 200 and two range GETs 206, but only the first
+range matched. Reconciliation correctly classified divergent content,
+with backup acceptance and automatic retry both denied. Preserve this
+negative control; it is not an operational archive.
+
+The next bounded experiment is abrupt termination of a synthetic
+transfer child after receipt of the second HTTP 201 but before its
+response is recorded by the durable journal. An independent observation
+may find exact content while the journal remains unresolved. This
+must not authorize adoption or retry. The injector knows the response;
+this is simulated acknowledgement loss with actual child-process
+termination, not evidence of a real network outage, whole-service
+crash, power loss or full-host recovery. Keep existing positive and
+negative controls unchanged, use a fresh synthetic UUID, and retain
+all intent and observation evidence. No operational delivery, scheduling
+or broader Azure permissions are authorized by these experiments.
