@@ -37,7 +37,7 @@ def transfer(source, size, expected_sha, name, request, persist, guard, chunk=CH
     A failed run is not resumable by this function.
     """
     require(type(size) is int and 0 < size <= LIMIT, "invalid size")
-    require(type(chunk) is int and 0 < chunk <= CHUNK, "invalid range size")
+    require(type(chunk) is int and 1024 * 1024 <= chunk <= CHUNK, "invalid range size")
     require(re.fullmatch(r"[0-9a-f]{64}", expected_sha) is not None, "invalid digest")
     require(NAME.fullmatch(name) is not None and str(uuid.UUID(name[:36])) == name[:36],
             "synthetic UUID filename required")
@@ -55,18 +55,21 @@ def transfer(source, size, expected_sha, name, request, persist, guard, chunk=CH
     source.seek(0)
     record = {"schema": "qc-filerest-multirange-review-v1", "name": name,
               "bytes": size, "sha256": expected_sha, "accepted": False,
-              "atomic_no_overwrite": False, "ranges": []}
+              "atomic_no_overwrite": False, "ranges": [], "requests": []}
 
     def call(label, method, suffix="", headers=None, body=None, limit=65536):
         guard()
         cid = str(uuid.uuid4())
         record["phase"] = label + "_intent"
         record["client_request_id"] = cid
+        event = {"operation": label, "client_request_id": cid, "response": None}
+        record["requests"].append(event)
         persist(record)
         status, response, result = request(method, path + suffix,
             {**(headers or {}), "x-ms-client-request-id": cid}, body, limit)
         record["last_response"] = {"status": status, "request_id": response.get("x-ms-request-id"),
                                    "error_code": response.get("x-ms-error-code")}
+        event["response"] = dict(record["last_response"])
         record["phase"] = label + "_response"
         persist(record)
         require(len(result) <= limit, "oversize response")
