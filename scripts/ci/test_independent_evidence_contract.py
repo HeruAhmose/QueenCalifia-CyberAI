@@ -123,9 +123,13 @@ class EvidenceContract(unittest.TestCase):
         good = self.sign(self.payload("recovery-media"))
         with self.assertRaises(M.EvidenceError):
             self.evaluate([good, good])
-        self.originals[self.pin] = b"altered"
-        with self.assertRaises(M.EvidenceError):
+        raw = self.originals.pop(self.pin)
+        with self.assertRaisesRegex(M.EvidenceError, "original evidence missing"):
             self.evaluate([good])
+        self.originals[self.pin] = b"altered"
+        with self.assertRaisesRegex(M.EvidenceError, "original evidence missing"):
+            self.evaluate([good])
+        self.originals[self.pin] = raw
 
     def test_negative_observation_and_limitations_never_pass(self):
         p = self.payload("delivery-account")
@@ -141,19 +145,26 @@ class EvidenceContract(unittest.TestCase):
         with self.assertRaises(M.EvidenceError):
             M.evaluate(packet, raw, "0"*64, self.originals, expected_commit=COMMIT,
                        expected_scope=SCOPE, now=NOW, synthetic=True)
+        saved = copy.deepcopy(self.registry)
         self.registry["actors"][1]["public_key"] = self.registry["actors"][0]["public_key"]
-        with self.assertRaises(M.EvidenceError):
+        with self.assertRaisesRegex(M.EvidenceError, "reused reviewer key"):
+            self.evaluate([])
+        self.registry = copy.deepcopy(saved)
+        self.registry["actors"][1]["actor"] = "operator"
+        with self.assertRaisesRegex(M.EvidenceError, "invalid actor role"):
             self.evaluate([])
         with self.assertRaises(M.EvidenceError):
             M.strict_json(b'{"schema":"a","schema":"b"}')
 
     def test_actor_gate_scope_and_unknown_fields(self):
-        p = self.payload("codeql")
         self.registry["actors"][1]["gates"] = ["host-memory"]
-        with self.assertRaises(M.EvidenceError):
+        p = self.payload("codeql")
+        with self.assertRaisesRegex(M.EvidenceError, "actor scope mismatch"):
             self.evaluate([self.sign(p)])
+        self.registry["actors"][1]["gates"] = list(M.GATES)
+        p = self.payload("codeql")
         p["production_authorized"] = True
-        with self.assertRaises(M.EvidenceError):
+        with self.assertRaisesRegex(M.EvidenceError, "unexpected evidence fields"):
             self.evaluate([self.sign(p)])
 
 
