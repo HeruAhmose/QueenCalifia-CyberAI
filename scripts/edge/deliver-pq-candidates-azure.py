@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Review-only Azure Files delivery of two accepted candidate ciphertexts.
+
+No capture, restore, cloud policy change, role grant, timer, or recipient
+change. Certificate SPN only. Provisioning and live acceptance are separate.
+The service must have read/traverse access to the real cutover marker parent.
+No sudo or fallback to user sessions, account keys, SAS or client secrets.
+"""
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import resource
+import stat
+import subprocess
+import tempfile
+import uuid
+from datetime import datetime, timezone
+
+spec = importlib.util.spec_from_file_location(
+    "adapter", Path(__file__).with_name("encrypt-backup-pq.py"))
+adapter = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(adapter)
+MARKER = Path("/srv/queen-califia/app/cutover/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED")
+LIMIT = 64 * 1024 * 1024
+HEX = re.compile(r"[0-9a-f]{64}")
+NAMES = ("postgres.age", "valkey.age")
+
+
+class PolicyError(ValueError):
+    pass
+
+
+def require(ok, message):
+    if not ok:
+        raise PolicyError(message)
+
+
+def utc():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def directory(path):
+    require(path.is_absolute() and path.resolve(strict=True) == path,
+            "canonical directory required")
+    s = path.stat()
+    require(stat.S_ISDIR(s.st_mode) and s.st_uid == os.getuid()
+            and stat.S_IMODE(s.st_mode) == 0o700, "private directory required")
+    return path
+
+
+def private_file(path, limit):
+    require(path.is_absolute() and path.resolve(strict=True) == path,
+            "canonical private file required")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as f:
+        s = os.fstat(f.fileno())
+        require(stat.S_ISREG(s.st_mode) and s.st_uid == os.getuid()
+                and stat.S_IMODE(s.st_mode) == 0o600 and 0 < s.st_size <= limit,
+                "private 0600 file required")
+        data = f.read(limit + 1)
+        require(len(data) == s.st_size, "private file changed")
+    return data
+
+
+def unique_json(raw):
+    def pairs(items):
+        out = {}
+        for k, v in items:
+            require(k not in out, "duplicate JSON key")
+            out[k] = v
+        return out
+    value = json.loads(raw, object_pairs_hook=pairs)
+    require(isinstance(value, dict), "JSON object required")
+    return value
+
+
+def require_closed():
+    require(MARKER.parent.resolve(strict=True) == MARKER.parent
+            and MARKER.parent.is_dir(), "cutover parent unavailable")
+    try:
+        MARKER.lstat()
+    except FileNotFoundError:
+        return
+    raise PolicyError("production marker present")
+
+
+def endpoint(account, share):
+    require(re.fullmatch(r"[a-z0-9]{3,24}", account) is not None,
+            "invalid storage account")
+    require(re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", share) is not None
+            and "--" not in share, "invalid file share")
+    return f"https://{account}.file.core.windows.net/{share}"
+
+
+def config(path):
+    value = unique_json(private_file(path, 16384))
+    keys = {"schema", "account", "share", "tenant_id", "application_id",
+            "azcopy_path", "azcopy_sha256", "certificate_path",
+            "certificate_sha256", "stage_sha256", "recipient_sha256"}
+    require(set(value) == keys and value["schema"] == "qc-azure-delivery-v1",
+            "unexpected configuration")
+    endpoint(value["account"], value["share"])
+    for field in ("tenant_id", "application_id"):
+        require(str(uuid.UUID(value[field])) == value[field], "canonical UUID required")
+    for field in ("azcopy_sha256", "certificate_sha256", "stage_sha256", "recipient_sha256"):
+        require(HEX.fullmatch(value[field]) is not None, "pinned digest required")
+    binary = Path(value["azcopy_path"])
+    require(binary.is_absolute() and binary.resolve(strict=True) == binary,
+            "canonical AzCopy executable required")
+    for parent in reversed(binary.parents):
+        adapter.protected(parent, directory=True)
+    adapter.protected(binary)
+    require(os.access(binary, os.X_OK) and digest(binary) == value["azcopy_sha256"],
+            "AzCopy executable fingerprint mismatch")
+    cert = Path(value["certificate_path"])
+    require(cert.suffix.lower() in (".pfx", ".pem"), "certificate file required")
+    directory(cert.parent)
+    require(hashlib.sha256(private_file(cert, 1024 * 1024)).hexdigest()
+            == value["certificate_sha256"], "certificate fingerprint mismatch")
+    return value
+
+
+def credential_env(cfg, password, work):
+    require(password and len(password) <= 4096 and "\x00" not in password,
+            "certificate password unavailable")
+    # A fresh home and explicit allowlist avoid cached personal credentials,
+    # inherited SAS/account keys/client secrets and arbitrary proxy settings.
+    home = work / "azcopy-home"
+    home.mkdir(mode=0o700)
+    return {"PATH": "/usr/bin:/bin", "HOME": str(home), "LC_ALL": "C",
+            "AZCOPY_AUTO_LOGIN_TYPE": "SPN",
+            "AZCOPY_TENANT_ID": cfg["tenant_id"],
+            "AZCOPY_SPA_APPLICATION_ID": cfg["application_id"],
+            "AZCOPY_SPA_CERT_PATH": cfg["certificate_path"],
+            "AZCOPY_SPA_CERT_PASSWORD": password,
+            "AZCOPY_LOG_LOCATION": str(home),
+            "AZCOPY_JOB_PLAN_LOCATION": str(home),
+            "AZCOPY_CONCURRENCY_VALUE": "2"}
+
+
+def stage_capture(source, manifest_sha, work, inspect_env):
+    require(HEX.fullmatch(manifest_sha) is not None, "capture manifest pin required")
+    directory(source)
+    sums = private_file(source / "SHA256SUMS", 4096)
+    require(hashlib.sha256(sums).hexdigest() == manifest_sha, "capture manifest mismatch")
+    expected = {}
+    for line in sums.decode("ascii").splitlines():
+        m = re.fullmatch(r"([0-9a-f]{64})  (verification\.json|postgres\.age|valkey\.age)", line)
+        require(m is not None and m[2] not in expected, "invalid manifest entry")
+        expected[m[2]] = m[1]
+    require(set(expected) == {"verification.json", *NAMES}, "capture manifest incomplete")
+    raw = private_file(source / "verification.json", 65536)
+    require(hashlib.sha256(raw).hexdigest() == expected["verification.json"],
+            "capture report mismatch")
+    proof = unique_json(raw)
+    require(proof.get("schema") == "queen-califia-operator-candidate-capture-v1"
+            and proof.get("accepted") is True
+            and proof.get("production_configuration_changed") is False
+            and proof.get("active_recipient_changed") is False,
+            "capture acceptance missing")
+    require(set(proof["captures"]) == {"postgres", "valkey"}, "unexpected capture set")
+    staged = {}
+    for name in NAMES:
+        row = proof["captures"][name[:-4]]
+        require(row["accepted"] is True and row["ciphertext_sha256"] == expected[name],
+                "capture report archive mismatch")
+        raw = private_file(source / name, LIMIT)
+        require(len(raw) == row["ciphertext_bytes"] and hashlib.sha256(raw).hexdigest() == expected[name],
+                "ciphertext binding mismatch")
+        path = work / name
+        with path.open("xb") as f:
+            f.write(raw)
+        inspected = subprocess.run([str(adapter.ROOT / "age-inspect"), str(path)],
+                                   env=inspect_env, capture_output=True, text=True,
+                                   timeout=30, check=True)
+        require(adapter.exclusive_hybrid(inspected.stdout), "nonexclusive hybrid ciphertext")
+        staged[name] = {"path": path, "sha256": expected[name], "bytes": len(raw)}
+    return proof, staged
+
+
+def transfer(cfg, env, staged, work, record, run=subprocess.run):
+    base = endpoint(cfg["account"], cfg["share"])
+    for name in NAMES:
+        item = staged[name]
+        remote = base + "/" + record["run_id"] + "-" + name
+        back = work / ("readback-" + name)
+        entry = {"remote": remote, "sha256": item["sha256"], "bytes": item["bytes"],
+                 "upload_completed": False, "readback_verified": False}
+        record["archives"][name] = entry
+        common = {"env": env, "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
+                  "stderr": subprocess.DEVNULL, "timeout": 180, "check": True}
+        require_closed()
+        run([cfg["azcopy_path"], "copy", str(item["path"]), remote,
+             "--overwrite=false", "--put-md5=true"], **common)
+        entry["upload_completed"] = True
+        run([cfg["azcopy_path"], "copy", remote, str(back),
+             "--overwrite=false", "--check-md5=FailIfDifferentOrMissing"], **common)
+        raw = private_file(back, LIMIT) if stat.S_IMODE(back.stat().st_mode) == 0o600 else None
+        # AzCopy may use a different owner-only mode. The private directory
+        # protects the file; normalize mode only after checking its identity.
+        if raw is None:
+            s = back.lstat()
+            require(stat.S_ISREG(s.st_mode) and s.st_uid == os.getuid(),
+                    "invalid read-back file")
+            back.chmod(0o600)
+            raw = private_file(back, LIMIT)
+        require(len(raw) == item["bytes"] and hashlib.sha256(raw).hexdigest() == item["sha256"]
+                and digest(item["path"]) == item["sha256"], "read-back mismatch")
+        entry["readback_verified"] = True
+    require_closed()
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--config", type=Path, required=True)
+    p.add_argument("--capture", type=Path, required=True)
+    p.add_argument("--capture-manifest-sha256", required=True)
+    p.add_argument("--evidence-root", type=Path, required=True)
+    p.add_argument("--deliver", action="store_true")
+    a = p.parse_args()
+    os.umask(0o077)
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    record = {"schema": "qc-azure-candidate-delivery-v1", "run_id": str(uuid.uuid4()),
+              "started_utc": utc(), "archives": {}, "accepted": False,
+              "auth": "certificate service principal", "source_manifest_sha256": a.capture_manifest_sha256,
+              "immutable_retention_verified": False, "production_authorization_changed": False}
+    result = None
+    try:
+        require(os.geteuid() != 0, "unprivileged delivery account required")
+        require_closed()
+        cfg = config(a.config)
+        root = directory(a.evidence_root)
+        inspect_env = adapter.toolchain()
+        require(digest(adapter.ROOT / "policy-stage.json") == cfg["stage_sha256"]
+                and digest(adapter.ROOT / adapter.PUBLIC) == cfg["recipient_sha256"],
+                "staged policy mismatch")
+        result = Path(tempfile.mkdtemp(prefix="delivery-", dir=root))
+        with tempfile.TemporaryDirectory(prefix="work-", dir=result) as tmp:
+            work = Path(tmp)
+            proof, staged = stage_capture(a.capture, a.capture_manifest_sha256, work, inspect_env)
+            require(proof["stage_manifest_sha256"] == cfg["stage_sha256"]
+                    and proof["public_recipient_sha256"] == cfg["recipient_sha256"],
+                    "capture policy mismatch")
+            require_closed()
+            print("QC_AZURE_DELIVERY_PREFLIGHT=PASS", flush=True)
+            if a.deliver:
+                credentials = os.environ.get("CREDENTIALS_DIRECTORY", "")
+                require(credentials and Path(credentials).is_absolute(),
+                        "systemd credential directory required")
+                password = private_file(Path(credentials) / "azcopy-cert-password", 4096).decode("utf-8")
+                env = credential_env(cfg, password.rstrip("\n"), work)
+                transfer(cfg, env, staged, work, record)
+                record["accepted"] = True
+            else:
+                record["preflight_only"] = True
+    except Exception as exc:
+        # Never emit raw process errors, credentials, full environment or argv.
+        record["failure_type"] = type(exc).__name__
+        print("QC_AZURE_DELIVERY_STOP=" + (str(exc) if type(exc) is PolicyError else type(exc).__name__))
+        return_code = 2
+    else:
+        return_code = 0
+    finally:
+        if result is not None:
+            record["completed_utc"] = utc()
+            path = result / "verification.json"
+            with path.open("x", encoding="utf-8") as f:
+                json.dump(record, f, indent=2, sort_keys=True)
+                f.write("\n")
+                f.flush()
+                os.fsync(f.fileno())
+            print("QC_AZURE_DELIVERY_REPORT_SHA256=" + digest(path))
+            print("QC_AZURE_DELIVERY_REPORT=" + str(path))
+    if record["accepted"]:
+        print("QC_AZURE_CERTIFICATE_READBACK=2/2")
+    return return_code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
