@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import tempfile
 import unittest
 import warnings
 import zipfile
@@ -50,6 +51,43 @@ class BundleFormatContract(unittest.TestCase):
         with self.assertRaises((ValueError, RuntimeError, zipfile.BadZipFile)):
             z, _, _ = M.checked_bundle(make_zip(entries, **kwargs), LIMIT)
             z.close()
+
+    def test_recovery_input_descriptor_and_path_rejection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp).resolve()
+            p = d / "input"
+            p.write_bytes(b"synthetic")
+            with M.open_recovery_input(p, 64) as fd:
+                p.rename(d / "original")
+                p.write_bytes(b"changed")
+                self.assertEqual(fd.read(), b"synthetic")
+            link = d / "link"
+            link.symlink_to(p)
+            for bad in (link, d, Path("relative"), p):
+                with self.subTest(bad=bad):
+                    with self.assertRaises((ValueError, OSError)):
+                        M.open_recovery_input(bad, 1)
+
+    def test_encryption_publication_private_directory_and_nonreplacement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp).resolve()
+            candidate = d / "candidate"
+            candidate.write_bytes(b"synthetic")
+            output = d / "output.age"
+            with M.adapter.private_output_parent(output) as fd:
+                M.adapter.publish_candidate(candidate, output, fd)
+                with self.assertRaises(FileExistsError):
+                    M.adapter.publish_candidate(candidate, output, fd)
+            self.assertEqual(output.read_bytes(), b"synthetic")
+            with self.assertRaises(M.adapter.PolicyError):
+                with M.adapter.private_output_parent(output):
+                    pass
+            output.unlink()
+            link = d / "link"
+            link.symlink_to(d, target_is_directory=True)
+            with self.assertRaises(M.adapter.PolicyError):
+                with M.adapter.private_output_parent(link / "output.age"):
+                    pass
 
     def test_valid_fixture_structure(self):
         z, _, proof = M.checked_bundle(make_zip(fixture()), LIMIT)

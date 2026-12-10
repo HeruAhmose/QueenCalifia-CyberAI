@@ -106,10 +106,26 @@ def file_digest(stream):
     return sha
 
 
+def open_recovery_input(path, limit):
+    require(path.is_absolute() and path.resolve(strict=True) == path,
+            "canonical recovery input required")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        st = os.fstat(fd)
+        require(stat.S_ISREG(st.st_mode) and 0 < st.st_size <= limit,
+                "recovery input outside policy")
+        return os.fdopen(fd, "rb")
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def decrypt_bounded(cipher, identity, scratch, limit, env):
-    # age prompts on the local terminal; never accept a passphrase argument.
-    with subprocess.Popen([str(adapter.ROOT / "age"), "-d", "-i", str(identity)],
-                          stdin=cipher, stdout=subprocess.PIPE, env=env) as child:
+    # Bind the identity to its open descriptor; never accept a passphrase argument.
+    with subprocess.Popen([str(adapter.ROOT / "age"), "-d", "-i",
+                          "/proc/self/fd/" + str(identity.fileno())],
+                          stdin=cipher, stdout=subprocess.PIPE, env=env,
+                          pass_fds=(identity.fileno(),)) as child:
         count = 0
         last_check = time.monotonic()
         try:
@@ -134,18 +150,15 @@ def verify(args):
     require(os.geteuid() != 0, "unprivileged recovery required")
     require(1 <= args.max_bytes <= MAX_BUNDLE, "invalid recovery size limit")
     require(re.fullmatch(r"[0-9a-f]{64}", args.sha256) is not None, "expected ciphertext digest required")
-    require(args.identity.is_absolute() and args.identity.is_file(), "local identity required")
     resources.protect_process()
     resources.scratch_guard(args.max_bytes)
     env = adapter.toolchain()
     fs = subprocess.check_output(["/usr/bin/findmnt", "-n", "-o", "FSTYPE",
                                   "--target", "/dev/shm"], text=True, timeout=10)
     require(fs.strip() == "tmpfs", "tmpfs recovery scratch required")
-    fd = os.open(args.archive, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(fd, "rb") as cipher, tempfile.TemporaryFile(dir="/dev/shm") as scratch:
-        st = os.fstat(cipher.fileno())
-        require(stat.S_ISREG(st.st_mode) and 0 < st.st_size <= args.max_bytes + 1024 * 1024,
-                "ciphertext size outside policy")
+    with open_recovery_input(args.archive, args.max_bytes + 1024 * 1024) as cipher, \
+            open_recovery_input(args.identity, 1024 * 1024) as identity, \
+            tempfile.TemporaryFile(dir="/dev/shm") as scratch:
         require(file_digest(cipher) == args.sha256, "ciphertext digest mismatch")
         # Inspect the same open file, not a separately resolved filename.
         inspected = subprocess.run([str(adapter.ROOT / "age-inspect"),
@@ -154,7 +167,7 @@ def verify(args):
                                    capture_output=True, check=True, timeout=30)
         require(adapter.exclusive_hybrid(inspected.stdout), "nonexclusive hybrid ciphertext")
         cipher.seek(0)
-        decrypt_bounded(cipher, args.identity, scratch, args.max_bytes, env)
+        decrypt_bounded(cipher, identity, scratch, args.max_bytes, env)
         require(file_digest(cipher) == args.sha256, "ciphertext changed")
         z, source, proof = checked_bundle(scratch, args.max_bytes)
         resources.guard(resources.GIB)

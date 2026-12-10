@@ -6,6 +6,7 @@ stdout and returns nonzero on failure. Never supply credentials in its argv.
 This adapter does not establish application consistency or cloud durability.
 """
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -80,65 +81,86 @@ def toolchain():
     return env
 
 
+@contextmanager
+def private_output_parent(output):
+    require(output.is_absolute() and output.name.endswith(".age"),
+            "absolute .age output path required")
+    parent = output.parent
+    require(parent.resolve(strict=True) == parent, "symlink or noncanonical output parent")
+    fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        st = os.fstat(fd)
+        require(stat.S_ISDIR(st.st_mode) and st.st_uid == os.geteuid()
+                and stat.S_IMODE(st.st_mode) == 0o700, "private 0700 output directory required")
+        try:
+            os.stat(output.name, dir_fd=fd, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            raise PolicyError("output already exists")
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def publish_candidate(candidate, output, parent_fd):
+    # Destination is bound to the opened private directory. Fail if the
+    # operator-visible parent no longer names that inode.
+    require(os.path.samestat(os.fstat(parent_fd), output.parent.lstat()),
+            "output parent changed")
+    os.link(candidate, output.name, dst_dir_fd=parent_fd, follow_symlinks=False)
+    os.fsync(parent_fd)
+
+
 def encrypt(output, command, timeout_seconds=1200):
     require(1 <= timeout_seconds <= 1800, "invalid pipeline timeout")
     require(os.geteuid() != 0, "run as an unprivileged backup account")
+    # Trusted operator producer contract, not a user-facing command dispatcher.
     require(command and os.path.isabs(command[0]), "absolute producer executable required")
-    require(output.is_absolute() and output.name.endswith(".age"),
-            "absolute .age output path required")
-    # Restrict publication to a private directory controlled by this account.
-    parent = output.parent
-    require(parent.resolve(strict=True) == parent, "symlink or noncanonical output parent")
-    st = parent.lstat()
-    require(stat.S_ISDIR(st.st_mode) and st.st_uid == os.geteuid()
-            and stat.S_IMODE(st.st_mode) == 0o700, "private 0700 output directory required")
-    require(not os.path.lexists(output), "output already exists")
-    env = toolchain()
-    with tempfile.TemporaryDirectory(prefix=".pq-candidate-", dir=parent) as work:
-        candidate = Path(work) / "archive.age"
-        # Do not publish on either producer or encryptor failure.
-        with candidate.open("xb") as dest:
-            with subprocess.Popen(command, stdout=subprocess.PIPE) as producer:
-                try:
-                    result = subprocess.run(
-                        [str(ROOT / "age"), "-R", str(ROOT / PUBLIC)],
-                        stdin=producer.stdout, stdout=dest, env=env,
-                        timeout=timeout_seconds)
-                finally:
-                    producer.stdout.close()
-                    if producer.poll() is None and ("result" not in locals() or result.returncode):
+    with private_output_parent(output) as parent_fd:
+        env = toolchain()
+        anchored = Path("/proc/self/fd") / str(parent_fd)
+        with tempfile.TemporaryDirectory(prefix=".pq-candidate-", dir=anchored) as work:
+            candidate = Path(work) / "archive.age"
+            # Do not publish on either producer or encryptor failure.
+            with candidate.open("xb") as dest:
+                with subprocess.Popen(command, stdout=subprocess.PIPE, shell=False) as producer:
+                    try:
+                        result = subprocess.run(
+                            [str(ROOT / "age"), "-R", str(ROOT / PUBLIC)],
+                            stdin=producer.stdout, stdout=dest, env=env,
+                            timeout=timeout_seconds)
+                    finally:
+                        producer.stdout.close()
+                        if producer.poll() is None and ("result" not in locals() or result.returncode):
+                            producer.terminate()
+                            try:
+                                producer.wait(timeout=90)
+                            except subprocess.TimeoutExpired:
+                                producer.kill()
+                                producer.wait(timeout=10)
+                    try:
+                        producer_rc = producer.wait(timeout=90)
+                    except subprocess.TimeoutExpired:
                         producer.terminate()
                         try:
                             producer.wait(timeout=90)
                         except subprocess.TimeoutExpired:
                             producer.kill()
                             producer.wait(timeout=10)
-                try:
-                    producer_rc = producer.wait(timeout=90)
-                except subprocess.TimeoutExpired:
-                    producer.terminate()
-                    try:
-                        producer.wait(timeout=90)
-                    except subprocess.TimeoutExpired:
-                        producer.kill()
-                        producer.wait(timeout=10)
-                    raise PolicyError("producer exit deadline exceeded") from None
-            require(result.returncode == 0 and producer_rc == 0, "backup pipeline failed")
-            dest.flush()
-            os.fsync(dest.fileno())
-        os.chmod(candidate, 0o600)
-        inspected = subprocess.run([str(ROOT / "age-inspect"), str(candidate)],
-                                   capture_output=True, text=True, check=True, env=env, timeout=30)
-        require(exclusive_hybrid(inspected.stdout), "nonexclusive hybrid ciphertext")
-        sha = digest(candidate)
-        size = candidate.stat().st_size
-        # Atomic, no-overwrite publication on the same filesystem.
-        os.link(candidate, output)
-        fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(fd)
-        finally:
-            os.close(fd)
+                        raise PolicyError("producer exit deadline exceeded") from None
+                require(result.returncode == 0 and producer_rc == 0, "backup pipeline failed")
+                dest.flush()
+                os.fsync(dest.fileno())
+            os.chmod(candidate, 0o600)
+            inspected = subprocess.run([str(ROOT / "age-inspect"), str(candidate)],
+                                       capture_output=True, text=True, check=True, env=env, timeout=30,
+                                       pass_fds=(parent_fd,))
+            require(exclusive_hybrid(inspected.stdout), "nonexclusive hybrid ciphertext")
+            sha = digest(candidate)
+            size = candidate.stat().st_size
+            # Atomic, no-overwrite publication on the same filesystem.
+            publish_candidate(candidate, output, parent_fd)
     print(f"QC_PQ_CANDIDATE_ENCRYPTED=YES;sha256={sha};bytes={size}")
 
 
