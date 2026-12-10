@@ -57,15 +57,15 @@ def directory(path):
     return path
 
 
-def private_file(path, limit):
+def private_file(path, limit, modes=(0o600,)):
     require(path.is_absolute() and path.resolve(strict=True) == path,
             "canonical private file required")
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as f:
         s = os.fstat(f.fileno())
         require(stat.S_ISREG(s.st_mode) and s.st_uid == os.getuid()
-                and stat.S_IMODE(s.st_mode) == 0o600 and 0 < s.st_size <= limit,
-                "private 0600 file required")
+                and stat.S_IMODE(s.st_mode) in modes and 0 < s.st_size <= limit,
+                "private owner-controlled file required")
         data = f.read(limit + 1)
         require(len(data) == s.st_size, "private file changed")
     return data
@@ -78,7 +78,8 @@ def unique_json(raw):
             require(k not in out, "duplicate JSON key")
             out[k] = v
         return out
-    value = json.loads(raw, object_pairs_hook=pairs)
+    value = json.loads(raw, object_pairs_hook=pairs,
+                       parse_constant=lambda _: (_ for _ in ()).throw(PolicyError("invalid JSON constant")))
     require(isinstance(value, dict), "JSON object required")
     return value
 
@@ -204,15 +205,11 @@ def transfer(cfg, env, staged, work, record, run=subprocess.run):
         entry["upload_completed"] = True
         run([cfg["azcopy_path"], "copy", remote, str(back),
              "--overwrite=false", "--check-md5=FailIfDifferentOrMissing"], **common)
-        raw = private_file(back, LIMIT) if stat.S_IMODE(back.stat().st_mode) == 0o600 else None
-        # AzCopy may use a different owner-only mode. The private directory
-        # protects the file; normalize mode only after checking its identity.
-        if raw is None:
-            s = back.lstat()
-            require(stat.S_ISREG(s.st_mode) and s.st_uid == os.getuid(),
-                    "invalid read-back file")
-            back.chmod(0o600)
-            raw = private_file(back, LIMIT)
+        s = back.lstat()
+        require(stat.S_ISREG(s.st_mode) and s.st_uid == os.getuid(),
+                "invalid read-back file")
+        back.chmod(0o600)
+        raw = private_file(back, LIMIT)
         require(len(raw) == item["bytes"] and hashlib.sha256(raw).hexdigest() == item["sha256"]
                 and digest(item["path"]) == item["sha256"], "read-back mismatch")
         entry["readback_verified"] = True
@@ -256,8 +253,9 @@ def main():
                 credentials = os.environ.get("CREDENTIALS_DIRECTORY", "")
                 require(credentials and Path(credentials).is_absolute(),
                         "systemd credential directory required")
-                password = private_file(Path(credentials) / "azcopy-cert-password", 4096).decode("utf-8")
-                env = credential_env(cfg, password.rstrip("\n"), work)
+                password = private_file(Path(credentials) / "azcopy-cert-password", 4096,
+                                        modes=(0o400, 0o600)).decode("utf-8")
+                env = credential_env(cfg, password.removesuffix("\n"), work)
                 transfer(cfg, env, staged, work, record)
                 record["accepted"] = True
             else:
