@@ -142,3 +142,28 @@ membership, sudo access or changing runtime ownership. Verify absence
 and presence/dangling-symlink behavior against a separate synthetic
 fixture before actual marker-boundary acceptance; never create a
 production authorization marker to test the delivery service.
+
+
+## FileREST review increment
+
+Operator-reported R7 evidence established a 1,736-byte synthetic
+hybrid ciphertext create/range/readback cycle on the isolated canary
+share. R8 reported successful certificate authentication and canary
+retrieval, with HTTP 403 for share metadata and a recovery-share HEAD
+negative control. This is bounded evidence, not universal denial,
+immutable retention, or evidence of scheduled operational backups.
+Administrative removal of the obsolete management-scope assignment
+still requires separate confirmation.
+
+The review-only `filerest_multirange.py` core permits UUID synthetic
+canary names only, 64 MiB maximum source size and 1–4 MiB ranges.
+It requires an injected authenticated request implementation, durable
+journal callback, and authorization guard; it has no live CLI or
+credential handling. Each request has a separate intent and response
+correlation record. Readback checks range length, Content-Range,
+transport MD5, SHA-256 and stable ETag. Simulated interruption must
+stop without automatic retry. Create File is not atomic create-if-absent;
+a pre-create absence observation is not an overwrite guarantee.
+A future live integration must bind the request authority, verify
+hybrid ciphertext, enforce journal persistence and reconcile uncertain
+writes, before any operational delivery or scheduling is authorized.
