@@ -263,3 +263,22 @@ References:
 - https://learn.microsoft.com/en-us/azure/storage/common/storage-use-azcopy-authorize-service-principal
 - https://learn.microsoft.com/en-us/azure/storage/files/authorize-oauth-rest
 - https://learn.microsoft.com/en-us/azure/storage/common/storage-ref-azcopy-configuration-settings
+
+
+## R14.1 descriptor-walk boundary (review only)
+
+Sensitive regular-file opens and private candidate/journal directory opens
+now walk each Linux path component using directory descriptors, rejecting
+symlinks, foreign owners, group/world-writable ancestors and nonregular
+inputs. Root-owned sticky /tmp, /var/tmp and /dev/shm are permitted scratch
+ancestors; subsequent components remain subject to ownership and mode checks.
+An O_PATH descriptor pins the regular inode before opening it for reading.
+The encryption producer interface still accepts trusted operator argv, now
+explicitly requiring matching real/effective UID and GID and a non-root UID.
+It is not a sandbox and must not be exposed through a privileged wrapper,
+remote command interface, or untrusted caller. Root, same-UID processes,
+filesystem administrators, mount namespace control and host/hypervisor
+memory controls are not independently attested. The recovery media's actual
+filesystem ownership and permissions must be reviewed before runtime adoption;
+do not weaken policy or change media permissions to make a test pass.
+No production or live Azure authorization follows from this change.

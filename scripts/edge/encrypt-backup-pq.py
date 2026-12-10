@@ -16,7 +16,10 @@ import resource
 import signal
 import stat
 import subprocess
+import sys
 import tempfile
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import backup_resource_policy as resources
 
 ROOT = Path("/opt/queen-califia-tools/age-v1.4.0")
 RELEASE = "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd"
@@ -87,7 +90,7 @@ def private_output_parent(output):
             "absolute .age output path required")
     parent = output.parent
     require(parent.resolve(strict=True) == parent, "symlink or noncanonical output parent")
-    fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    fd = resources.open_trusted_directory(parent, readable=True)
     try:
         st = os.fstat(fd)
         require(stat.S_ISDIR(st.st_mode) and st.st_uid == os.geteuid()
@@ -114,7 +117,8 @@ def publish_candidate(candidate, output, parent_fd):
 
 def encrypt(output, command, timeout_seconds=1200):
     require(1 <= timeout_seconds <= 1800, "invalid pipeline timeout")
-    require(os.geteuid() != 0, "run as an unprivileged backup account")
+    require(os.geteuid() != 0 and os.getuid() == os.geteuid()
+            and os.getgid() == os.getegid(), "unprivileged non-setid backup account required")
     # Trusted operator producer contract, not a user-facing command dispatcher.
     require(command and os.path.isabs(command[0]), "absolute producer executable required")
     with private_output_parent(output) as parent_fd:

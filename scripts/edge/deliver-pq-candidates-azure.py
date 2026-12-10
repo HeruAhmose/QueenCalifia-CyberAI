@@ -45,7 +45,7 @@ def utc():
 
 
 def digest(path):
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    fd = adapter.resources.open_trusted_regular(path)
     with os.fdopen(fd, "rb") as f:
         require(stat.S_ISREG(os.fstat(f.fileno()).st_mode), "regular digest input required")
         return hashlib.file_digest(f, "sha256").hexdigest()
@@ -54,16 +54,20 @@ def digest(path):
 def directory(path):
     require(path.is_absolute() and path.resolve(strict=True) == path,
             "canonical directory required")
-    s = path.lstat()
-    require(stat.S_ISDIR(s.st_mode) and s.st_uid == os.getuid()
-            and stat.S_IMODE(s.st_mode) == 0o700, "private directory required")
+    fd = adapter.resources.open_trusted_directory(path)
+    try:
+        s = os.fstat(fd)
+        require(stat.S_ISDIR(s.st_mode) and s.st_uid == os.getuid()
+                and stat.S_IMODE(s.st_mode) == 0o700, "private directory required")
+    finally:
+        os.close(fd)
     return path
 
 
 def private_file(path, limit, modes=(0o600,)):
     require(path.is_absolute() and path.resolve(strict=True) == path,
             "canonical private file required")
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    fd = adapter.resources.open_trusted_regular(path)
     with os.fdopen(fd, "rb") as f:
         s = os.fstat(f.fileno())
         require(stat.S_ISREG(s.st_mode) and s.st_uid == os.getuid()
@@ -232,7 +236,7 @@ def persist_record(root, record, final=False):
     does not protect against a malicious process with the same UID.
     """
     directory(root)
-    dfd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    dfd = adapter.resources.open_trusted_directory(root, readable=True)
     temp = ".journal-" + str(uuid.uuid4())
     created = False
     try:

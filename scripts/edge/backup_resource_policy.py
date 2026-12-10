@@ -6,6 +6,7 @@ host paging, crash dumps, privileged actors, or swap enabled between samples.
 import os
 from pathlib import Path
 import resource
+import stat
 import subprocess
 
 MIB = 1024 * 1024
@@ -69,3 +70,83 @@ def docker_limits(memory_mib=256):
     require(128 <= memory_mib <= 768, "candidate memory limit outside policy")
     return ["--memory", f"{memory_mib}m", "--memory-swap", f"{memory_mib}m",
             "--cpus", "1.0", "--pids-limit", "64", "--ulimit", "core=0:0"]
+
+
+# Linux descriptor-walk policy for candidate inputs and private output roots.
+# Same-UID processes and root are trusted; this is not a sandbox. A root-owned
+# sticky scratch directory can contain trusted, non-writable child directories.
+class PathPolicyError(ValueError):
+    pass
+
+
+def path_require(ok, message):
+    if not ok:
+        raise PathPolicyError(message)
+
+
+def trusted_parts(path):
+    path = Path(path)
+    path_require(path.anchor == "/" and ".." not in path.parts,
+                 "absolute non-traversing path required")
+    return path
+
+
+def check_directory_stat(st, path):
+    path_require(stat.S_ISDIR(st.st_mode) and st.st_uid in (0, os.geteuid()),
+                 "untrusted directory owner or type")
+    sticky_scratch = (str(path) in ("/tmp", "/var/tmp", "/dev/shm")
+                      and st.st_uid == 0 and bool(st.st_mode & stat.S_ISVTX))
+    path_require(not st.st_mode & 0o022 or sticky_scratch,
+                 "writable directory ancestor rejected")
+
+
+def open_trusted_directory(path, readable=False):
+    """Walk components relative to directory FDs; never follow symlinks."""
+    path = trusted_parts(path)
+    flags = os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    fd = os.open("/", flags)
+    current = Path("/")
+    try:
+        check_directory_stat(os.fstat(fd), current)
+        for part in path.parts[1:]:
+            current = current / part
+            child = os.open(part, flags, dir_fd=fd)
+            try:
+                check_directory_stat(os.fstat(child), current)
+            except BaseException:
+                os.close(child)
+                raise
+            os.close(fd)
+            fd = child
+        if readable:
+            result = os.open(".", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC, dir_fd=fd)
+        else:
+            result = os.dup(fd)
+        return result
+    finally:
+        os.close(fd)
+
+
+def open_trusted_regular(path):
+    """Check type and ownership before opening a pinned inode for reading."""
+    path = trusted_parts(path)
+    path_require(bool(path.name), "regular input name required")
+    parent = open_trusted_directory(path.parent)
+    try:
+        pin = os.open(path.name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
+        try:
+            st = os.fstat(pin)
+            path_require(stat.S_ISREG(st.st_mode) and st.st_uid in (0, os.geteuid())
+                         and not st.st_mode & 0o022, "untrusted regular input")
+            fd = os.open("/proc/self/fd/" + str(pin),
+                         os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+            try:
+                path_require(os.path.samestat(st, os.fstat(fd)), "input inode changed")
+                return fd
+            except BaseException:
+                os.close(fd)
+                raise
+        finally:
+            os.close(pin)
+    finally:
+        os.close(parent)

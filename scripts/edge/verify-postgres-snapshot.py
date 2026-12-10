@@ -109,7 +109,7 @@ def file_digest(stream):
 def open_recovery_input(path, limit):
     require(path.is_absolute() and path.resolve(strict=True) == path,
             "canonical recovery input required")
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    fd = resources.open_trusted_regular(path)
     try:
         st = os.fstat(fd)
         require(stat.S_ISREG(st.st_mode) and 0 < st.st_size <= limit,

@@ -67,7 +67,7 @@ def parse_url(url):
 def load_params(path):
     require(path.is_absolute() and path.resolve(strict=True) == path,
             "canonical absolute connection file required")
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    fd = resources.open_trusted_regular(path)
     with os.fdopen(fd, "rb") as f:
         s = os.fstat(f.fileno())
         require(stat.S_ISREG(s.st_mode) and s.st_uid == os.getuid()
@@ -105,7 +105,12 @@ def create_pgpass(path, params):
     require(path.is_absolute() and path.parent.resolve(strict=True) == path.parent
             and stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid()
             and stat.S_IMODE(st.st_mode) == 0o700, "private password directory required")
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    parent = resources.open_trusted_directory(path.parent)
+    try:
+        fd = os.open(path.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                     0o600, dir_fd=parent)
+    finally:
+        os.close(parent)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         require(stat.S_IMODE(os.fstat(f.fileno()).st_mode) == 0o600, "private password mode required")
         f.write(pgpass(params))
