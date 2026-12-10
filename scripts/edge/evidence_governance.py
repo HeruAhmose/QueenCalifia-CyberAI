@@ -112,3 +112,39 @@ def historical_index(raw, expected_sha, issued_sha):
         E.hex_digest(record["sha256"])
         ids.add(ident)
     return obj["records"]
+
+
+def advance_checkpoint(raw, *, previous, previous_sha256, old_root, new_root,
+                       expected_new_root_sha256, now):
+    """Pure transition verifier. External durable custody supplies current pins."""
+    E.require(type(now) is datetime and now.utcoffset() == timedelta(0), "UTC required")
+    E.exact(previous, "sequence state_sha256 root_sha256")
+    E.require(E.digest(E.canonical(previous)) == E.hex_digest(previous_sha256),
+              "previous checkpoint pin mismatch")
+    E.require(type(previous["sequence"]) is int and 1 <= previous["sequence"] < 2**63-1,
+              "invalid previous sequence")
+    E.hex_digest(previous["state_sha256"])
+    for key in (old_root, new_root):
+        E.require(type(key) is bytes and len(key) == 44 and key.startswith(E.ED25519_SPKI),
+                  "invalid root key")
+    E.require(E.digest(old_root) == E.hex_digest(previous["root_sha256"])
+              and E.digest(new_root) == E.hex_digest(expected_new_root_sha256),
+              "root continuity or new root pin mismatch")
+    env = E.strict_json(raw)
+    E.exact(env, "payload old_signature new_signature")
+    p = env["payload"]
+    E.exact(p, "schema previous_checkpoint_sha256 sequence state_sha256 old_root_sha256 new_root_sha256 issued_utc expires_utc")
+    E.require(p["schema"] == "qc-governance-checkpoint-transition-v1"
+              and p["previous_checkpoint_sha256"] == previous_sha256
+              and type(p["sequence"]) is int and p["sequence"] == previous["sequence"] + 1,
+              "checkpoint rollback, replay or skipped sequence")
+    E.require(p["old_root_sha256"] == E.digest(old_root)
+              and p["new_root_sha256"] == E.digest(new_root), "transition root mismatch")
+    E.require(E.hex_digest(p["state_sha256"]) != previous["state_sha256"], "state must advance")
+    issued, expires = E.timestamp(p["issued_utc"]), E.timestamp(p["expires_utc"])
+    E.require(issued <= now < expires and timedelta(0) < expires-issued <= MAX_STATE_AGE,
+              "transition expired or future")
+    E.verify_signature(old_root, p, E.decode_b64(env["old_signature"], 64))
+    E.verify_signature(new_root, p, E.decode_b64(env["new_signature"], 64))
+    return {"sequence": p["sequence"], "state_sha256": p["state_sha256"],
+            "root_sha256": p["new_root_sha256"]}

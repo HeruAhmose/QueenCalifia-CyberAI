@@ -28,7 +28,7 @@ class GovernanceContract(unittest.TestCase):
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.root = Path(cls.tmp.name)
         cls.keys = {}
-        for name in ("governance", "operator", "reviewer"):
+        for name in ("governance", "operator", "reviewer", "next-root"):
             key = cls.root / (name + ".pem")
             subprocess.run(["/usr/bin/openssl", "genpkey", "-algorithm", "ED25519",
                             "-out", str(key)], check=True, capture_output=True)
@@ -150,6 +150,37 @@ class GovernanceContract(unittest.TestCase):
                     "sqlite-windows-manifest": sqlite["windows_manifest_sha256"]}
         self.assertEqual({row["id"]: row["sha256"] for row in rows}, expected)
         self.assertTrue(all(row["origin"] == "operator-reported" for row in rows))
+
+    def test_dual_signed_rotation_and_rollback(self):
+        previous = {"sequence": 7, "state_sha256": "a"*64,
+                    "root_sha256": E.digest(self.keys["governance"])}
+        pin = E.digest(E.canonical(previous))
+        p = {"schema": "qc-governance-checkpoint-transition-v1",
+             "previous_checkpoint_sha256": pin, "sequence": 8, "state_sha256": "b"*64,
+             "old_root_sha256": previous["root_sha256"],
+             "new_root_sha256": E.digest(self.keys["next-root"]),
+             "issued_utc": "2026-12-10T09:00:00Z", "expires_utc": "2026-12-10T20:00:00Z"}
+        def transition(payload, new_signer="next-root"):
+            return E.canonical({"payload": payload,
+                "old_signature": self.sign(payload, "governance")["signature"],
+                "new_signature": self.sign(payload, new_signer)["signature"]})
+        args = dict(previous=previous, previous_sha256=pin, old_root=self.keys["governance"],
+                    new_root=self.keys["next-root"],
+                    expected_new_root_sha256=E.digest(self.keys["next-root"]), now=NOW)
+        raw = transition(p)
+        new = G.advance_checkpoint(raw, **args)
+        self.assertEqual(new["sequence"], 8)
+        self.assertEqual(new["root_sha256"], p["new_root_sha256"])
+        for bad in ({"sequence": 7}, {"sequence": 9},
+                    {"previous_checkpoint_sha256": "0"*64}, {"state_sha256": "a"*64},
+                    {"expires_utc": "2026-12-10T12:00:00Z"}):
+            with self.subTest(bad=bad), self.assertRaises(E.EvidenceError):
+                G.advance_checkpoint(transition({**p, **bad}), **args)
+        with self.assertRaisesRegex(E.EvidenceError, "signature invalid"):
+            G.advance_checkpoint(transition(p, "reviewer"), **args)
+        with self.assertRaises(E.EvidenceError):
+            G.advance_checkpoint(raw, **{**args, "previous": new,
+                "previous_sha256": E.digest(E.canonical(new)), "old_root": self.keys["next-root"]})
 
     def test_receipt_before_issuance(self):
         with self.assertRaisesRegex(E.EvidenceError, "predates"):

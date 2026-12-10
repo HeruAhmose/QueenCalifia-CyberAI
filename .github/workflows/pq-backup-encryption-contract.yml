@@ -27,6 +27,8 @@ jobs:
         run: python scripts/ci/test_evidence_governance.py
       - name: Offline evidence acquisition contract
         run: python scripts/ci/test_evidence_observation.py
+      - name: Offline administrative observation intake contract
+        run: python scripts/ci/test_administrative_observation.py
       - name: Offline guest memory policy contract
         run: python scripts/ci/test_backup_resource_policy.py
       - name: Offline operator capture acceptance contract
@@ -176,3 +178,12 @@ jobs:
           if [[ -n "${QC_TEST_DIR:-}" && "$QC_TEST_DIR" == "$RUNNER_TEMP"/pq-test.* ]]; then
             rm -rf -- "$QC_TEST_DIR"
           fi
+
+  windows-evidence-observation-contract:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Disposable Windows collector contract
+        shell: pwsh
+        run: ./scripts/ci/test_host_observation.ps1
