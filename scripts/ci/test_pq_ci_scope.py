@@ -1,0 +1,49 @@
+"""Offline authority tests; no Docker or external access."""
+import copy
+from pathlib import Path
+import tempfile
+import unittest
+from pq_ci_scope import runner_scope, check_container
+
+
+class AuthorityContract(unittest.TestCase):
+    def test_runner_binding_and_fixture_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            fixture = root / "pq-test.synthetic"
+            fixture.mkdir(mode=0o700)
+            good = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
+                    "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2",
+                    "QC_CI_PG_CONTAINER": "qc-snapshot-ci-123-2",
+                    "QC_CI_PG_PORT": "54321", "RUNNER_TEMP": str(root),
+                    "QC_TEST_DIR": str(fixture)}
+            self.assertEqual(runner_scope(good), ("qc-snapshot-ci-123-2", 54321, fixture, "123-2"))
+            for bad in ({"RUNNER_ENVIRONMENT": "self-hosted"}, {"GITHUB_ACTIONS": "false"},
+                        {"GITHUB_RUN_ATTEMPT": "3"}, {"QC_CI_PG_PORT": "65536"},
+                        {"QC_TEST_DIR": str(root)}, {"QC_CI_PG_CONTAINER": "production"}):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    runner_scope({**good, **bad})
+            fixture.chmod(0o755)
+            with self.assertRaises(ValueError):
+                runner_scope(good)
+
+    def test_container_binding(self):
+        good = {"Name": "/qc-snapshot-ci-123-2", "Id": "a"*64, "State": {"Running": True},
+                "Config": {"Labels": {"org.queen-califia.ci-run": "123-2"}},
+                "HostConfig": {"Privileged": False, "NetworkMode": "bridge"},
+                "NetworkSettings": {"Ports": {"5432/tcp": [{"HostIp": "127.0.0.1", "HostPort": "54321"}]}}}
+        args = ("qc-snapshot-ci-123-2", 54321, "123-2")
+        self.assertEqual(check_container([good], *args), "a"*64)
+        for key, field, value in (("State", "Running", False),
+                                  ("Config", "Labels", {"org.queen-califia.ci-run": "other"}),
+                                  ("HostConfig", "Privileged", True),
+                                  ("HostConfig", "NetworkMode", "host"),
+                                  ("NetworkSettings", "Ports", {"5432/tcp": [{"HostIp": "0.0.0.0", "HostPort": "54321"}]})):
+            bad = copy.deepcopy(good)
+            bad[key][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                check_container([bad], *args)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

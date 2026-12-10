@@ -7,6 +7,7 @@ The service must have read/traverse access to the real cutover marker parent.
 No sudo or fallback to user sessions, account keys, SAS or client secrets.
 """
 import argparse
+from contextlib import contextmanager
 import hashlib
 import importlib.util
 import json
@@ -15,6 +16,7 @@ from pathlib import Path
 import re
 import resource
 import signal
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -29,6 +31,7 @@ MARKER = Path("/srv/queen-califia/app/cutover/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED"
 LIMIT = 64 * 1024 * 1024
 HEX = re.compile(r"[0-9a-f]{64}")
 NAMES = ("postgres.age", "valkey.age")
+CANARY_SHARE = "qc-delivery-canary"
 
 
 class PolicyError(ValueError):
@@ -62,6 +65,46 @@ def directory(path):
     finally:
         os.close(fd)
     return path
+
+
+def create_private_child(root_fd, root, prefix):
+    require(prefix in ("delivery-", "work-"), "unexpected directory prefix")
+    st = os.fstat(root_fd)
+    require(st.st_uid == os.getuid() and stat.S_IMODE(st.st_mode) == 0o700
+            and os.path.samestat(st, root.lstat()), "private parent changed")
+    name = prefix + str(uuid.uuid4())
+    os.mkdir(name, 0o700, dir_fd=root_fd)
+    child = root / name
+    fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root_fd)
+    try:
+        s = os.fstat(fd)
+        require(s.st_uid == os.getuid() and stat.S_IMODE(s.st_mode) == 0o700
+                and os.path.samestat(s, child.lstat()), "private child changed")
+        os.fsync(root_fd)
+    finally:
+        os.close(fd)
+    return child
+
+
+@contextmanager
+def private_work_directory(root):
+    fd = adapter.resources.open_trusted_directory(root, readable=True)
+    try:
+        child = create_private_child(fd, root, "work-")
+        try:
+            yield child
+        finally:
+            # Linux descriptor-relative, symlink-resistant rmtree.
+            require(shutil.rmtree.avoids_symlink_attacks, "safe cleanup unavailable")
+            shutil.rmtree(child.name, dir_fd=fd)
+            os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def require_live_scope(cfg, synthetic):
+    require(synthetic is True and cfg.get("share") == CANARY_SHARE,
+            "live delivery restricted to isolated synthetic canary share")
 
 
 def private_file(path, limit, modes=(0o600,)):
@@ -373,16 +416,21 @@ def main():
         require(os.geteuid() != 0, "unprivileged delivery account required")
         require_closed()
         cfg = config(a.config)
+        if a.deliver:
+            require_live_scope(cfg, a.canary)
         record["storage_policy"] = policy_receipt(a.storage_policy, a.storage_policy_sha256, cfg)
         root = directory(a.evidence_root)
         inspect_env = adapter.toolchain()
         require(digest(adapter.ROOT / "policy-stage.json") == cfg["stage_sha256"]
                 and digest(adapter.ROOT / adapter.PUBLIC) == cfg["recipient_sha256"],
                 "staged policy mismatch")
-        result = Path(tempfile.mkdtemp(prefix="delivery-", dir=root))
+        root_fd = adapter.resources.open_trusted_directory(root, readable=True)
+        try:
+            result = create_private_child(root_fd, root, "delivery-")
+        finally:
+            os.close(root_fd)
         journal(result, record)
-        with tempfile.TemporaryDirectory(prefix="work-", dir=result) as tmp:
-            work = Path(tmp)
+        with private_work_directory(result) as work:
             if a.canary:
                 staged = stage_canary(work, inspect_env)
                 names = ("canary.age",)

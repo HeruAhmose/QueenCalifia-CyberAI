@@ -17,6 +17,10 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: "3.12"
+      - name: Verify disposable hosted runner boundary
+        run: test "$GITHUB_ACTIONS" = true && test "$RUNNER_ENVIRONMENT" = github-hosted
+      - name: Offline CI authority contract
+        run: python scripts/ci/test_pq_ci_scope.py
       - name: Offline guest memory policy contract
         run: python scripts/ci/test_backup_resource_policy.py
       - name: Offline operator capture acceptance contract
@@ -118,7 +122,7 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           python -m pip install "psycopg[binary]==3.3.4"
           export QC_CI_PG_CONTAINER="qc-snapshot-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          docker run --rm -d --name "$QC_CI_PG_CONTAINER" -e POSTGRES_PASSWORD=qc-ci-disposable-only -p 127.0.0.1::5432 postgres:18-alpine
+          docker run --rm -d --name "$QC_CI_PG_CONTAINER" --label "org.queen-califia.ci-run=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -e POSTGRES_PASSWORD=qc-ci-disposable-only -p 127.0.0.1::5432 postgres:18-alpine
           trap 'docker rm -f "$QC_CI_PG_CONTAINER" >/dev/null 2>&1 || true' EXIT
           export QC_CI_PG_PORT="$(docker port "$QC_CI_PG_CONTAINER" 5432/tcp | cut -d: -f2)"
           python scripts/ci/test_postgres_snapshot_bundle.py

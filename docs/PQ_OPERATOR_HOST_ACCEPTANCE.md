@@ -118,3 +118,39 @@ recovery point. A successful database restore is not a full host restore.
 Acceptance requires actual observations for all these stages. No full
 guest/physical-host recovery, no complete RPO/RTO acceptance and no
 production activation is asserted by this runbook.
+
+
+## R14.2 — Independent authority and evidence boundary
+
+Repository tests establish code behavior, not deployed host configuration.
+Historical December evidence (operator-reported) includes bounded Windows
+observation, guest preflight, encrypted USB identity copy and successful
+archive recovery; it does not establish current independent custody or
+physical-host memory confidentiality. Do not replay R9–R13 or rotate keys
+solely to satisfy this review. No new local exercise is authorized.
+
+| Gate | Required observation (private originals; sanitized disposition only in Git) |
+|---|---|
+| CodeQL | Exact reviewed commit, scanner alert instance, source-to-sink path and rule, independent disposition; unavailable traces remain open. |
+| Recovery media | Identified offline media, filesystem and mount options, identity ownership/ACL and access check, independent custodian, encrypted identity digest; do not expose private key or passphrase. |
+| Delivery account | Actual UID/GID, supplementary groups, effective sudo grants, Docker socket access, recovery-key and database-credential access denial, service unit effective identity, capability and writable-path review. |
+| Producer authority | Actual invocation ACLs, trusted executable and script provenance, permitted caller, privilege boundary; arbitrary producer argv intentionally supports a trusted local operator, not a delegated dispatcher. |
+| Filesystem administration | Ancestor owner/mode/ACL and mount namespace control on actual selected roots, privileged access inventory and change review. Root and same UID are in the existing trust domain. |
+| Host memory | Current BitLocker and protected storage observation, host paging/hibernation/dump policy, Hyper-V checkpoint/saved-state settings and existing checkpoints, guest no-swap and core policy, independent review; never infer absence of host memory persistence from guest state. |
+| Immutable retention | Separate independently controlled retention authority and verified retention policy, not collision rejection, hash matching or an Azure Files role description. |
+
+For every observation bind UTC, reviewed commit, observed platform/scope,
+private evidence SHA-256, acquisition method, reviewer and explicit
+limitations. A hash is not independent attestation. Unknown or stale
+observations remain open. Do not commit raw ACL inventories, credentials,
+identity files, private paths or host-specific identifiers. No gate is
+closed by this checklist alone.
+
+The disposable PostgreSQL CI fixture now binds the name to the hosted
+workflow run and attempt, verifies the Docker run label, checks loopback-only
+port mapping and uses the inspected immutable container ID for exec. This
+is a consistency check inside the trusted runner, not independent remote
+attestation. The Azure review CLI requires the isolated synthetic canary
+share for live requests; operational transfer is still denied. Evidence
+children are allocated relative to validated private directory descriptors.
+No live host or Azure actions were performed by this review increment.

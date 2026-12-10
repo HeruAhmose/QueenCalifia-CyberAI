@@ -232,6 +232,31 @@ class DeliveryContract(unittest.TestCase):
             self.assertEqual(run.call_count, 1)
             self.assertFalse(rec["archives"]["canary.age"]["readback_verified"])
 
+    def test_live_scope_is_exact_synthetic_share(self):
+        M.require_live_scope({"share": M.CANARY_SHARE}, True)
+        for cfg, synthetic in (({"share": M.CANARY_SHARE}, False),
+                               ({"share": "operational-backups"}, True),
+                               ({}, True)):
+            with self.assertRaises(M.PolicyError):
+                M.require_live_scope(cfg, synthetic)
+
+    def test_descriptor_relative_private_child_and_cleanup(self):
+        fd = M.adapter.resources.open_trusted_directory(self.root, readable=True)
+        try:
+            child = M.create_private_child(fd, self.root, "delivery-")
+            self.assertEqual(child.parent, self.root)
+            self.assertEqual(child.stat().st_mode & 0o777, 0o700)
+            with self.assertRaises(M.PolicyError):
+                M.create_private_child(fd, self.root, "../escape")
+            with M.private_work_directory(child) as work:
+                victim = child / "preserved"
+                victim.write_bytes(b"preserve")
+                (work / "link").symlink_to(victim)
+            self.assertFalse(work.exists())
+            self.assertEqual(victim.read_bytes(), b"preserve")
+        finally:
+            os.close(fd)
+
     def test_reject_noncanonical_endpoint_and_duplicate_json(self):
         for account, share in (("abc/path", "share"), ("abc", "a--b"), ("abc", "abc?sig=x")):
             with self.assertRaises(M.PolicyError):

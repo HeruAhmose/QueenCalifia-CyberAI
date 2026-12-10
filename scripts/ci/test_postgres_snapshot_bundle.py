@@ -15,22 +15,16 @@ import unittest
 import zipfile
 
 import psycopg
+from pq_ci_scope import runner_scope, check_container
 
 PATH = Path(__file__).resolve().parents[1] / "edge/produce-postgres-snapshot.py"
 SPEC = importlib.util.spec_from_file_location("snapshot_producer", PATH)
 M = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(M)
-NAME = os.environ["QC_CI_PG_CONTAINER"]
-PORT = int(os.environ["QC_CI_PG_PORT"])
-if not re.fullmatch(r"qc-snapshot-ci-[0-9]+-[0-9]+", NAME) or not 1 <= PORT <= 65535:
-    raise RuntimeError("invalid disposable PostgreSQL runner scope")
-RUNNER_ROOT = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
-TEST_ROOT = Path(os.environ["QC_TEST_DIR"])
-if (TEST_ROOT.resolve(strict=True) != TEST_ROOT or TEST_ROOT.parent != RUNNER_ROOT
-        or not TEST_ROOT.name.startswith("pq-test.")
-        or TEST_ROOT.stat().st_uid != os.getuid()
-        or stat.S_IMODE(TEST_ROOT.stat().st_mode) != 0o700):
-    raise RuntimeError("invalid disposable fixture root")
+NAME, PORT, TEST_ROOT, RUN_ID = runner_scope(os.environ)
+observed = subprocess.check_output(["docker", "inspect", "--type=container", NAME],
+                                   timeout=15, text=True)
+CONTAINER_ID = check_container(json.loads(observed), NAME, PORT, RUN_ID)
 
 
 def connect(db="postgres", autocommit=False):
@@ -40,7 +34,7 @@ def connect(db="postgres", autocommit=False):
 
 
 def docker(*args, **kwargs):
-    return subprocess.run(["docker", "exec", "-i", NAME, *args],
+    return subprocess.run(["docker", "exec", "-i", CONTAINER_ID, *args],
                           check=True, timeout=45, **kwargs)
 
 
