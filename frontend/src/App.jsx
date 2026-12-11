@@ -159,7 +159,7 @@ export default function App() {
               exit={
                 reduce
                   ? { opacity: 0 }
-                  : { opacity: 0, filter: "blur(10px)", scale: 1.02 }
+                  : { opacity: 0 }
               }
               transition={{
                 duration: reduce ? 0 : 0.6,
@@ -178,9 +178,9 @@ export default function App() {
               initial={
                 reduce
                   ? false
-                  : { opacity: 0, scale: 1.012, filter: "blur(12px)" }
+                  : { opacity: 0 }
               }
-              animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+              animate={{ opacity: 1 }}
               transition={{
                 duration: reduce ? 0 : 0.8,
                 ease: [0.16, 1, 0.3, 1],

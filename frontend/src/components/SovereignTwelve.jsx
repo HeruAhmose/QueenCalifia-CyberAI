@@ -1,6 +1,7 @@
 import React, { useId, useRef, useState } from "react";
 import { PRINCIPLES, SOURCE_ROOT } from "../lib/sovereignTwelve.mjs";
 import "./SovereignTwelve.css";
+import PrinciplePlate from "./PrinciplePlate.jsx";
 
 const ART_ROOT = `${import.meta.env.BASE_URL}qc-assets/cinematic/`;
 
@@ -67,6 +68,7 @@ export default function SovereignTwelve({ placement = "entry" }) {
             <h3 id={titleId + "-chapter"}>{chapter.title}</h3>
             <p className="qc-twelve-principle">{chapter.principle}</p>
             <p>{chapter.description}</p>
+            <PrinciplePlate id={chapter.id} />
             <div className="qc-twelve-proof">
               <p className="qc-twelve-eyebrow">REPRODUCIBLE TEST CASE</p>
               <p>{chapter.experiment}</p>

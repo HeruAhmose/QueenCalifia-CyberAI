@@ -41,3 +41,16 @@
 @media(prefers-reduced-motion:reduce){.qc-twelve-dialog *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 
 @media(max-width:760px){.qc-twelve-index{max-height:220px;overflow-y:auto;overscroll-behavior:contain}.qc-twelve-index button{min-height:62px}}
+
+/* Editorial gallery, larger artwork and readable evidence. */
+.qc-twelve-dialog{width:min(1560px,96vw);max-width:96vw;max-height:96dvh;box-shadow:0 16px 54px #0009}
+.qc-twelve-banner{min-height:220px}
+.qc-twelve-banner-copy{padding:24px clamp(18px,4vw,48px)}
+.qc-twelve-banner h2{font-size:clamp(36px,5vw,80px)}
+.qc-twelve-layout{grid-template-columns:minmax(220px,.9fr) minmax(0,3fr)}
+.qc-twelve-index{padding:18px;gap:4px}
+.qc-twelve-detail{padding:clamp(20px,3vw,48px)}
+.qc-principle-plate{margin:22px 0 0;max-width:860px;border:1px solid #9c865d;background:#101a21}
+.qc-principle-plate svg{display:block;width:100%;height:auto}
+.qc-principle-plate figcaption{padding:10px 14px;color:#d0d9dd;font-size:12px;border-top:1px solid #9c865d55}
+@media(max-width:760px){.qc-twelve-dialog{width:100vw;max-width:100vw;max-height:100dvh}.qc-twelve-layout{grid-template-columns:minmax(0,1fr)}.qc-twelve-index{padding:8px}.qc-twelve-banner{min-height:210px}}

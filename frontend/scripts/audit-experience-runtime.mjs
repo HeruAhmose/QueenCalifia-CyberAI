@@ -126,7 +126,7 @@ try {
     })();`,
   });
 
-  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
   await cdp.send("Page.navigate", { url: BASE });
   await sleep(1200);
   await cdp.eval(
@@ -150,7 +150,7 @@ try {
     pressed: document.querySelector('[data-qc-sound]')?.getAttribute('aria-pressed'),
     probe: window.__qcAudioProbe,
     phase: document.querySelector('.qc-sovereign-awakening')?.dataset.qcAwakeningPhase,
-    scanTop: document.querySelector('.qc-awaken-holo-scan') ? getComputedStyle(document.querySelector('.qc-awaken-holo-scan')).top : null,
+    scanTop: document.querySelector('.qc-awaken-holo-scan') ? getComputedStyle(document.querySelector('.qc-awaken-holo-scan')).transform : null,
     favicons: [...document.querySelectorAll('link[rel~="icon"]')].map(link => link.href),
     manifest: document.querySelector('link[rel="manifest"]')?.href || null
   }))()`);
@@ -186,7 +186,7 @@ try {
     const selector = dialog + "[open]";
     if (placement === "entry") {
       const art = await cdp.eval("(" + (async () => {
-        const img = document.querySelector(".qc-awaken-hall img");
+        const img = document.querySelector(".qc-cinema-hall img");
         await img.decode();
         const r = document.querySelector("[data-qc-hall-provenance]").getBoundingClientRect();
         return { src: img.currentSrc, w: img.naturalWidth, h: img.naturalHeight,
@@ -223,10 +223,10 @@ try {
       const chapter = await cdp.eval("(" + ((selector) => {
         const d = document.querySelector(selector);
         const a = d.querySelector("[data-qc-chapter]");
-        return {id:a.dataset.qcChapter, pressed:d.querySelectorAll('[data-qc-principle][aria-pressed="true"]').length,
+        return {id:a.dataset.qcChapter, plate:a.querySelector("[data-qc-principle-plate]")?.dataset.qcPrinciplePlate, pressed:d.querySelectorAll('[data-qc-principle][aria-pressed="true"]').length,
           links:[...a.querySelectorAll("a")].map(a=>a.href), command:a.querySelector("code").innerText};
       }).toString() + ")(" + JSON.stringify(selector) + ")");
-      if (chapter.id !== id || chapter.pressed !== 1 || chapter.links.length !== 2 ||
+      if (chapter.id !== id || chapter.plate !== id || chapter.pressed !== 1 || chapter.links.length !== 2 ||
           chapter.links.some(link => !link.startsWith("https://github.com/HeruAhmose/QueenCalifia-CyberAI/blob/8207136cb702f210524817ff0aaae41266afcb6e/")) ||
           !chapter.command.startsWith("python -m pytest tests/")) throw new Error("chapter contract " + JSON.stringify(chapter));
       chapters.push(chapter.id);
@@ -244,17 +244,31 @@ try {
     return {viewport,placement,chapters,keyboardFocusRestored:closed};
   }
 
-  const cinematicDesktop = await verifyExhibition("desktop", 1440, 1000, "entry");
-
   await sleep(500);
   const scanTopAfter = await cdp.eval(
-    `getComputedStyle(document.querySelector('.qc-awaken-holo-scan')).top`,
+    `getComputedStyle(document.querySelector('.qc-awaken-holo-scan')).transform`,
   );
   if (scanTopAfter === initial.scanTop) {
     throw new Error(
       `holographic scan did not visibly move: ${initial.scanTop} -> ${scanTopAfter}`,
     );
   }
+
+  const performanceContract = await cdp.eval(`(async () => {
+    const root = document.querySelector(".qc-cinema"), image = root.querySelector(".qc-cinema-portrait img");
+    await image.decode();
+    const rect = image.getBoundingClientRect(), scan = root.querySelector(".qc-awaken-holo-scan");
+    const motion = getComputedStyle(scan);
+    const before = {width:rect.width, naturalWidth:image.naturalWidth, mode:root.dataset.qcRenderMode, iterations:motion.animationIterationCount, canvases:root.querySelectorAll("canvas,video").length, scanAnimation:motion.animationName};
+    root.querySelector("[data-qc-still]").click();
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const still = root.dataset.qcRenderMode==="still" && getComputedStyle(scan).animationName==="none" && root.querySelector("[data-qc-still]").getAttribute("aria-pressed")==="true";
+    root.querySelector("[data-qc-still]").click();
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    return {...before,still,restored:root.dataset.qcRenderMode==="cinema"};
+  })()`);
+  if(performanceContract.width<480 || performanceContract.naturalWidth!==800 || performanceContract.iterations!=="1" || performanceContract.canvases!==0 || !performanceContract.still || !performanceContract.restored) throw new Error("Full HD cinematic contract "+JSON.stringify(performanceContract));
+  const cinematicDesktop = await verifyExhibition("desktop", 1920, 1080, "entry");
 
   await cdp.eval(
     `([...document.querySelectorAll('button')].find(button => button.textContent.includes('AWAKEN SOVEREIGN INTELLIGENCE')))?.click(); true`,
@@ -386,7 +400,7 @@ try {
     );
   }
 
-  const cinematicReduced = await verifyExhibition("desktop-reduced", 1440, 1000, "command");
+  const cinematicReduced = await verifyExhibition("desktop-reduced", 1920, 1080, "command");
   await cdp.send("Emulation.setEmulatedMedia", {features:[{name:"prefers-reduced-motion",value:"no-preference"}]});
   await cdp.send("Emulation.setDeviceMetricsOverride", {width:390,height:844,deviceScaleFactor:1,mobile:true});
   await cdp.send("Emulation.setTouchEmulationEnabled", {enabled:true,maxTouchPoints:5});
@@ -395,7 +409,7 @@ try {
   const cinematicMobile = await verifyExhibition("mobile",390,844,"entry");
 
   const report = {
-    cinematicDesktop, cinematicReduced, cinematicMobile,
+    performanceContract, cinematicDesktop, cinematicReduced, cinematicMobile,
     initial,
     motion: { before: initial.scanTop, after: scanTopAfter },
     afterAwaken,
