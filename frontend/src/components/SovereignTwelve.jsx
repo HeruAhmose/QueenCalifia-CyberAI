@@ -1,0 +1,95 @@
+import React, { useId, useRef, useState } from "react";
+import { PRINCIPLES, SOURCE_ROOT } from "../lib/sovereignTwelve.mjs";
+import "./SovereignTwelve.css";
+
+const ART_ROOT = `${import.meta.env.BASE_URL}qc-assets/cinematic/`;
+
+export function SovereignHall({ className = "" }) {
+  return (
+    <picture className={className} data-qc-hall>
+      <source media="(max-width: 760px)" srcSet={ART_ROOT + "hall-mobile.webp"} />
+      <img src={ART_ROOT + "hall-desktop.webp"} alt="" width={1600} height={900}
+        decoding="async" fetchPriority="high" />
+    </picture>
+  );
+}
+
+export default function SovereignTwelve({ placement = "entry" }) {
+  const dialog = useRef(null);
+  const trigger = useRef(null);
+  const titleId = useId();
+  const [selected, setSelected] = useState(0);
+  const chapter = PRINCIPLES[selected];
+  const open = () => {
+    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+  };
+  return (
+    <>
+      <button ref={trigger} type="button" className={"qc-twelve-trigger qc-twelve-trigger-" + placement}
+        data-qc-exhibition-trigger={placement} onClick={open} aria-haspopup="dialog">
+        {placement === "command" ? "Sovereign XII" : "Explore the Sovereign Twelve"}
+      </button>
+      <dialog ref={dialog} className="qc-twelve-dialog" aria-labelledby={titleId}
+        data-qc-exhibition={placement} onClose={() => trigger.current?.focus()}>
+        <header className="qc-twelve-header">
+          <span>HERUAHMOSE STUDIOS / QUEEN CALIFIA</span>
+          <button type="button" onClick={() => dialog.current?.close()} autoFocus
+            aria-label="Close Sovereign Twelve exhibition">Close ×</button>
+        </header>
+        <section className="qc-twelve-banner">
+          <SovereignHall className="qc-twelve-banner-art" />
+          <div className="qc-twelve-banner-copy">
+            <p>THE LIVING BLUEPRINT / EXHIBITION 01</p>
+            <h2 id={titleId}>The Sovereign Twelve</h2>
+            <p className="qc-twelve-thesis">Intelligence does not confer authority.</p>
+            <p className="qc-twelve-provenance">AI-generated concept architecture · Not an operating facility.</p>
+          </div>
+        </section>
+        <p className="qc-twelve-boundary">
+          A read-only exhibition of governance concepts and source-backed test cases.
+          No live telemetry, authentication, approval, or action execution occurs here.
+          Source tests can be reproduced in a configured development environment;
+          they are not executed by this exhibition.
+        </p>
+        <div className="qc-twelve-layout">
+          <nav aria-label="Twelve governance principles" className="qc-twelve-index">
+            {PRINCIPLES.map((item, index) => (
+              <button key={item.id} type="button" data-qc-principle={item.id}
+                aria-pressed={selected === index} onClick={() => setSelected(index)}>
+                <span className="qc-twelve-numeral">{item.id}</span>
+                <span><small>{item.movement}</small>{item.principle}</span>
+              </button>
+            ))}
+          </nav>
+          <article className="qc-twelve-detail" data-qc-chapter={chapter.id} aria-labelledby={titleId + "-chapter"}>
+            <p className="qc-twelve-eyebrow">CHAPTER {chapter.id} / {chapter.movement.toUpperCase()}</p>
+            <div className="qc-twelve-display-number" aria-hidden="true">{chapter.id}</div>
+            <h3 id={titleId + "-chapter"}>{chapter.title}</h3>
+            <p className="qc-twelve-principle">{chapter.principle}</p>
+            <p>{chapter.description}</p>
+            <div className="qc-twelve-proof">
+              <p className="qc-twelve-eyebrow">REPRODUCIBLE TEST CASE</p>
+              <p>{chapter.experiment}</p>
+              <code>python -m pytest {chapter.testFile} -k {chapter.test}</code>
+              <div className="qc-twelve-links">
+                <a href={SOURCE_ROOT + chapter.source} target="_blank" rel="noopener noreferrer">Review implementation ↗</a>
+                <a href={SOURCE_ROOT + chapter.testFile + "#L" + chapter.line} target="_blank" rel="noopener noreferrer">Review exact test ↗</a>
+              </div>
+            </div>
+            <p className="qc-twelve-footnote">Source revision pinned. Code evidence is not independent operational certification.</p>
+            <div className="qc-twelve-pagination">
+              <button type="button" disabled={selected === 0} onClick={() => setSelected(v => v - 1)}>← Previous</button>
+              <span aria-live="polite">{chapter.id} / 12</span>
+              <button type="button" disabled={selected === PRINCIPLES.length - 1} onClick={() => setSelected(v => v + 1)}>Next →</button>
+            </div>
+          </article>
+        </div>
+        <footer className="qc-twelve-footer">
+          Biomimetic and fictional parallels remain interpretive; canonical cranial-nerve
+          assignments are not asserted here. The Prodigal Spark explores related themes
+          of personhood, consent and the right to interrupt.
+        </footer>
+      </dialog>
+    </>
+  );
+}
