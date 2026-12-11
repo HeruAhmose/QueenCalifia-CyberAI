@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import QueenCalifiaAvatar from "./QueenCalifiaAvatar.jsx";
 import { useSound } from "../contexts/SoundContext.jsx";
+import SovereignTwelve, { SovereignHall } from "./SovereignTwelve.jsx";
 
 const states = [
   ["IDENTITY", "SOVEREIGN"],
@@ -71,13 +72,23 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
         position: "fixed",
         inset: 0,
         zIndex: 100,
-        overflow: "hidden",
+        overflowX: "hidden",
+        overflowY: "auto",
         color: "#e8edf7",
         background: "#020407",
         fontFamily: "'DM Sans', system-ui, sans-serif",
       }}
     >
       <style>{`
+        .qc-awaken-hall{position:absolute;inset:0;display:block;overflow:hidden;z-index:0;pointer-events:none}
+        .qc-awaken-hall img{width:100%;height:100%;object-fit:cover;object-position:65% 50%;display:block}
+        .qc-awaken-hall:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#04080ef5 0%,#04080eda 28%,#04080e72 53%,#04080e12 100%),linear-gradient(0deg,#04080edb,transparent 25%)}
+        .qc-awaken-stage{min-height:100svh;display:grid;align-items:center;justify-items:start;padding:90px 7vw 108px}
+        .qc-awaken-card{padding:28px 20px;background:linear-gradient(90deg,#060c14c4,#060c1455);border-left:1px solid #c5a674}
+        .qc-awaken-provenance{margin:15px auto 0;max-width:420px;font:400 12px/1.5 system-ui,sans-serif;color:#d4dce6}
+        .qc-awaken-actions{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:14px}
+        @media(max-width:760px){.qc-awaken-stage{justify-items:center;padding:24px 12px 32px;min-height:100svh}.qc-awaken-card{padding:18px 10px;background:#071019b8;border-left:0}.qc-awaken-hall:after{background:linear-gradient(180deg,#050a1266,#050a12d9 55%,#050a12f2)}.qc-awaken-status{display:none!important}.qc-awaken-card .qc-twelve-trigger{margin-top:0!important}.qc-awaken-card button[data-qc-sound]{margin-top:0!important}}
+        @media(max-height:700px){.qc-awaken-stage{padding-top:24px;padding-bottom:28px}.qc-awaken-telemetry{display:none!important}}
         .qc-sovereign-awakening:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(125,211,252,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(125,211,252,.025) 1px,transparent 1px);background-size:48px 48px;mask-image:radial-gradient(circle at 50% 48%,#000,transparent 72%)}
         .qc-sovereign-awakening:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 42%,rgba(212,175,55,.12),transparent 20%),radial-gradient(circle at 50% 48%,rgba(14,116,144,.09) 0%,transparent 44%),linear-gradient(180deg,transparent,rgba(0,0,0,.42))}
         .qc-seal-line{position:absolute;left:50%;top:50%;width:1px;height:42%;transform-origin:center top;background:linear-gradient(#d4af37,transparent);opacity:.15}
@@ -89,6 +100,8 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
         @media(max-width:760px){.qc-awaken-telemetry{display:none!important}.qc-awaken-status{grid-template-columns:1fr 1fr!important}.qc-awaken-card{width:min(90vw,26rem)!important}.qc-awaken-portrait{transform:scale(.86);margin-bottom:6px}.qc-awaken-card h1{font-size:clamp(2.35rem,13vw,3.7rem)!important}.qc-awaken-card button{margin-top:24px!important}}
         @media(max-height:700px){.qc-awaken-status{display:none!important}.qc-awaken-portrait{transform:scale(.76);margin-top:-24px;margin-bottom:-18px}.qc-awaken-card button{margin-top:18px!important}}
       `}</style>
+
+      <SovereignHall className="qc-awaken-hall" />
 
       {[0, 45, 90, 135].map((deg) => (
         <motion.i
@@ -146,7 +159,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
             color: "#66809d",
           }}
         >
-          INTELLIGENCE STATE
+          CEREMONIAL STATE · NOT LIVE TELEMETRY
         </div>
         <AnimatePresence mode="wait">
           <motion.div
@@ -170,19 +183,10 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
         </AnimatePresence>
       </div>
 
-      <div
-        style={{
-          position: "relative",
-          zIndex: 5,
-          minHeight: "100vh",
-          display: "grid",
-          placeItems: "center",
-          padding: 24,
-        }}
-      >
+      <div className="qc-awaken-stage" style={{ position: "relative", zIndex: 5 }}>
         <motion.section
           className="qc-awaken-card"
-          style={{ width: "min(78vw, 34rem)", textAlign: "center" }}
+          style={{ width: "min(86vw, 34rem)", textAlign: "center" }}
           animate={
             phase === "entering"
               ? { opacity: 0, scale: 1.04, filter: "blur(12px)" }
@@ -293,6 +297,8 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
                 : "ENTER COMMAND FIELD"}
           </button>
 
+          <div className="qc-awaken-actions">
+            <SovereignTwelve />
           <button
             type="button"
             onClick={toggle}
@@ -311,6 +317,10 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
           >
             {enabled ? "SOUND /// ON" : "SOUND /// OFF · ENABLE"}
           </button>
+          </div>
+          <p className="qc-awaken-provenance" data-qc-hall-provenance>
+            AI-generated concept architecture. Ceremonial entry only; not live telemetry or operational authorization.
+          </p>
         </motion.section>
       </div>
 

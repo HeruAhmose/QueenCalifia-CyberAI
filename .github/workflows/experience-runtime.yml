@@ -37,7 +37,7 @@ jobs:
         run: |
           npm ci
           npm audit --audit-level=high
-          node --test src/utils/qcMetrics.test.mjs
+          node --test src/utils/qcMetrics.test.mjs scripts/sovereign-twelve.test.mjs
 
       - name: Build canonical Pages topology
         working-directory: frontend
@@ -76,6 +76,16 @@ jobs:
         run: |
           node scripts/audit-experience-runtime.mjs
           cat qc-experience-audit.json
+
+      - name: Retain Sovereign Twelve browser evidence
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: qc-sovereign-twelve-evidence
+          path: |
+            frontend/qc-cinematic-*.png
+            frontend/qc-experience-audit.json
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Stop Chrome
         if: always()
