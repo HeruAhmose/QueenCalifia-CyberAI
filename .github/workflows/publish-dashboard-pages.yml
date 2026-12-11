@@ -31,7 +31,7 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          node --test src/utils/qcMetrics.test.mjs
+          node --test src/utils/qcMetrics.test.mjs scripts/sovereign-twelve.test.mjs
           npm run build -- --base /QueenCalifia-CyberAI/
           printf '%s\n' "$GITHUB_SHA" > dist/deploy-commit.txt
       - name: Assert canonical backend, sovereign identity, prestige surface, and Pages asset base
@@ -114,6 +114,12 @@ jobs:
           grep -Fqi 'data-qc-sovereign-portrait="active-awakening"' /tmp/qc.html
           grep -Fqi 'SOVEREIGN COGNITIVE DEFENSE' /tmp/qc.html
           grep -Fqi 'HUMAN AUTHORITY' /tmp/qc.html
+          grep -Fqi 'Explore the Sovereign Twelve' /tmp/qc.html
+          grep -Fqi 'Ceremonial entry only' /tmp/qc.html
+          curl -fsS "${PAGE_URL}qc-assets/cinematic/hall-desktop.webp" -o /tmp/qc-hall-desktop.webp
+          curl -fsS "${PAGE_URL}qc-assets/cinematic/hall-mobile.webp" -o /tmp/qc-hall-mobile.webp
+          echo '37d3597c1a16031ec8068bd321c52f174eea4b5231c54acfff6e9982fe2eccea  /tmp/qc-hall-desktop.webp' | sha256sum -c -
+          echo 'd4b2a9d016e25d73fb4cec08cb56ec096c44df8f5a0533e24dc58cf1dcb3aad4  /tmp/qc-hall-mobile.webp' | sha256sum -c -
           echo "QC_DASHBOARD_PUBLIC_SHA=$live_sha"
           echo 'QC_DASHBOARD_PUBLIC_IDENTITY=PASS'
           echo 'QC_DASHBOARD_PUBLIC_BROWSER=PASS'

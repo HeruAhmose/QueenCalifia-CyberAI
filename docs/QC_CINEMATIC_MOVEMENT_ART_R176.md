@@ -1,0 +1,3 @@
+# R17.6 — movement artwork production pass
+
+Two approved original AI-generated conceptual scenes: Form and Continuity. Other movements retain existing explanatory plates pending distinct artwork. Source dimensions 1672 × 941; delivery 1280 × 720 WebP, total 422616 bytes. No native 4K claim. Exact source and delivery SHA-256 recorded in sovereignTwelve.mjs. Only selected scene is mounted while the dialog is open; existing technical plates, evidence links, reduced-motion and sound controls are preserved. Browser checks require actual decode, correct source, natural dimensions and visible provenance for each selection, and removal on closing. No external asset fetches or new dependency, backend, operational authorization or production deployment change.
