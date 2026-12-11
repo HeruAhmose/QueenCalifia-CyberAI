@@ -63,11 +63,13 @@ export default function SovereignTwelve({ placement = "entry" }) {
             ))}
           </nav>
           <article className="qc-twelve-detail" data-qc-chapter={chapter.id} aria-labelledby={titleId + "-chapter"}>
+            <div className="qc-twelve-chapter-copy">
             <p className="qc-twelve-eyebrow">CHAPTER {chapter.id} / {chapter.movement.toUpperCase()}</p>
             <div className="qc-twelve-display-number" aria-hidden="true">{chapter.id}</div>
             <h3 id={titleId + "-chapter"}>{chapter.title}</h3>
             <p className="qc-twelve-principle">{chapter.principle}</p>
             <p>{chapter.description}</p>
+            </div>
             <PrinciplePlate id={chapter.id} />
             <div className="qc-twelve-proof">
               <p className="qc-twelve-eyebrow">REPRODUCIBLE TEST CASE</p>

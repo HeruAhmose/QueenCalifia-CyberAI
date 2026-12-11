@@ -197,6 +197,18 @@ try {
       if (art.src !== new URL("qc-assets/cinematic/" + filename, BASE).href ||
           art.w !== (viewport === "mobile" ? 720 : 1600) || art.h !== 900 ||
           !art.disclosure || art.overflow > 1) throw new Error("hall asset contract " + JSON.stringify(art));
+      const clearance = await cdp.eval(`(() => {
+        const portal = document.querySelector(".trai-v5-launcher");
+        if (!portal) return {ready:false};
+        const r = portal.getBoundingClientRect();
+        const items = [...document.querySelectorAll(".qc-cinema-masthead>div,.qc-cinema-primary,.qc-twelve-trigger-entry,.qc-cinema-footer span,[data-qc-hall-provenance]")];
+        const overlap = items.some(item => {
+          const q = item.getBoundingClientRect();
+          return r.left<q.right && r.right>q.left && r.top<q.bottom && r.bottom>q.top;
+        });
+        return {ready:true,overlap,portalWidth:r.width};
+      })()`);
+      if(!clearance.ready||clearance.overlap||(viewport==="mobile"&&clearance.portalWidth>45)) throw new Error("world portal clearance "+JSON.stringify(clearance));
       await screenshot(viewport + "-entry", width, height);
     }
     await cdp.send("Page.bringToFront");

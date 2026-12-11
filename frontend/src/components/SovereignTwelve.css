@@ -54,3 +54,20 @@
 .qc-principle-plate svg{display:block;width:100%;height:auto}
 .qc-principle-plate figcaption{padding:10px 14px;color:#d0d9dd;font-size:12px;border-top:1px solid #9c865d55}
 @media(max-width:760px){.qc-twelve-dialog{width:100vw;max-width:100vw;max-height:100dvh}.qc-twelve-layout{grid-template-columns:minmax(0,1fr)}.qc-twelve-index{padding:8px}.qc-twelve-banner{min-height:210px}}
+
+.qc-twelve-dialog{scrollbar-color:#947951 #10171e;scrollbar-width:thin}
+.qc-twelve-banner{min-height:190px}
+.qc-twelve-banner-copy{max-width:1050px;padding:22px clamp(18px,4vw,48px)}
+.qc-twelve-banner h2{font-size:clamp(36px,4vw,66px);margin:6px 0}
+.qc-twelve-thesis,.qc-twelve-provenance{margin:8px 0}
+.qc-twelve-detail{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:18px}
+.qc-twelve-detail h3{margin:14px 0 10px}
+.qc-principle-plate{margin:0;align-self:start}
+.qc-twelve-proof{margin:0}
+.qc-twelve-footnote,.qc-twelve-pagination{margin:0}
+@media(min-width:1100px){
+ .qc-twelve-detail{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+ .qc-twelve-detail>.qc-twelve-proof,.qc-twelve-detail>.qc-twelve-footnote,.qc-twelve-detail>.qc-twelve-pagination{grid-column:1/-1}
+ .qc-twelve-display-number{font-size:84px}
+}
+@media(max-width:760px){.qc-twelve-banner{min-height:200px}.qc-twelve-detail{gap:16px}}

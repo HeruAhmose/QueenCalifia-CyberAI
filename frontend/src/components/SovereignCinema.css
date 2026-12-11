@@ -41,3 +41,12 @@
 @media(max-width:1000px){.qc-cinema-stage{gap:24px}.qc-cinema-copy h1{font-size:clamp(64px,9vw,100px)}.qc-cinema-actions{display:grid}.qc-cinema-masthead>p span{display:none}}
 @media(max-width:760px){.qc-cinema-masthead{padding:12px 5vw}.qc-cinema-masthead>p{display:none}.qc-cinema-stage{min-height:0;grid-template-columns:1fr;gap:22px;padding:18px 5vw 26px}.qc-cinema-portrait{grid-row:1;width:min(100%,340px)}.qc-cinema-copy h1{font-size:clamp(52px,13vw,82px);margin-bottom:20px}.qc-cinema-break{display:inline}.qc-cinema-thesis{font-size:26px}.qc-cinema-kicker{font-size:10px;margin-bottom:12px}.qc-cinema-footer{flex-wrap:wrap;padding:14px 5vw}.qc-cinema:before{background:linear-gradient(0deg,#04080ff5 25%,#04080f85 100%)}}
 @media(prefers-reduced-motion:reduce){.qc-awaken-holo-scan{animation:none;opacity:0}}
+
+/* Reserve the global world launcher its own space, rather than overlaying controls. */
+body:has(.qc-cinema) .trai-v5-launcher{backdrop-filter:none;background:#101820;box-shadow:none}
+@media(min-width:761px){.qc-cinema-footer{padding-right:max(245px,6vw)}}
+@media(max-width:760px){
+  .qc-cinema-masthead{padding-right:76px}
+  body:has(.qc-cinema) .trai-v5-launcher{top:12px;bottom:auto;right:5vw;width:44px;height:44px;min-height:44px;padding:0;justify-content:center;gap:0}
+  body:has(.qc-cinema) .trai-v5-launcher__copy{display:none}
+}
