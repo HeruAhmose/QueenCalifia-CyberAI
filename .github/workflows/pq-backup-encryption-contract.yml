@@ -1,0 +1,191 @@
+name: pq-backup-encryption-contract
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  pq-backup-encryption-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - name: Verify disposable hosted runner boundary
+        run: test "$GITHUB_ACTIONS" = true && test "$RUNNER_ENVIRONMENT" = github-hosted
+      - name: Offline CI authority contract
+        run: python scripts/ci/test_pq_ci_scope.py
+      - name: Offline independent evidence acceptance contract
+        run: python scripts/ci/test_independent_evidence_contract.py
+      - name: Offline evidence governance contract
+        run: python scripts/ci/test_evidence_governance.py
+      - name: Offline evidence acquisition contract
+        run: python scripts/ci/test_evidence_observation.py
+      - name: Offline administrative observation intake contract
+        run: python scripts/ci/test_administrative_observation.py
+      - name: Offline guest memory policy contract
+        run: python scripts/ci/test_backup_resource_policy.py
+      - name: Guest crash policy and rendered Compose contract
+        run: python scripts/ci/test_guest_crash_policy.py
+      - name: Offline operator capture acceptance contract
+        run: python scripts/ci/test_pq_host_candidate.py
+      - name: Offline certificate Azure delivery contract
+        run: python scripts/ci/test_pq_azure_delivery.py
+      - name: Offline FileREST multi-range transport contract
+        run: python scripts/ci/test_filerest_multirange.py
+      - name: Offline FileREST reconciliation contract
+        run: python scripts/ci/test_filerest_reconcile.py
+      - name: Offline FileREST publication contract
+        run: python scripts/ci/test_filerest_publication.py
+      - name: Actual Docker resource controller discovery
+        run: |
+          python -B - <<'PY'
+          import runpy
+          import sys
+          sys.path.insert(0, "scripts/edge")
+          m = runpy.run_path("scripts/edge/accept-pq-host-candidates.py")
+          m["docker_capabilities"]()
+          print("QC_DOCKER_RESOURCE_CAPABILITIES=PASS")
+          PY
+      - name: Establish no-swap disposable runner boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          # This change is confined to the disposable CI VM, never an edge host.
+          if [ "$(wc -l </proc/swaps)" -gt 1 ]; then
+            awk '/^MemAvailable:/{if ($2<2097152) exit 1; found=1} END{if(!found) exit 1}' /proc/meminfo
+            sudo swapoff -a
+          fi
+          python -c 'import sys; sys.path.insert(0,"scripts/edge"); import backup_resource_policy as p; p.guard(); print("QC_CI_GUEST_NO_SWAP=PASS")'
+      - name: Offline PostgreSQL producer contract
+        run: python scripts/ci/test_postgres_logical_producer.py
+      - name: Offline PostgreSQL bundle format contract
+        run: python scripts/ci/test_postgres_bundle_format.py
+      - name: Stage pinned release and disposable public recipient
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/pq-test.XXXXXXXX")"
+          echo "QC_TEST_DIR=$work" >> "$GITHUB_ENV"
+          curl --fail --location --proto '=https' https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz -o "$work/release.tar.gz"
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  $work/release.tar.gz" | sha256sum -c -
+          tar --no-same-owner -xzf "$work/release.tar.gz" -C "$work"
+          "$work/age/age-keygen" -o "$work/identity.txt" 2>/dev/null
+          "$work/age/age-keygen" -y "$work/identity.txt" > "$work/backup-age-pq-recipient.txt"
+          export QC_TEST_DIR="$work"
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          d = Path(os.environ["QC_TEST_DIR"])
+          def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+          meta = {
+              "schema": "queen-califia-pq-policy-stage-v1",
+              "release_sha256": "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd",
+              "tools": {n: sha(d/"age"/n) for n in ("age", "age-inspect")},
+              "public_recipient_sha256": sha(d/"backup-age-pq-recipient.txt"),
+          }
+          (d/"policy-stage.json").write_text(json.dumps(meta))
+          PY
+          target=/opt/queen-califia-tools/age-v1.4.0
+          # GitHub-hosted ephemeral runner only. The adapter must reject a
+          # writable or non-root-owned ancestor, including /opt.
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -d /opt && test ! -L /opt
+          stat -c 'CI_OPT_BEFORE=%u:%g:%a' /opt
+          sudo chown root:root /opt
+          sudo chmod 0755 /opt
+          stat -c 'CI_OPT_AFTER=%u:%g:%a' /opt
+          sudo test ! -e "$target"
+          sudo install -d -m 0711 -o root -g root /opt/queen-califia-tools
+          sudo install -d -m 0755 -o root -g root "$target"
+          sudo install -m 0755 -o root -g root "$work/age/age" "$work/age/age-inspect" "$target/"
+          sudo install -m 0644 -o root -g root "$work/backup-age-pq-recipient.txt" "$work/policy-stage.json" "$target/"
+      - name: Real synthetic hybrid delivery canary (no cloud)
+        run: |
+          python -B - <<'PY'
+          import os, runpy, tempfile, subprocess
+          from pathlib import Path
+          m = runpy.run_path("scripts/edge/deliver-pq-candidates-azure.py")
+          a = m["adapter"]
+          env = a.toolchain()
+          with tempfile.TemporaryDirectory(dir=os.environ["QC_TEST_DIR"]) as tmp:
+              item = m["stage_canary"](Path(tmp), env)["canary.age"]
+              clear = subprocess.check_output([str(a.ROOT / "age"), "-d", "-i",
+                  str(Path(os.environ["QC_TEST_DIR"]) / "identity.txt"), str(item["path"])], env=env)
+              assert clear.startswith(b"QC-CERTIFICATE-DELIVERY-CANARY:")
+              assert a.digest(item["path"]) == item["sha256"]
+          print("QC_SYNTHETIC_HYBRID_DELIVERY_CANARY=PASS")
+          PY
+      - name: Real disposable PostgreSQL exported snapshot and restore
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          python -m pip install "psycopg[binary]==3.3.4"
+          export QC_CI_PG_CONTAINER="qc-snapshot-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker run --rm -d --name "$QC_CI_PG_CONTAINER" --label "org.queen-califia.ci-run=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -e POSTGRES_PASSWORD=qc-ci-disposable-only -p 127.0.0.1::5432 postgres:18-alpine
+          trap 'docker rm -f "$QC_CI_PG_CONTAINER" >/dev/null 2>&1 || true' EXIT
+          export QC_CI_PG_PORT="$(docker port "$QC_CI_PG_CONTAINER" 5432/tcp | cut -d: -f2)"
+          python scripts/ci/test_postgres_snapshot_bundle.py
+      - name: Native Valkey mTLS hybrid RDB capture and restore
+        timeout-minutes: 8
+        run: bash scripts/ci/test_valkey_rdb_hybrid.sh
+      - name: Real hybrid encryption and fail-closed publication tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$QC_TEST_DIR"
+          target=/opt/queen-califia-tools/age-v1.4.0
+          adapter=scripts/edge/encrypt-backup-pq.py
+          python -m py_compile "$adapter"
+          python "$adapter" --output "$work/good.age" -- /usr/bin/printf '%s' 'QC-PQ-CI'
+          test "$(AGE_PQC_REQUIRED=YES "$target/age" -d -i "$work/identity.txt" "$work/good.age")" = QC-PQ-CI
+          sha256sum "$work/good.age" > "$work/original.sha"
+          if python "$adapter" --output "$work/good.age" -- /usr/bin/printf overwrite; then exit 1; fi
+          sha256sum -c "$work/original.sha"
+          if python "$adapter" --output "$work/failed.age" -- /bin/sh -c 'printf partial; exit 17'; then exit 1; fi
+          test ! -e "$work/failed.age"
+          if python "$adapter" --timeout-seconds 1 --output "$work/timeout.age" -- /usr/bin/sleep 10; then exit 1; fi
+          test ! -e "$work/timeout.age"
+          if python "$adapter" --max-output-bytes 1048576 --output "$work/oversize.age" -- /usr/bin/head -c 2097152 /dev/zero; then exit 1; fi
+          test ! -e "$work/oversize.age"
+          ln -s "$work/good.age" "$work/link.age"
+          if python "$adapter" --output "$work/link.age" -- /usr/bin/printf bad; then exit 1; fi
+          mkdir -m 0755 "$work/unsafe"
+          if python "$adapter" --output "$work/unsafe/bad.age" -- /usr/bin/printf bad; then exit 1; fi
+          test ! -e "$work/unsafe/bad.age"
+          sudo chmod 0775 /opt/queen-califia-tools
+          if python "$adapter" --output "$work/ancestor.age" -- /usr/bin/printf bad; then exit 1; fi
+          test ! -e "$work/ancestor.age"
+          sudo chmod 0711 /opt/queen-califia-tools
+          printf 'age1classic-placeholder\n' > "$work/tampered"
+          sudo install -m 0644 -o root -g root "$work/tampered" "$target/backup-age-pq-recipient.txt"
+          if python "$adapter" --output "$work/tampered.age" -- /usr/bin/printf bad; then exit 1; fi
+          test ! -e "$work/tampered.age"
+          echo QC_PQ_BACKUP_ENCRYPTION_CONTRACT=PASS
+      - name: Remove disposable test material
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${QC_TEST_DIR:-}" && "$QC_TEST_DIR" == "$RUNNER_TEMP"/pq-test.* ]]; then
+            rm -rf -- "$QC_TEST_DIR"
+          fi
+
+  windows-evidence-observation-contract:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Disposable Windows collector contract
+        shell: pwsh
+        run: ./scripts/ci/test_host_observation.ps1
