@@ -71,3 +71,13 @@
  .qc-twelve-display-number{font-size:84px}
 }
 @media(max-width:760px){.qc-twelve-banner{min-height:200px}.qc-twelve-detail{gap:16px}}
+
+/* Only the selected movement's scene is mounted, and only while the exhibition is open. */
+.qc-twelve-visual{min-width:0;display:grid;gap:12px}
+.qc-movement-art{margin:0;border:1px solid #a99162;background:#0b131c;overflow:hidden}
+.qc-movement-art img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}
+.qc-movement-art figcaption{padding:11px 13px;display:grid;gap:3px;color:#e8d5ad;border-top:1px solid #9c865d55}
+.qc-movement-art figcaption strong{font:500 clamp(17px,1.5vw,22px)/1.2 Georgia,serif}
+.qc-movement-art figcaption span{font:400 11px/1.5 system-ui,sans-serif;color:#c8d4dc}
+.qc-twelve-visual:has(.qc-movement-art) .qc-principle-plate svg{max-height:164px}
+@media(max-width:760px){.qc-twelve-visual:has(.qc-movement-art) .qc-principle-plate svg{max-height:180px}}

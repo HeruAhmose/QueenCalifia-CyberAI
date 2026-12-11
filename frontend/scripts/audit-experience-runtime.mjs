@@ -228,6 +228,7 @@ try {
       throw new Error("exhibition opening contract " + JSON.stringify(result));
     }
     const chapters = [];
+    const movementChecks = [];
     for (let i = 1; i <= 12; i++) {
       const id = String(i).padStart(2,"0");
       await cdp.eval("document.querySelector(" + JSON.stringify(selector + ' [data-qc-principle="' + id + '"]') + ").click()");
@@ -241,9 +242,30 @@ try {
       if (chapter.id !== id || chapter.plate !== id || chapter.pressed !== 1 || chapter.links.length !== 2 ||
           chapter.links.some(link => !link.startsWith("https://github.com/HeruAhmose/QueenCalifia-CyberAI/blob/8207136cb702f210524817ff0aaae41266afcb6e/")) ||
           !chapter.command.startsWith("python -m pytest tests/")) throw new Error("chapter contract " + JSON.stringify(chapter));
+      const expectedMovement = i <= 2 ? "Form" : i >= 10 ? "Continuity" : null;
+      const visual = await cdp.eval("(" + (async (selector) => {
+        const d = document.querySelector(selector);
+        const figures = [...d.querySelectorAll("[data-qc-movement-art]")];
+        if (!figures.length) return {count:0};
+        const figure=figures[0], image=figure.querySelector("img");
+        await image.decode();
+        return {count:figures.length,movement:figure.dataset.qcMovementArt,source:image.currentSrc,width:image.naturalWidth,height:image.naturalHeight,disclosed:figure.innerText.includes("Not an operating facility")};
+      }).toString() + ")(" + JSON.stringify(selector) + ")");
+      if (expectedMovement ? visual.count !== 1 || visual.movement !== expectedMovement ||
+          visual.source !== new URL("qc-assets/cinematic/" + expectedMovement.toLowerCase() + ".webp", BASE).href ||
+          visual.width !== 1280 || visual.height !== 720 || !visual.disclosed : visual.count !== 0) {
+        throw new Error("movement artwork contract " + JSON.stringify({id,visual}));
+      }
+      movementChecks.push({id,movement:expectedMovement,loaded:visual.count});
       chapters.push(chapter.id);
     }
+    await cdp.eval("document.querySelector(" + JSON.stringify(selector) + ").scrollTop=0");
+    await sleep(150);
+    await screenshot(viewport + "-continuity", width, height);
     await cdp.eval("document.querySelector(" + JSON.stringify(selector + ' [data-qc-principle="01"]') + ").click()");
+    await cdp.eval("(" + (async selector => {
+      await document.querySelector(selector + " [data-qc-movement-art] img").decode();
+    }).toString() + ")(" + JSON.stringify(selector) + ")");
     await cdp.eval("document.querySelector(" + JSON.stringify(selector) + ").scrollTop=0");
     await sleep(250);
     await screenshot(viewport + "-exhibition", width, height);
@@ -253,7 +275,9 @@ try {
     const closed = await cdp.eval("!document.querySelector(" + JSON.stringify(dialog) + ").open && document.activeElement===document.querySelector(" + JSON.stringify(trigger) + ")");
     if (!closed) throw new Error("exhibition Escape/focus contract");
     console.log("QC_SOVEREIGN_TWELVE_" + viewport.toUpperCase() + "_" + placement.toUpperCase() + "=PASS");
-    return {viewport,placement,chapters,keyboardFocusRestored:closed};
+    const unmounted = await cdp.eval("!document.querySelector(" + JSON.stringify(dialog + " [data-qc-movement-art]") + ")");
+    if (!unmounted) throw new Error("closed exhibition retains movement artwork");
+    return {viewport,placement,chapters,movementChecks,artworkUnmounted:unmounted,keyboardFocusRestored:closed};
   }
 
   await sleep(500);

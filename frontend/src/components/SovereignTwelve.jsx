@@ -1,5 +1,5 @@
 import React, { useId, useRef, useState } from "react";
-import { PRINCIPLES, SOURCE_ROOT } from "../lib/sovereignTwelve.mjs";
+import { PRINCIPLES, SOURCE_ROOT, MOVEMENT_ART } from "../lib/sovereignTwelve.mjs";
 import "./SovereignTwelve.css";
 import PrinciplePlate from "./PrinciplePlate.jsx";
 
@@ -20,9 +20,14 @@ export default function SovereignTwelve({ placement = "entry" }) {
   const trigger = useRef(null);
   const titleId = useId();
   const [selected, setSelected] = useState(0);
+  const [exhibitionOpen, setExhibitionOpen] = useState(false);
   const chapter = PRINCIPLES[selected];
+  const movement = MOVEMENT_ART[chapter.movement];
   const open = () => {
-    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+    if (dialog.current && !dialog.current.open) {
+      dialog.current.showModal();
+      setExhibitionOpen(true);
+    }
   };
   return (
     <>
@@ -31,7 +36,7 @@ export default function SovereignTwelve({ placement = "entry" }) {
         {placement === "command" ? "Sovereign XII" : "Explore the Sovereign Twelve"}
       </button>
       <dialog ref={dialog} className="qc-twelve-dialog" aria-labelledby={titleId}
-        data-qc-exhibition={placement} onClose={() => trigger.current?.focus()}>
+        data-qc-exhibition={placement} onClose={() => { setExhibitionOpen(false); trigger.current?.focus(); }}>
         <header className="qc-twelve-header">
           <span>HERUAHMOSE STUDIOS / QUEEN CALIFIA</span>
           <button type="button" onClick={() => dialog.current?.close()} autoFocus
@@ -70,7 +75,16 @@ export default function SovereignTwelve({ placement = "entry" }) {
             <p className="qc-twelve-principle">{chapter.principle}</p>
             <p>{chapter.description}</p>
             </div>
-            <PrinciplePlate id={chapter.id} />
+            <div className="qc-twelve-visual">
+              {exhibitionOpen && movement && (
+                <figure className="qc-movement-art" data-qc-movement-art={chapter.movement}>
+                  <img key={movement.name} src={ART_ROOT + movement.name} alt={movement.alt}
+                    width={movement.width} height={movement.height} decoding="async" loading="lazy" />
+                  <figcaption><strong>{movement.title}</strong><span>AI-generated conceptual environment · Not an operating facility.</span></figcaption>
+                </figure>
+              )}
+              <PrinciplePlate id={chapter.id} />
+            </div>
             <div className="qc-twelve-proof">
               <p className="qc-twelve-eyebrow">REPRODUCIBLE TEST CASE</p>
               <p>{chapter.experiment}</p>

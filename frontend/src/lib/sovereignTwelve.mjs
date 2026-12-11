@@ -169,3 +169,33 @@ export const ART = {
     }
   ]
 };
+
+// Movement environments are editorial concept art, not photographs of operating facilities.
+export const MOVEMENT_ART = {
+  "Form": {
+    "name": "form.webp",
+    "title": "The Observatory of Form",
+    "alt": "Imagined bronze precision instrument beneath an immense midnight-blue observatory dome",
+    "generation": "29664e45-7091-4dd4-ab5f-d58447cae93b",
+    "sourceWidth": 1672,
+    "sourceHeight": 941,
+    "sourceSha256": "4de236e08ed1935b2f0ab25dbb943f45dabef5158f7c2b537a44e9c2359d0b22",
+    "width": 1280,
+    "height": 720,
+    "bytes": 206062,
+    "sha256": "5bfa7585b69c2d87f5b900e7a17b92f6c0271d6b5dabc7cbf2e7a50e7c7a7ef7"
+  },
+  "Continuity": {
+    "name": "continuity.webp",
+    "title": "The Archive of Continuity",
+    "alt": "Imagined concentric archive of illuminated glass records in a monumental bronze and obsidian hall",
+    "generation": "c6f0746e-04d7-493d-84bb-fb610127d756",
+    "sourceWidth": 1672,
+    "sourceHeight": 941,
+    "sourceSha256": "289e38e975b454e6562f39f984a22627fb52083d68d034a87e084f159c30268e",
+    "width": 1280,
+    "height": 720,
+    "bytes": 216554,
+    "sha256": "b6714d0cf6cf80190c47492bc369a435055f5da0b6cd9d8f4c1f749172323a27"
+  }
+};

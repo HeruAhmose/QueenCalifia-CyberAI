@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { ART, PRINCIPLES, REVIEWED_COMMIT } from "../src/lib/sovereignTwelve.mjs";
+import { ART, PRINCIPLES, REVIEWED_COMMIT, MOVEMENT_ART } from "../src/lib/sovereignTwelve.mjs";
 
 test("twelve distinct source-backed governance chapters", () => {
   assert.match(REVIEWED_COMMIT, /^[0-9a-f]{40}$/);
@@ -31,4 +31,24 @@ test("local concept art integrity and delivery budget", () => {
     total += data.length;
   }
   assert.ok(total <= 272 * 1024);
+});
+
+test("approved movement art is integrity-pinned and bounded", () => {
+  assert.deepEqual(Object.keys(MOVEMENT_ART).sort(), ["Continuity", "Form"]);
+  let total = 0;
+  for (const [movement, art] of Object.entries(MOVEMENT_ART)) {
+    assert.ok(PRINCIPLES.some(p => p.movement === movement));
+    assert.match(art.name, /^[a-z]+\.webp$/);
+    assert.equal(art.width, 1280);
+    assert.equal(art.height, 720);
+    assert.match(art.sourceSha256, /^[0-9a-f]{64}$/);
+    const data = readFileSync(new URL("../public/qc-assets/cinematic/" + art.name, import.meta.url));
+    assert.equal(data.length, art.bytes);
+    assert.equal(data.subarray(0, 4).toString(), "RIFF");
+    assert.equal(data.subarray(8, 12).toString(), "WEBP");
+    assert.equal(createHash("sha256").update(data).digest("hex"), art.sha256);
+    assert.ok(data.length <= 224 * 1024);
+    total += data.length;
+  }
+  assert.ok(total <= 448 * 1024);
 });
