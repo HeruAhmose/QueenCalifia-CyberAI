@@ -21,10 +21,11 @@ PATH = Path(__file__).resolve().parents[1] / "edge/produce-postgres-snapshot.py"
 SPEC = importlib.util.spec_from_file_location("snapshot_producer", PATH)
 M = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(M)
-NAME, PORT, TEST_ROOT, RUN_ID = runner_scope(os.environ)
-observed = subprocess.check_output(["docker", "inspect", "--type=container", NAME],
-                                   timeout=15, text=True)
-CONTAINER_ID = check_container(json.loads(observed), NAME, PORT, RUN_ID)
+with runner_scope(os.environ) as (NAME, PORT, fixture_fd, RUN_ID):
+    observed = subprocess.check_output(["docker", "inspect", "--type=container", NAME],
+                                       timeout=15, text=True)
+    CONTAINER_ID = check_container(json.loads(observed), NAME, PORT, RUN_ID)
+    CI_IDENTITY = read_disposable_identity(fixture_fd)
 
 
 def connect(db="postgres", autocommit=False):
@@ -122,7 +123,7 @@ class RealSnapshotContract(unittest.TestCase):
             identity = d / "identity.txt"
             fd = os.open(identity, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
             with os.fdopen(fd, "wb") as stream:
-                stream.write(read_disposable_identity(TEST_ROOT))
+                stream.write(CI_IDENTITY)
             encrypted = d / "fixture.age"
             adapter = PATH.with_name("encrypt-backup-pq.py")
             verifier = PATH.with_name("verify-postgres-snapshot.py")

@@ -1,9 +1,18 @@
 """Offline authority tests; no Docker or external access."""
 import copy
+import os
 from pathlib import Path
 import tempfile
 import unittest
 from pq_ci_scope import runner_scope, check_container, read_disposable_identity
+from backup_resource_policy import open_trusted_directory
+
+
+def validated_scope(env):
+    # Consume the scope to exercise actual validation; callers cannot use
+    # the yielded descriptor after the context closes.
+    with runner_scope(env) as (name, port, fd, run_id):
+        return name, port, os.fstat(fd), run_id
 
 
 class AuthorityContract(unittest.TestCase):
@@ -17,12 +26,16 @@ class AuthorityContract(unittest.TestCase):
                     "QC_CI_PG_CONTAINER": "qc-snapshot-ci-123-2",
                     "QC_CI_PG_PORT": "54321", "RUNNER_TEMP": str(root),
                     "QC_TEST_DIR": str(fixture)}
-            self.assertEqual(runner_scope(good), ("qc-snapshot-ci-123-2", 54321, fixture, "123-2"))
+            with runner_scope(good) as (name, port, fd, run_id):
+                self.assertEqual((name, port, run_id), ("qc-snapshot-ci-123-2", 54321, "123-2"))
+                self.assertTrue(os.path.samestat(os.fstat(fd), fixture.stat()))
+            with self.assertRaises(OSError):
+                os.fstat(fd)
             for bad in ({"RUNNER_ENVIRONMENT": "self-hosted"}, {"GITHUB_ACTIONS": "false"},
                         {"GITHUB_RUN_ATTEMPT": "3"}, {"QC_CI_PG_PORT": "65536"},
                         {"QC_TEST_DIR": str(root)}, {"QC_CI_PG_CONTAINER": "production"}):
                 with self.subTest(bad=bad), self.assertRaises(ValueError):
-                    runner_scope({**good, **bad})
+                    validated_scope({**good, **bad})
             # Reject paths outside the runner root and wrong fixture names
             # before filesystem access (including a nonexistent target).
             for path in (root / "nested" / "pq-test.Abcd1234",
@@ -30,21 +43,21 @@ class AuthorityContract(unittest.TestCase):
                          root / "pq-test.too-short",
                          root / "pq-test.Abcd1234" / ".." / "pq-test.Synth123"):
                 with self.subTest(path=path), self.assertRaises(ValueError):
-                    runner_scope({**good, "QC_TEST_DIR": str(path)})
+                    validated_scope({**good, "QC_TEST_DIR": str(path)})
             symlink = root / "pq-test.Link1234"
             symlink.symlink_to(fixture, target_is_directory=True)
             with self.assertRaises(ValueError):
-                runner_scope({**good, "QC_TEST_DIR": str(symlink)})
+                validated_scope({**good, "QC_TEST_DIR": str(symlink)})
             root.chmod(0o777)
             try:
                 with self.assertRaises(ValueError):
-                    runner_scope(good)
+                    validated_scope(good)
             finally:
                 root.chmod(0o700)
             alias = root / "alias"
             alias.symlink_to(root, target_is_directory=True)
             with self.assertRaises(ValueError):
-                runner_scope({**good, "RUNNER_TEMP": str(alias),
+                validated_scope({**good, "RUNNER_TEMP": str(alias),
                               "QC_TEST_DIR": str(alias / fixture.name)})
             nested = root / "ancestor"
             nested.mkdir(mode=0o700)
@@ -54,13 +67,13 @@ class AuthorityContract(unittest.TestCase):
             nested.chmod(0o777)
             try:
                 with self.assertRaises(ValueError):
-                    runner_scope({**good, "RUNNER_TEMP": str(inner),
+                    validated_scope({**good, "RUNNER_TEMP": str(inner),
                                   "QC_TEST_DIR": str(inner / fixture.name)})
             finally:
                 nested.chmod(0o700)
             fixture.chmod(0o755)
             with self.assertRaises(ValueError):
-                runner_scope(good)
+                validated_scope(good)
 
     def test_disposable_identity_read_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -69,26 +82,47 @@ class AuthorityContract(unittest.TestCase):
             identity = root / "identity.txt"
             identity.write_bytes(b"synthetic fixture only")
             identity.chmod(0o600)
-            self.assertEqual(read_disposable_identity(root), b"synthetic fixture only")
-            for mode in (0o644, 0o666):
-                identity.chmod(mode)
-                with self.subTest(mode=mode), self.assertRaises(ValueError):
-                    read_disposable_identity(root)
-            identity.chmod(0o600)
-            for data in (b"", b"x" * 8193):
-                identity.write_bytes(data)
-                with self.subTest(size=len(data)), self.assertRaises(ValueError):
-                    read_disposable_identity(root)
-            identity.unlink()
-            other = root / "other"
-            other.write_bytes(b"synthetic fixture only")
-            other.chmod(0o600)
-            identity.symlink_to(other)
-            with self.assertRaises(ValueError):
-                read_disposable_identity(root)
-            identity.unlink()
-            with self.assertRaises(ValueError):
-                read_disposable_identity(root)
+            fd = open_trusted_directory(root)
+            try:
+                self.assertEqual(read_disposable_identity(fd), b"synthetic fixture only")
+                for mode in (0o644, 0o666):
+                    identity.chmod(mode)
+                    with self.subTest(mode=mode), self.assertRaises(ValueError):
+                        read_disposable_identity(fd)
+                identity.chmod(0o600)
+                for data in (b"", b"x" * 8193):
+                    identity.write_bytes(data)
+                    with self.subTest(size=len(data)), self.assertRaises(ValueError):
+                        read_disposable_identity(fd)
+                identity.unlink()
+                other = root / "other"
+                other.write_bytes(b"synthetic fixture only")
+                other.chmod(0o600)
+                identity.symlink_to(other)
+                with self.assertRaises(ValueError):
+                    read_disposable_identity(fd)
+                identity.unlink()
+                with self.assertRaises(ValueError):
+                    read_disposable_identity(fd)
+                other.unlink()
+                # The validated descriptor still names the original
+                # directory after its pathname is replaced.
+                identity.write_bytes(b"original")
+                identity.chmod(0o600)
+                original = root.with_name("original")
+                root.rename(original)
+                root.mkdir(mode=0o700)
+                (root / "identity.txt").write_bytes(b"replacement")
+                (root / "identity.txt").chmod(0o600)
+                self.assertEqual(read_disposable_identity(fd), b"original")
+                original.chmod(0o755)
+                try:
+                    with self.assertRaises(ValueError):
+                        read_disposable_identity(fd)
+                finally:
+                    original.chmod(0o700)
+            finally:
+                os.close(fd)
 
     def test_container_binding(self):
         good = {"Name": "/qc-snapshot-ci-123-2", "Id": "a"*64, "State": {"Running": True},

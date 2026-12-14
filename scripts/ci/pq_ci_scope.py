@@ -1,4 +1,5 @@
 """Disposable CI authority checks, not remote runner attestation."""
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import re
@@ -8,7 +9,7 @@ import sys
 # Reuse the production candidate's Linux descriptor-walk policy rather
 # than resolve environment-supplied paths before checking their authority.
 sys.path.insert(0, str(Path(__file__).absolute().parents[1] / "edge"))
-from backup_resource_policy import open_trusted_directory, open_trusted_regular, PathPolicyError
+from backup_resource_policy import open_trusted_directory, open_trusted_regular_at, PathPolicyError
 
 
 def require(ok, message):
@@ -16,7 +17,9 @@ def require(ok, message):
         raise ValueError(message)
 
 
+@contextmanager
 def runner_scope(env):
+    """Yield the validated fixture FD only for the lifetime of this scope."""
     require(env.get("GITHUB_ACTIONS") == "true" and
             env.get("RUNNER_ENVIRONMENT") == "github-hosted",
             "hosted GitHub Actions runner required")
@@ -55,23 +58,29 @@ def runner_scope(env):
                 require(stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid()
                         and stat.S_IMODE(st.st_mode) == 0o700,
                         "fixture ownership or mode mismatch")
-            finally:
+            except BaseException:
                 os.close(fixture_fd)
+                raise
         finally:
             os.close(root_fd)
     except (PathPolicyError, OSError):
         raise ValueError("untrusted disposable fixture path") from None
-    # The runner and same-UID processes remain trusted. This validation
-    # is not a persistent filesystem capability or remote attestation.
-    return name, port, root / candidate.name, run_id
-
-
-def read_disposable_identity(fixture):
-    """Read only the synthetic CI identity from the validated fixture root."""
-    require(re.fullmatch(r"pq-test\.[A-Za-z0-9]{8}", fixture.name),
-            "invalid disposable identity scope")
+    # Keep the exact validated directory alive across the consumer read.
+    # The runner, root and same-UID processes remain trusted.
     try:
-        fd = open_trusted_regular(fixture / "identity.txt")
+        yield name, port, fixture_fd, run_id
+    finally:
+        os.close(fixture_fd)
+
+
+def read_disposable_identity(fixture_fd):
+    """Read the fixed synthetic CI identity relative to a live fixture FD."""
+    try:
+        st = os.fstat(fixture_fd)
+        require(stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid()
+                and stat.S_IMODE(st.st_mode) == 0o700,
+                "private disposable identity directory required")
+        fd = open_trusted_regular_at(fixture_fd, "identity.txt")
         with os.fdopen(fd, "rb") as stream:
             before = os.fstat(stream.fileno())
             require(before.st_uid == os.getuid()

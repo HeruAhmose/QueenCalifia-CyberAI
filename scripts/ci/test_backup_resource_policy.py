@@ -63,7 +63,20 @@ class ResourcePolicyContract(unittest.TestCase):
             with self.assertRaises(M.PathPolicyError):
                 M.open_trusted_regular(item)
 
-    def test_descriptor_survives_path_replacement(self):
+    def test_relative_regular_read_rejects_non_components(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "input").write_bytes(b"synthetic")
+            parent = M.open_trusted_directory(root)
+            try:
+                for name in ("", ".", "..", "../input", "/etc/passwd", "nested/input"):
+                    with self.subTest(name=name), self.assertRaises(M.PathPolicyError):
+                        M.open_trusted_regular_at(parent, name)
+                with os.fdopen(M.open_trusted_regular_at(parent, "input"), "rb") as stream:
+                    self.assertEqual(stream.read(), b"synthetic")
+            finally:
+                os.close(parent)
+
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp).resolve()
             p = base / "input"

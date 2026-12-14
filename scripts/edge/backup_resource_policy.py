@@ -127,27 +127,46 @@ def open_trusted_directory(path, readable=False):
         os.close(fd)
 
 
+def open_trusted_regular_at(parent, name):
+    """Open a single regular child of an already trusted, live directory FD.
+
+    The caller must establish ancestor trust before obtaining parent.
+    Pin and check the leaf before the first read-open, including special files.
+    """
+    path_require(isinstance(name, str) and bool(name) and name not in (".", "..")
+                 and "/" not in name and "\x00" not in name,
+                 "single regular input component required")
+    path_require(stat.S_ISDIR(os.fstat(parent).st_mode), "directory descriptor required")
+    pin = os.open(name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
+    try:
+        st = os.fstat(pin)
+        path_require(stat.S_ISREG(st.st_mode) and st.st_uid in (0, os.geteuid())
+                     and not st.st_mode & 0o022, "untrusted regular input")
+        # The only procfs component is the kernel-issued live FD number.
+        # Intentional procfs reopen of the pinned inode, never the input name.
+        proc_fd = os.open("/proc/self/fd", os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            fd = os.open(str(pin), os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC,
+                         dir_fd=proc_fd)
+        finally:
+            os.close(proc_fd)
+        try:
+            path_require(os.path.samestat(st, os.fstat(fd)), "input inode changed")
+            return fd
+        except BaseException:
+            os.close(fd)
+            raise
+    finally:
+        os.close(pin)
+
+
 def open_trusted_regular(path):
     """Check type and ownership before opening a pinned inode for reading."""
     path = trusted_parts(path)
     path_require(bool(path.name), "regular input name required")
     parent = open_trusted_directory(path.parent)
     try:
-        pin = os.open(path.name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
-        try:
-            st = os.fstat(pin)
-            path_require(stat.S_ISREG(st.st_mode) and st.st_uid in (0, os.geteuid())
-                         and not st.st_mode & 0o022, "untrusted regular input")
-            fd = os.open("/proc/self/fd/" + str(pin),
-                         os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
-            try:
-                path_require(os.path.samestat(st, os.fstat(fd)), "input inode changed")
-                return fd
-            except BaseException:
-                os.close(fd)
-                raise
-        finally:
-            os.close(pin)
+        return open_trusted_regular_at(parent, path.name)
     finally:
         os.close(parent)
 
