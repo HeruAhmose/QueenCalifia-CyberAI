@@ -3,6 +3,12 @@ import os
 from pathlib import Path
 import re
 import stat
+import sys
+
+# Reuse the production candidate's Linux descriptor-walk policy rather
+# than resolve environment-supplied paths before checking their authority.
+sys.path.insert(0, str(Path(__file__).absolute().parents[1] / "edge"))
+from backup_resource_policy import open_trusted_directory, PathPolicyError
 
 
 def require(ok, message):
@@ -33,16 +39,31 @@ def runner_scope(env):
             and candidate.parent == root
             and re.fullmatch(r"pq-test\.[A-Za-z0-9]{8}", candidate.name),
             "invalid disposable fixture root")
-    require(root.resolve(strict=True) == root, "noncanonical runner temp root")
-    root_st = root.lstat()
-    require(stat.S_ISDIR(root_st.st_mode) and root_st.st_uid == os.getuid()
-            and not (stat.S_IMODE(root_st.st_mode) & 0o022),
-            "runner temp ownership or mode mismatch")
-    fixture = root / candidate.name
-    st = fixture.lstat()
-    require(stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid()
-            and stat.S_IMODE(st.st_mode) == 0o700, "fixture ownership or mode mismatch")
-    return name, port, fixture, run_id
+    try:
+        root_fd = open_trusted_directory(root)
+        try:
+            root_st = os.fstat(root_fd)
+            require(stat.S_ISDIR(root_st.st_mode) and root_st.st_uid == os.getuid()
+                    and not (stat.S_IMODE(root_st.st_mode) & 0o022),
+                    "runner temp ownership or mode mismatch")
+            # Open the fixture relative to the validated root, not by a
+            # second absolute lookup. Reject symlinks at the final component.
+            fixture_fd = os.open(candidate.name, os.O_PATH | os.O_DIRECTORY |
+                                 os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=root_fd)
+            try:
+                st = os.fstat(fixture_fd)
+                require(stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid()
+                        and stat.S_IMODE(st.st_mode) == 0o700,
+                        "fixture ownership or mode mismatch")
+            finally:
+                os.close(fixture_fd)
+        finally:
+            os.close(root_fd)
+    except (PathPolicyError, OSError):
+        raise ValueError("untrusted disposable fixture path") from None
+    # The runner and same-UID processes remain trusted. This validation
+    # is not a persistent filesystem capability or remote attestation.
+    return name, port, root / candidate.name, run_id
 
 
 def check_container(rows, name, port, run_id):

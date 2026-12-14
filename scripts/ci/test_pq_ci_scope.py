@@ -41,6 +41,23 @@ class AuthorityContract(unittest.TestCase):
                     runner_scope(good)
             finally:
                 root.chmod(0o700)
+            alias = root / "alias"
+            alias.symlink_to(root, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                runner_scope({**good, "RUNNER_TEMP": str(alias),
+                              "QC_TEST_DIR": str(alias / fixture.name)})
+            nested = root / "ancestor"
+            nested.mkdir(mode=0o700)
+            inner = nested / "runner"
+            inner.mkdir(mode=0o700)
+            (inner / fixture.name).mkdir(mode=0o700)
+            nested.chmod(0o777)
+            try:
+                with self.assertRaises(ValueError):
+                    runner_scope({**good, "RUNNER_TEMP": str(inner),
+                                  "QC_TEST_DIR": str(inner / fixture.name)})
+            finally:
+                nested.chmod(0o700)
             fixture.chmod(0o755)
             with self.assertRaises(ValueError):
                 runner_scope(good)
