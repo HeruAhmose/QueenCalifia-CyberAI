@@ -113,6 +113,43 @@ class ResourcePolicyContract(unittest.TestCase):
                     with A.producer_executable(command):
                         self.fail("unsafe executable path accepted")
 
+    def test_executable_alias_ancestry_and_cycles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            good = root / "good"
+            good.mkdir(mode=0o700)
+            alias = good / "python"
+            alias.symlink_to("/usr/bin/python3")
+            relative = root / "relative"
+            relative.symlink_to("good/python")
+            for path in (alias, relative, Path("/bin/sh")):
+                with A.producer_executable([str(path)]) as fd:
+                    self.assertTrue(os.path.samestat(os.fstat(fd), path.stat()))
+            bad = root / "writable"
+            bad.mkdir(mode=0o700)
+            (bad / "python").symlink_to("/usr/bin/python3")
+            indirect = root / "indirect"
+            indirect.symlink_to("writable/python")
+            bad.chmod(0o777)
+            try:
+                for path in (bad / "python", indirect):
+                    with self.subTest(path=path), self.assertRaises(A.PolicyError):
+                        with A.producer_executable([str(path)]):
+                            self.fail("writable alias ancestry accepted")
+            finally:
+                bad.chmod(0o700)
+            loop = root / "cycle"
+            loop.symlink_to("cycle")
+            with self.assertRaises(A.PolicyError):
+                with A.producer_executable([str(loop)]):
+                    self.fail("cyclic alias accepted")
+            with A.producer_executable([str(alias)]) as fd:
+                expected = os.fstat(fd)
+                alias.unlink()
+                alias.symlink_to("/usr/bin/printf")
+                self.assertTrue(os.path.samestat(expected, os.fstat(fd)))
+                self.assertFalse(os.path.samestat(expected, alias.stat()))
+
     def test_output_parent_descriptor_rejects_symlink_and_existing_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

@@ -150,3 +150,60 @@ def open_trusted_regular(path):
             os.close(pin)
     finally:
         os.close(parent)
+
+
+def open_trusted_executable(path):
+    """Resolve ordinary executable aliases without following untrusted paths.
+
+    All traversed directories and symlink inodes must belong to the existing
+    root/same-UID trust domain. Link targets are read from pinned Linux
+    O_PATH descriptors; kernel magic-link traversal is never requested.
+    Return a pinned regular inode, not a reopened canonical pathname.
+    """
+    path = trusted_parts(path)
+    pending = list(path.parts[1:])
+    flags = os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC
+    stack = [(os.open("/", flags | os.O_DIRECTORY), Path("/"))]
+    links = steps = 0
+    try:
+        check_directory_stat(os.fstat(stack[0][0]), stack[0][1])
+        while pending:
+            steps += 1
+            path_require(steps <= 256, "executable path exceeds walk budget")
+            part = pending.pop(0)
+            if part == "..":
+                path_require(len(stack) > 1, "executable alias escapes root")
+                os.close(stack.pop()[0])
+                continue
+            parent, current = stack[-1]
+            pin = os.open(part, flags, dir_fd=parent)
+            try:
+                st = os.fstat(pin)
+                if stat.S_ISLNK(st.st_mode):
+                    path_require(st.st_uid in (0, os.geteuid()),
+                                 "untrusted executable alias owner")
+                    links += 1
+                    path_require(links <= 40, "executable alias limit exceeded")
+                    target = Path(os.readlink("", dir_fd=pin))
+                    path_require(target.anchor in ("", "/"), "invalid executable alias")
+                    if target.is_absolute():
+                        while len(stack) > 1:
+                            os.close(stack.pop()[0])
+                        pending = list(target.parts[1:]) + pending
+                    else:
+                        pending = list(target.parts) + pending
+                    continue
+                if pending:
+                    child = current / part
+                    check_directory_stat(st, child)
+                    stack.append((os.dup(pin), child))
+                    continue
+                path_require(stat.S_ISREG(st.st_mode) and st.st_uid in (0, os.geteuid())
+                             and not st.st_mode & 0o022, "untrusted executable inode")
+                return os.dup(pin)
+            finally:
+                os.close(pin)
+        raise PathPolicyError("regular executable required")
+    finally:
+        for fd, _ in reversed(stack):
+            os.close(fd)

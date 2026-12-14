@@ -125,12 +125,11 @@ def producer_executable(command):
     requested = Path(command[0])
     require(requested.is_absolute() and ".." not in requested.parts,
             "absolute non-traversing producer executable required")
-    # System /bin aliases and virtualenv Python symlinks are supported.
-    # Validate the resolved target's ancestors and pin its regular inode.
-    # Alias provenance and arbitrary producer arguments remain operator policy.
+    # System /bin aliases and virtualenv Python symlinks are supported
+    # only through trusted directory and link descriptors. Operator argv
+    # remains a separate trust boundary.
     try:
-        canonical = requested.resolve(strict=True)
-        fd = resources.open_trusted_regular(canonical)
+        fd = resources.open_trusted_executable(requested)
     except (resources.PathPolicyError, OSError, RuntimeError):
         raise PolicyError("untrusted producer executable") from None
     try:
