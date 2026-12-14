@@ -25,11 +25,20 @@ def runner_scope(env):
     require(re.fullmatch(r"[1-9][0-9]{0,4}", raw_port), "invalid loopback port")
     port = int(raw_port)
     require(port <= 65535, "invalid loopback port")
-    root = Path(env["RUNNER_TEMP"]).resolve(strict=True)
-    fixture = Path(env["QC_TEST_DIR"])
-    require(fixture.is_absolute() and fixture.resolve(strict=True) == fixture
-            and fixture.parent == root and fixture.name.startswith("pq-test."),
+    root = Path(env.get("RUNNER_TEMP", ""))
+    candidate = Path(env.get("QC_TEST_DIR", ""))
+    # Check lexical containment and the exact mktemp naming contract before
+    # touching the candidate on disk; never resolve an arbitrary fixture path.
+    require(root.is_absolute() and candidate.is_absolute()
+            and candidate.parent == root
+            and re.fullmatch(r"pq-test\.[A-Za-z0-9]{8}", candidate.name),
             "invalid disposable fixture root")
+    require(root.resolve(strict=True) == root, "noncanonical runner temp root")
+    root_st = root.lstat()
+    require(stat.S_ISDIR(root_st.st_mode) and root_st.st_uid == os.getuid()
+            and not (stat.S_IMODE(root_st.st_mode) & 0o022),
+            "runner temp ownership or mode mismatch")
+    fixture = root / candidate.name
     st = fixture.lstat()
     require(stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid()
             and stat.S_IMODE(st.st_mode) == 0o700, "fixture ownership or mode mismatch")

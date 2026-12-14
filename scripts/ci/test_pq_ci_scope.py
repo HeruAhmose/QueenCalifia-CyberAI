@@ -10,7 +10,7 @@ class AuthorityContract(unittest.TestCase):
     def test_runner_binding_and_fixture_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            fixture = root / "pq-test.synthetic"
+            fixture = root / "pq-test.Synth123"
             fixture.mkdir(mode=0o700)
             good = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
                     "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2",
@@ -23,6 +23,24 @@ class AuthorityContract(unittest.TestCase):
                         {"QC_TEST_DIR": str(root)}, {"QC_CI_PG_CONTAINER": "production"}):
                 with self.subTest(bad=bad), self.assertRaises(ValueError):
                     runner_scope({**good, **bad})
+            # Reject paths outside the runner root and wrong fixture names
+            # before filesystem access (including a nonexistent target).
+            for path in (root / "nested" / "pq-test.Abcd1234",
+                         root.parent / "pq-test.Abcd1234",
+                         root / "pq-test.too-short",
+                         root / "pq-test.Abcd1234" / ".." / "pq-test.Synth123"):
+                with self.subTest(path=path), self.assertRaises(ValueError):
+                    runner_scope({**good, "QC_TEST_DIR": str(path)})
+            symlink = root / "pq-test.Link1234"
+            symlink.symlink_to(fixture, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                runner_scope({**good, "QC_TEST_DIR": str(symlink)})
+            root.chmod(0o777)
+            try:
+                with self.assertRaises(ValueError):
+                    runner_scope(good)
+            finally:
+                root.chmod(0o700)
             fixture.chmod(0o755)
             with self.assertRaises(ValueError):
                 runner_scope(good)
