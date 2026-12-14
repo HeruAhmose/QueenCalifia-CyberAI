@@ -1,5 +1,7 @@
 """Offline memory-policy tests. Never modifies host swap settings."""
+import importlib.util
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -7,6 +9,11 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "edge"))
 import backup_resource_policy as M
+
+SPEC = importlib.util.spec_from_file_location(
+    "adapter", Path(__file__).resolve().parents[1] / "edge/encrypt-backup-pq.py")
+A = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(A)
 
 EMPTY = "Filename Type Size Used Priority\n"
 GOOD = "MemTotal: 4194304 kB\nMemAvailable: 3145728 kB\nSwapTotal: 0 kB\n"
@@ -66,6 +73,61 @@ class ResourcePolicyContract(unittest.TestCase):
                 p.rename(base / "previous")
                 p.write_bytes(b"replacement")
                 self.assertEqual(stream.read(), b"original")
+
+    def test_producer_descriptor_and_virtualenv_argv_identity(self):
+        command = [sys.executable, "-c", "import sys; print(sys.executable)"]
+        with A.producer_executable(command) as fd:
+            result = subprocess.check_output(command,
+                                             executable="/proc/self/fd/" + str(fd),
+                                             pass_fds=(fd,), text=True, timeout=10)
+            self.assertEqual(Path(result.strip()), Path(sys.executable))
+        with self.assertRaises(OSError):
+            os.fstat(fd)
+
+    def test_untrusted_or_privileged_producer_target_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            item = root / "candidate"
+            item.write_bytes(b"not executed")
+            for mode in (0o600, 0o777, 0o4755, 0o2755):
+                item.chmod(mode)
+                with self.subTest(mode=mode), self.assertRaises(A.PolicyError):
+                    with A.producer_executable([str(item)]):
+                        self.fail("unsafe executable accepted")
+            item.chmod(0o700)
+            root.chmod(0o777)
+            try:
+                with self.assertRaises(A.PolicyError):
+                    with A.producer_executable([str(item)]):
+                        self.fail("writable ancestor accepted")
+            finally:
+                root.chmod(0o700)
+            for command in ([], ["relative"], [str(root / ".." / root.name / "candidate")]):
+                with self.subTest(command=command), self.assertRaises(A.PolicyError):
+                    with A.producer_executable(command):
+                        self.fail("unsafe executable path accepted")
+
+    def test_output_parent_descriptor_rejects_symlink_and_existing_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            out = root / "new.age"
+            with A.private_output_parent(out) as fd:
+                self.assertTrue(os.path.samestat(os.fstat(fd), root.stat()))
+            self.assertFalse(out.exists())
+            existing = root / "existing.age"
+            existing.write_bytes(b"preserve")
+            with self.assertRaises(A.PolicyError):
+                with A.private_output_parent(existing):
+                    self.fail("existing output accepted")
+            self.assertEqual(existing.read_bytes(), b"preserve")
+            sub = root / "child"
+            sub.mkdir(mode=0o700)
+            alias = root / "alias"
+            alias.symlink_to(sub, target_is_directory=True)
+            with self.assertRaises(A.PolicyError):
+                with A.private_output_parent(alias / "bad.age"):
+                    self.fail("symlink output parent accepted")
+            self.assertFalse((sub / "bad.age").exists())
 
     def test_no_swap_and_headroom(self):
         self.assertEqual(M.check_memory(GOOD, EMPTY, M.GIB)["MemAvailable"], 3 * M.GIB)

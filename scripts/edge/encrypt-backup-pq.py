@@ -89,8 +89,11 @@ def private_output_parent(output):
     require(output.is_absolute() and output.name.endswith(".age"),
             "absolute .age output path required")
     parent = output.parent
-    require(parent.resolve(strict=True) == parent, "symlink or noncanonical output parent")
-    fd = resources.open_trusted_directory(parent, readable=True)
+    # Apply the existing no-follow descriptor walk before any path lookup.
+    try:
+        fd = resources.open_trusted_directory(parent, readable=True)
+    except (resources.PathPolicyError, OSError):
+        raise PolicyError("untrusted output parent") from None
     try:
         st = os.fstat(fd)
         require(stat.S_ISDIR(st.st_mode) and st.st_uid == os.geteuid()
@@ -115,20 +118,47 @@ def publish_candidate(candidate, output, parent_fd):
     os.fsync(parent_fd)
 
 
+@contextmanager
+def producer_executable(command):
+    """Pin a trusted executable target; operator argv is still trusted."""
+    require(bool(command), "producer executable required")
+    requested = Path(command[0])
+    require(requested.is_absolute() and ".." not in requested.parts,
+            "absolute non-traversing producer executable required")
+    # System /bin aliases and virtualenv Python symlinks are supported.
+    # Validate the resolved target's ancestors and pin its regular inode.
+    # Alias provenance and arbitrary producer arguments remain operator policy.
+    try:
+        canonical = requested.resolve(strict=True)
+        fd = resources.open_trusted_regular(canonical)
+    except (resources.PathPolicyError, OSError, RuntimeError):
+        raise PolicyError("untrusted producer executable") from None
+    try:
+        mode = os.fstat(fd).st_mode
+        require(bool(mode & 0o111) and not mode & (stat.S_ISUID | stat.S_ISGID),
+                "nonexecutable or set-id producer denied")
+        yield fd
+    finally:
+        os.close(fd)
+
+
 def encrypt(output, command, timeout_seconds=1200):
     require(1 <= timeout_seconds <= 1800, "invalid pipeline timeout")
     require(os.geteuid() != 0 and os.getuid() == os.geteuid()
             and os.getgid() == os.getegid(), "unprivileged non-setid backup account required")
     # Trusted operator producer contract, not a user-facing command dispatcher.
-    require(command and os.path.isabs(command[0]), "absolute producer executable required")
-    with private_output_parent(output) as parent_fd:
+    with private_output_parent(output) as parent_fd, producer_executable(command) as producer_fd:
         env = toolchain()
         anchored = Path("/proc/self/fd") / str(parent_fd)
         with tempfile.TemporaryDirectory(prefix=".pq-candidate-", dir=anchored) as work:
             candidate = Path(work) / "archive.age"
             # Do not publish on either producer or encryptor failure.
             with candidate.open("xb") as dest:
-                with subprocess.Popen(command, stdout=subprocess.PIPE, shell=False) as producer:
+                # Preserve argv[0] (including virtualenv identity) but execute
+                # the already validated inode, not a reopened pathname.
+                with subprocess.Popen(command, executable="/proc/self/fd/" + str(producer_fd),
+                                      pass_fds=(producer_fd,), stdout=subprocess.PIPE,
+                                      shell=False) as producer:
                     try:
                         result = subprocess.run(
                             [str(ROOT / "age"), "-R", str(ROOT / PUBLIC)],
