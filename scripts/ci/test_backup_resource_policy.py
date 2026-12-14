@@ -74,15 +74,21 @@ class ResourcePolicyContract(unittest.TestCase):
                 p.write_bytes(b"replacement")
                 self.assertEqual(stream.read(), b"original")
 
-    def test_producer_descriptor_and_virtualenv_argv_identity(self):
-        command = [sys.executable, "-c", "import sys; print(sys.executable)"]
-        with A.producer_executable(command) as fd:
-            result = subprocess.check_output(command,
-                                             executable="/proc/self/fd/" + str(fd),
-                                             pass_fds=(fd,), text=True, timeout=10)
-            self.assertEqual(Path(result.strip()), Path(sys.executable))
-        with self.assertRaises(OSError):
-            os.fstat(fd)
+    def test_producer_descriptor_preserves_python_argv_identity(self):
+        # This offline test precedes the existing hosted-runner /opt
+        # ownership hardening step. Use the protected distro interpreter
+        # and a private synthetic alias rather than trusting toolcache.
+        with tempfile.TemporaryDirectory() as tmp:
+            alias = Path(tmp).resolve() / "python"
+            alias.symlink_to("/usr/bin/python3")
+            command = [str(alias), "-c", "import sys; print(sys.executable)"]
+            with A.producer_executable(command) as fd:
+                result = subprocess.check_output(command,
+                                                 executable="/proc/self/fd/" + str(fd),
+                                                 pass_fds=(fd,), text=True, timeout=10)
+                self.assertEqual(Path(result.strip()), alias)
+            with self.assertRaises(OSError):
+                os.fstat(fd)
 
     def test_untrusted_or_privileged_producer_target_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
