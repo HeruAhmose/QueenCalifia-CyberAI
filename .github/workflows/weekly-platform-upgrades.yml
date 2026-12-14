@@ -4,10 +4,13 @@ on:
   schedule:
     - cron: "0 4 * * 1" # Mondays 04:00 UTC
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/weekly-platform-upgrades.yml"
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   bump-versions:
@@ -17,6 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Read canonical tool versions
         id: versions
@@ -45,8 +49,7 @@ jobs:
         id: bump
         run: |
           set -euo pipefail
-          chmod +x scripts/bootstrap/bump_versions.sh
-          out="$(scripts/bootstrap/bump_versions.sh scripts/bootstrap/versions.env)"
+          out="$(bash scripts/bootstrap/bump_versions.sh scripts/bootstrap/versions.env)"
           echo "result=$out" >> "$GITHUB_OUTPUT"
           git status --porcelain
 
@@ -74,18 +77,31 @@ jobs:
           QC_INSTALL_CLUSTER_ISSUERS: "0"
         run: |
           set -euo pipefail
-          chmod +x scripts/bootstrap/bootstrap_cluster.sh
-          scripts/bootstrap/bootstrap_cluster.sh
+          bash scripts/bootstrap/bootstrap_cluster.sh
 
-      - name: Open PR with bumps
+      - name: Stage tested chart upgrade for human review
         if: steps.bump.outputs.result == 'UPDATED'
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1
-        with:
-          commit-message: "chore(platform): bump pinned Helm chart versions"
-          title: "chore(platform): bump pinned Helm chart versions"
-          body: |
-            Automated weekly bump of pinned Helm chart versions in scripts/bootstrap/versions.env.
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only)" = scripts/bootstrap/versions.env
+          git diff --cached --quiet
+          git diff --check
+          out="$RUNNER_TEMP/qc-platform-upgrade-review"
+          mkdir -m 0700 "$out"
+          cp scripts/bootstrap/versions.env "$out/versions.env"
+          git rev-parse HEAD > "$out/base-commit.txt"
+          git diff --no-ext-diff --binary -- scripts/bootstrap/versions.env > "$out/versions.patch"
+          test -s "$out/versions.patch"
+          (cd "$out" && sha256sum base-commit.txt versions.env versions.patch > SHA256SUMS)
+          echo "QC_PLATFORM_UPGRADE_REVIEW_ARTIFACT=READY"
+          echo "Tested chart update retained for human review; no repository write attempted." >> "$GITHUB_STEP_SUMMARY"
 
-            Includes a kind bootstrap smoke test of core components using the canonical kubectl and Helm pins.
-          branch: "chore/bump-platform-versions"
-          delete-branch: true
+      - name: Retain tested review artifact
+        if: steps.bump.outputs.result == 'UPDATED'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qc-platform-upgrade-review
+          path: ${{ runner.temp }}/qc-platform-upgrade-review/
+          if-no-files-found: error
+          retention-days: 14
