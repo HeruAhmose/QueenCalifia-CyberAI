@@ -8,7 +8,7 @@ import sys
 # Reuse the production candidate's Linux descriptor-walk policy rather
 # than resolve environment-supplied paths before checking their authority.
 sys.path.insert(0, str(Path(__file__).absolute().parents[1] / "edge"))
-from backup_resource_policy import open_trusted_directory, PathPolicyError
+from backup_resource_policy import open_trusted_directory, open_trusted_regular, PathPolicyError
 
 
 def require(ok, message):
@@ -64,6 +64,31 @@ def runner_scope(env):
     # The runner and same-UID processes remain trusted. This validation
     # is not a persistent filesystem capability or remote attestation.
     return name, port, root / candidate.name, run_id
+
+
+def read_disposable_identity(fixture):
+    """Read only the synthetic CI identity from the validated fixture root."""
+    require(re.fullmatch(r"pq-test\.[A-Za-z0-9]{8}", fixture.name),
+            "invalid disposable identity scope")
+    try:
+        fd = open_trusted_regular(fixture / "identity.txt")
+        with os.fdopen(fd, "rb") as stream:
+            before = os.fstat(stream.fileno())
+            require(before.st_uid == os.getuid()
+                    and stat.S_IMODE(before.st_mode) == 0o600
+                    and 0 < before.st_size <= 8192,
+                    "private bounded CI identity required")
+            raw = stream.read(8193)
+            after = os.fstat(stream.fileno())
+            require(len(raw) == before.st_size and
+                    (after.st_size, after.st_mtime_ns, after.st_ctime_ns,
+                     after.st_uid, after.st_mode) ==
+                    (before.st_size, before.st_mtime_ns, before.st_ctime_ns,
+                     before.st_uid, before.st_mode),
+                    "CI identity changed while reading")
+            return raw
+    except (PathPolicyError, OSError):
+        raise ValueError("untrusted disposable identity") from None
 
 
 def check_container(rows, name, port, run_id):

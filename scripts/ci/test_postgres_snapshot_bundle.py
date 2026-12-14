@@ -15,7 +15,7 @@ import unittest
 import zipfile
 
 import psycopg
-from pq_ci_scope import runner_scope, check_container
+from pq_ci_scope import runner_scope, check_container, read_disposable_identity
 
 PATH = Path(__file__).resolve().parents[1] / "edge/produce-postgres-snapshot.py"
 SPEC = importlib.util.spec_from_file_location("snapshot_producer", PATH)
@@ -112,21 +112,25 @@ class RealSnapshotContract(unittest.TestCase):
         target = NonSeekable()
         with connect() as c:
             M.bundle_snapshot(c, dump, target)
-        with tempfile.TemporaryDirectory(dir=TEST_ROOT) as work:
+        # All command arguments referring to scratch files originate in a
+        # new private directory, independent of the environment fixture path.
+        # Only the disposable CI identity is read through the trusted-file
+        # policy. The synthetic plaintext bundle travels through stdin.
+        with tempfile.TemporaryDirectory(prefix="qc-pg-snapshot-", dir="/tmp") as work:
             d = Path(work)
             raw = target.buffer.getvalue()
-            plain = d / "fixture.zip"
-            plain.write_bytes(raw)  # synthetic test only
+            identity = d / "identity.txt"
+            fd = os.open(identity, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(read_disposable_identity(TEST_ROOT))
             encrypted = d / "fixture.age"
             adapter = PATH.with_name("encrypt-backup-pq.py")
             verifier = PATH.with_name("verify-postgres-snapshot.py")
             subprocess.run([sys.executable, str(adapter), "--output", str(encrypted),
-                            "--", "/usr/bin/cat", str(plain)], check=True, timeout=60)
-            plain.unlink()
+                            "--", "/usr/bin/cat"], input=raw, check=True, timeout=60)
             sha = hashlib.sha256(encrypted.read_bytes()).hexdigest()
             cmd = [sys.executable, str(verifier), "--archive", str(encrypted),
-                   "--identity", str(TEST_ROOT / "identity.txt"),
-                   "--sha256", sha, "--emit-dump"]
+                   "--identity", str(identity), "--sha256", sha, "--emit-dump"]
             result = subprocess.run(cmd, check=True, capture_output=True, timeout=60)
             with zipfile.ZipFile(io.BytesIO(raw)) as z:
                 expected = json.loads(z.read("public-manifest.json"))

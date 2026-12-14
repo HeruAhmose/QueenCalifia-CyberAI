@@ -3,7 +3,7 @@ import copy
 from pathlib import Path
 import tempfile
 import unittest
-from pq_ci_scope import runner_scope, check_container
+from pq_ci_scope import runner_scope, check_container, read_disposable_identity
 
 
 class AuthorityContract(unittest.TestCase):
@@ -61,6 +61,34 @@ class AuthorityContract(unittest.TestCase):
             fixture.chmod(0o755)
             with self.assertRaises(ValueError):
                 runner_scope(good)
+
+    def test_disposable_identity_read_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve() / "pq-test.Synth123"
+            root.mkdir(mode=0o700)
+            identity = root / "identity.txt"
+            identity.write_bytes(b"synthetic fixture only")
+            identity.chmod(0o600)
+            self.assertEqual(read_disposable_identity(root), b"synthetic fixture only")
+            for mode in (0o644, 0o666):
+                identity.chmod(mode)
+                with self.subTest(mode=mode), self.assertRaises(ValueError):
+                    read_disposable_identity(root)
+            identity.chmod(0o600)
+            for data in (b"", b"x" * 8193):
+                identity.write_bytes(data)
+                with self.subTest(size=len(data)), self.assertRaises(ValueError):
+                    read_disposable_identity(root)
+            identity.unlink()
+            other = root / "other"
+            other.write_bytes(b"synthetic fixture only")
+            other.chmod(0o600)
+            identity.symlink_to(other)
+            with self.assertRaises(ValueError):
+                read_disposable_identity(root)
+            identity.unlink()
+            with self.assertRaises(ValueError):
+                read_disposable_identity(root)
 
     def test_container_binding(self):
         good = {"Name": "/qc-snapshot-ci-123-2", "Id": "a"*64, "State": {"Running": True},
