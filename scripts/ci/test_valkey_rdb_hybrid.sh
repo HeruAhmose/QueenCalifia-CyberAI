@@ -41,7 +41,11 @@ test "$(cli SET qc:synthetic:rdb verified)" = OK
 test "$(cli DBSIZE)" = 1
 adapter=scripts/edge/encrypt-backup-pq.py
 producer="$PWD/scripts/edge/produce-valkey-rdb.py"
-python "$adapter" --output "$work/valkey.age" -- "$(command -v python)" "$producer" --image-id "$pinned"
+# This standard-library-only producer does not need the hosted toolcache.
+# Use the distro interpreter for both processes; do not relax executable trust.
+# Drop the setup-python loader path for this isolated system-Python invocation.
+producer_python=/usr/bin/python3
+env -u LD_LIBRARY_PATH "$producer_python" "$adapter" --output "$work/valkey.age" -- "$producer_python" "$producer" --image-id "$pinned"
 AGE_PQC_REQUIRED=YES /opt/queen-califia-tools/age-v1.4.0/age -d -i "$work/identity.txt" "$work/valkey.age" > "$work/valkey-ci.rdb"
 test "$(head -c 5 "$work/valkey-ci.rdb")" = REDIS
 sudo install -d -m 0750 -o 10001 -g 10001 "$work/valkey-restore"
@@ -57,7 +61,7 @@ test "$(docker exec "$restore_id" valkey-cli --raw GET qc:synthetic:rdb)" = veri
 test "$(docker exec "$restore_id" valkey-cli --raw DBSIZE)" = 1
 test "$(cli GET qc:synthetic:rdb)" = verified
 test "$(cli DBSIZE)" = 1
-if python "$adapter" --output "$work/valkey-bad.age" -- "$(command -v python)" "$producer" --image-id "sha256:$(printf '%064d' 0)"; then exit 1; fi
+if env -u LD_LIBRARY_PATH "$producer_python" "$adapter" --output "$work/valkey-bad.age" -- "$producer_python" "$producer" --image-id "sha256:$(printf '%064d' 0)"; then exit 1; fi
 test ! -e "$work/valkey-bad.age"
 test -z "$(docker ps -a --filter 'label=org.queen-califia.rdb-candidate' --format '{{.Names}}')"
 sudo rm -f "$work/valkey-restore/dump.rdb"
