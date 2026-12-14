@@ -163,6 +163,35 @@ class DeliveryContract(unittest.TestCase):
             with self.assertRaises(M.PolicyError):
                 M.require_closed()
 
+    def test_private_path_walk_never_resolves_untrusted_input(self):
+        target = self.root / "target"
+        target.mkdir(mode=0o700)
+        credential = target / "credential"
+        self.write(credential, b"synthetic")
+        directory_link = self.root / "directory-link"
+        directory_link.symlink_to(target, target_is_directory=True)
+        file_link = target / "file-link"
+        file_link.symlink_to(credential)
+        traversal = target / ".." / "target"
+        with patch.object(Path, "resolve", side_effect=AssertionError("unsafe path resolution")):
+            self.assertEqual(M.directory(target), target)
+            self.assertEqual(M.private_file(credential, 4096), b"synthetic")
+            for path in (directory_link, traversal, Path("relative"), self.root / "absent"):
+                with self.subTest(directory=path), self.assertRaises(M.PolicyError):
+                    M.directory(path)
+            for path in (directory_link / "credential", file_link, traversal / "credential",
+                         Path("relative"), target / "absent", target):
+                with self.subTest(file=path), self.assertRaises(M.PolicyError):
+                    M.private_file(path, 4096)
+            target.chmod(0o777)
+            try:
+                with self.assertRaises(M.PolicyError):
+                    M.directory(target)
+                with self.assertRaises(M.PolicyError):
+                    M.private_file(credential, 4096)
+            finally:
+                target.chmod(0o700)
+
     def test_operational_live_delivery_denied_before_config(self):
         argv = ["delivery", "--config", "unused", "--capture", "unused",
                 "--capture-manifest-sha256", "0"*64, "--evidence-root", "unused",

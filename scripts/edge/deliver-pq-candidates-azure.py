@@ -55,9 +55,12 @@ def digest(path):
 
 
 def directory(path):
-    require(path.is_absolute() and path.resolve(strict=True) == path,
-            "canonical directory required")
-    fd = adapter.resources.open_trusted_directory(path)
+    # The descriptor walk rejects traversal, symlinks and unsafe ancestors.
+    # Do not resolve an operator-supplied path before applying that policy.
+    try:
+        fd = adapter.resources.open_trusted_directory(path)
+    except (adapter.resources.PathPolicyError, OSError):
+        raise PolicyError("canonical trusted directory required") from None
     try:
         s = os.fstat(fd)
         require(stat.S_ISDIR(s.st_mode) and s.st_uid == os.getuid()
@@ -108,9 +111,12 @@ def require_live_scope(cfg, synthetic):
 
 
 def private_file(path, limit, modes=(0o600,)):
-    require(path.is_absolute() and path.resolve(strict=True) == path,
-            "canonical private file required")
-    fd = adapter.resources.open_trusted_regular(path)
+    # Pin and validate the inode via the trusted descriptor walk, rather
+    # than following an unvalidated path with resolve() first.
+    try:
+        fd = adapter.resources.open_trusted_regular(path)
+    except (adapter.resources.PathPolicyError, OSError):
+        raise PolicyError("canonical trusted private file required") from None
     with os.fdopen(fd, "rb") as f:
         s = os.fstat(f.fileno())
         require(stat.S_ISREG(s.st_mode) and s.st_uid == os.getuid()
