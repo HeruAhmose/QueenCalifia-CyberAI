@@ -56,7 +56,7 @@ class CDP {
       returnByValue: true,
     });
     if (result.exceptionDetails) {
-      throw new Error(result.exceptionDetails.text || "evaluation failed");
+      throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text || "evaluation failed");
     }
     return result.result.value;
   }
@@ -135,9 +135,11 @@ try {
   for (const viewport of [{ name: "desktop", width: 1440, height: 1000 }, { name: "mobile", width: 390, height: 844 }]) {
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: viewport.name === "mobile" });
     await cdp.send("Page.navigate", { url: BASE });
-    let evidence;
-    for (let attempt = 0; attempt < 50; attempt++) {
+    let evidence = { ready: false };
+    for (let attempt = 0; attempt < 80; attempt++) {
+      await sleep(150);
       evidence = await cdp.eval(`(() => {
+        if (!document.documentElement || document.readyState !== "complete" || location.href !== ${JSON.stringify(BASE)}) return { ready: false };
         const art = document.querySelector('[data-qc-threshold-art]');
         const label = document.querySelector('[data-qc-threshold-provenance]');
         const portrait = document.querySelector('[data-qc-sovereign-portrait] img');
@@ -147,15 +149,16 @@ try {
           const r = el.getBoundingClientRect();
           return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
         };
-        return { loaded: art?.complete && art.naturalWidth === 1672 && art.naturalHeight === 941, portrait: portrait?.complete && portrait.naturalWidth > 0 && portrait.src.includes('/qc-assets/idle_avatar'), disclosure: label?.textContent.includes('Not an operational command center'), captionClear: clear(label), actionClear: clear(button), sound: document.querySelector('[data-qc-sound]')?.dataset.qcSound, overflow: document.documentElement.scrollWidth-document.documentElement.clientWidth };
+        return { ready: true, loaded: art?.complete && art.naturalWidth === 1672 && art.naturalHeight === 941, portrait: portrait?.complete && portrait.naturalWidth > 0 && portrait.src.includes('/qc-assets/idle_avatar'), disclosure: label?.textContent.includes('Not an operational command center'), captionClear: clear(label), actionClear: clear(button), sound: document.querySelector('[data-qc-sound]')?.dataset.qcSound, overflow: document.documentElement.scrollWidth-document.documentElement.clientWidth };
       })()`);
       if (evidence.loaded && evidence.portrait && evidence.captionClear && evidence.actionClear) break;
       await sleep(100);
     }
     thresholdEvidence.push({ ...viewport, ...evidence });
+    await fs.writeFile("qc-threshold-evidence.json", JSON.stringify(thresholdEvidence, null, 2));
     const capture = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
     await fs.writeFile(`qc-threshold-${viewport.name}.png`, Buffer.from(capture.data, "base64"));
-    if (!evidence.loaded || !evidence.portrait || !evidence.disclosure || !evidence.captionClear || !evidence.actionClear || evidence.sound !== "off" || evidence.overflow > 1) {
+    if (!evidence.ready || !evidence.loaded || !evidence.portrait || !evidence.disclosure || !evidence.captionClear || !evidence.actionClear || evidence.sound !== "off" || evidence.overflow > 1) {
       throw new Error(`threshold visual contract failed ${JSON.stringify(evidence)}`);
     }
   }

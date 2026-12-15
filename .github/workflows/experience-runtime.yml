@@ -84,6 +84,7 @@ jobs:
           name: qc-sovereign-twelve-threshold
           path: |
             frontend/qc-threshold-*.png
+            frontend/qc-threshold-evidence.json
             frontend/qc-experience-audit.json
           if-no-files-found: warn
           retention-days: 7
