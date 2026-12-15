@@ -19,7 +19,7 @@ class AuthorityContract(unittest.TestCase):
     def test_runner_binding_and_fixture_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            fixture = root / "pq-test.Synth123"
+            fixture = root / "pq-test.123-2"
             fixture.mkdir(mode=0o700)
             good = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
                     "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2",
@@ -38,16 +38,25 @@ class AuthorityContract(unittest.TestCase):
                     validated_scope({**good, **bad})
             # Reject paths outside the runner root and wrong fixture names
             # before filesystem access (including a nonexistent target).
-            for path in (root / "nested" / "pq-test.Abcd1234",
-                         root.parent / "pq-test.Abcd1234",
-                         root / "pq-test.too-short",
-                         root / "pq-test.Abcd1234" / ".." / "pq-test.Synth123"):
+            stale = root / "pq-test.123-1"
+            stale.mkdir(mode=0o700)
+            for path in (root / "nested" / "pq-test.123-2",
+                         root.parent / "pq-test.123-2",
+                         stale, root / "pq-test.124-2",
+                         root / "other" / ".." / "pq-test.123-2"):
+
                 with self.subTest(path=path), self.assertRaises(ValueError):
                     validated_scope({**good, "QC_TEST_DIR": str(path)})
-            symlink = root / "pq-test.Link1234"
-            symlink.symlink_to(fixture, target_is_directory=True)
-            with self.assertRaises(ValueError):
-                validated_scope({**good, "QC_TEST_DIR": str(symlink)})
+            # The exact expected basename must not be accepted as a symlink.
+            original = root / "original-fixture"
+            fixture.rename(original)
+            fixture.symlink_to(original, target_is_directory=True)
+            try:
+                with self.assertRaises(ValueError):
+                    validated_scope(good)
+            finally:
+                fixture.unlink()
+                original.rename(fixture)
             root.chmod(0o777)
             try:
                 with self.assertRaises(ValueError):
@@ -77,7 +86,7 @@ class AuthorityContract(unittest.TestCase):
 
     def test_disposable_identity_read_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve() / "pq-test.Synth123"
+            root = Path(tmp).resolve() / "pq-test.123-2"
             root.mkdir(mode=0o700)
             identity = root / "identity.txt"
             identity.write_bytes(b"synthetic fixture only")

@@ -133,10 +133,18 @@ def open_trusted_regular_at(parent, name):
     The caller must establish ancestor trust before obtaining parent.
     Pin and check the leaf before the first read-open, including special files.
     """
-    path_require(isinstance(name, str) and bool(name) and name not in (".", "..")
-                 and "/" not in name and "\x00" not in name,
-                 "single regular input component required")
-    path_require(stat.S_ISDIR(os.fstat(parent).st_mode), "directory descriptor required")
+    if (not isinstance(name, str) or not name or name in (".", "..")
+            or "/" in name or "\x00" in name):
+        raise PathPolicyError("single regular input component required")
+    parent_stat = os.fstat(parent)
+    path_require(stat.S_ISDIR(parent_stat.st_mode)
+                 and parent_stat.st_uid in (0, os.geteuid()),
+                 "trusted directory descriptor required")
+    # The caller already validated ancestry (including the exact sticky
+    # scratch exception). Recheck the live parent for permission changes.
+    sticky_root = parent_stat.st_uid == 0 and bool(parent_stat.st_mode & stat.S_ISVTX)
+    path_require(not parent_stat.st_mode & 0o022 or sticky_root,
+                 "writable input parent rejected")
     pin = os.open(name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
     try:
         st = os.fstat(pin)

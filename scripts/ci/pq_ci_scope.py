@@ -25,9 +25,11 @@ def runner_scope(env):
             "hosted GitHub Actions runner required")
     run = env.get("GITHUB_RUN_ID", "")
     attempt = env.get("GITHUB_RUN_ATTEMPT", "")
-    require(re.fullmatch(r"[1-9][0-9]{0,19}", run) and
-            re.fullmatch(r"[1-9][0-9]{0,9}", attempt), "invalid workflow identity")
-    run_id = run + "-" + attempt
+    if not (re.fullmatch(r"[1-9][0-9]{0,19}", run)
+            and re.fullmatch(r"[1-9][0-9]{0,9}", attempt)):
+        raise ValueError("invalid workflow identity")
+    # Reconstruct names from numeric run identity, never from a supplied path.
+    run_id = f"{int(run)}-{int(attempt)}"
     name = "qc-snapshot-ci-" + run_id
     require(env.get("QC_CI_PG_CONTAINER") == name, "container name not bound to run")
     raw_port = env.get("QC_CI_PG_PORT", "")
@@ -36,11 +38,10 @@ def runner_scope(env):
     require(port <= 65535, "invalid loopback port")
     root = Path(env.get("RUNNER_TEMP", ""))
     candidate = Path(env.get("QC_TEST_DIR", ""))
-    # Check lexical containment and the exact mktemp naming contract before
-    # touching the candidate on disk; never resolve an arbitrary fixture path.
+    fixture_name = "pq-test." + run_id
+    # Bind the fixture to this run and attempt, not just a plausible basename.
     require(root.is_absolute() and candidate.is_absolute()
-            and candidate.parent == root
-            and re.fullmatch(r"pq-test\.[A-Za-z0-9]{8}", candidate.name),
+            and candidate == root / fixture_name,
             "invalid disposable fixture root")
     try:
         root_fd = open_trusted_directory(root)
@@ -51,7 +52,7 @@ def runner_scope(env):
                     "runner temp ownership or mode mismatch")
             # Open the fixture relative to the validated root, not by a
             # second absolute lookup. Reject symlinks at the final component.
-            fixture_fd = os.open(candidate.name, os.O_PATH | os.O_DIRECTORY |
+            fixture_fd = os.open(fixture_name, os.O_PATH | os.O_DIRECTORY |
                                  os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=root_fd)
             try:
                 st = os.fstat(fixture_fd)

@@ -73,7 +73,10 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          work="$(mktemp -d "$RUNNER_TEMP/pq-test.XXXXXXXX")"
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]{0,19}$ && "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]{0,9}$ ]]
+          work="$RUNNER_TEMP/pq-test.$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          # Exclusive creation: a pre-existing directory is a failure, not a reusable fixture.
+          mkdir -m 0700 -- "$work"
           echo "QC_TEST_DIR=$work" >> "$GITHUB_ENV"
           curl --fail --location --proto '=https' https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz -o "$work/release.tar.gz"
           echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  $work/release.tar.gz" | sha256sum -c -
@@ -177,8 +180,11 @@ jobs:
         if: always()
         shell: bash
         run: |
-          if [[ -n "${QC_TEST_DIR:-}" && "$QC_TEST_DIR" == "$RUNNER_TEMP"/pq-test.* ]]; then
-            rm -rf -- "$QC_TEST_DIR"
+          if [[ "${GITHUB_RUN_ID:-}" =~ ^[1-9][0-9]{0,19}$ && "${GITHUB_RUN_ATTEMPT:-}" =~ ^[1-9][0-9]{0,9}$ ]]; then
+            expected="$RUNNER_TEMP/pq-test.$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            if [[ "${QC_TEST_DIR:-}" == "$expected" && -d "$expected" && ! -L "$expected" ]]; then
+              rm -rf -- "$expected"
+            fi
           fi
 
   windows-evidence-observation-contract:
