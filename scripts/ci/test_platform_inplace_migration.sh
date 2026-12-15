@@ -78,7 +78,6 @@ migrated="$RUNNER_TEMP/qc-migrated-image-updater.yaml"
 sed 's/YOUR_ORG/dummy/g' k8s/argocd/image-updater-queen-califia-staging.yaml > "$legacy"
 grep -Fx '  namespace: argocd-image-updater' "$legacy"
 grep -Fx '  namespace: argocd' "$legacy"
-kubectl create --dry-run=server --validate=strict -f "$legacy" -o name > "$root/baseline-image-updater-admission.txt"
 # Existing-release migration must not rely on stale CRDs. Prepare a fixture
 # with metadata.namespace aligned to Applications and spec.namespace removed.
 python3 - "$legacy" "$migrated" <<'PY'
@@ -89,6 +88,20 @@ assert s.count("  namespace: argocd\n") == 1
 s = s.replace("  namespace: argocd\n", "").replace("  namespace: argocd-image-updater\n", "  namespace: argocd\n")
 pathlib.Path(sys.argv[2]).write_text(s)
 PY
+# Observed baseline already rejects spec.namespace. Require the specific
+# schema error at BOTH phases, not just a generic command failure.
+check_image_updater_admission() {
+  local phase="$1"
+  if kubectl create --dry-run=server --validate=strict -f "$legacy" -o name > "$root/$phase-legacy-image-updater-admission.txt" 2>&1; then
+    echo "QC_IMAGE_UPDATER_LEGACY_NAMESPACE=UNEXPECTED_ACCEPTANCE:$phase"
+    return 1
+  fi
+  grep -Ei 'strict decoding error.*unknown field.*spec[.]namespace' "$root/$phase-legacy-image-updater-admission.txt"
+  kubectl create --dry-run=server --validate=strict -f "$migrated" -o name > "$root/$phase-migrated-image-updater-admission.txt" 2>&1
+  grep -Fx 'imageupdater.argocd-image-updater.argoproj.io/queen-califia-staging' "$root/$phase-migrated-image-updater-admission.txt"
+  echo "QC_IMAGE_UPDATER_NAMESPACE_ADMISSION=PASS:$phase"
+}
+check_image_updater_admission before
 # Explicit upgrades of existing releases, not upgrade --install.
 helm upgrade cert-manager jetstack/cert-manager -n cert-manager --version v1.21.3 --set crds.enabled=true --wait --timeout 10m
 kubectl -n cert-manager rollout status deploy/cert-manager --timeout=10m
@@ -98,15 +111,7 @@ kubectl -n argocd rollout status deploy/argocd-server --timeout=10m
 helm upgrade argocd-image-updater argo/argocd-image-updater -n argocd-image-updater --version 1.5.3 --wait --timeout 10m
 kubectl -n argocd-image-updater rollout status deployment -l app.kubernetes.io/instance=argocd-image-updater --timeout=10m
 snapshot after
-# Refuse promotion if the installed CRD still admits the removed field. The
-# migrated fixture must pass strict server admission; neither is persisted.
-if kubectl create --dry-run=server --validate=strict -f "$legacy" -o name > "$root/legacy-image-updater-admission.txt" 2>&1; then
-  echo QC_IMAGE_UPDATER_LEGACY_NAMESPACE=STILL_ACCEPTED
-  exit 1
-fi
-grep -Ei 'unknown field.*spec.namespace|strict decoding error.*spec.namespace' "$root/legacy-image-updater-admission.txt"
-kubectl create --dry-run=server --validate=strict -f "$migrated" -o name > "$root/migrated-image-updater-admission.txt"
-echo QC_IMAGE_UPDATER_NAMESPACE_ADMISSION=PASS
+check_image_updater_admission after
 fixture_identity > "$root/after-fixture-uids.txt"
 cmp "$root/before-fixture-uids.txt" "$root/after-fixture-uids.txt"
 kubectl -n qc-migration-fixture wait certificate/migration-cert --for=condition=Ready --timeout=180s
@@ -119,10 +124,20 @@ before = {r["name"]: r for r in json.loads((p/"before-crds.json").read_text())}
 after = {r["name"]: r for r in json.loads((p/"after-crds.json").read_text())}
 assert before and all(n in after and after[n]["uid"] == r["uid"] for n,r in before.items()), "CRD identity lost"
 assert all(set(r["storedVersions"]) <= {v["name"] for v in after[n]["spec"]["versions"]} for n,r in before.items()), "stored version removed"
-releases = {r["name"]: r for r in json.loads((p/"after-releases.json").read_text())}
-for name, chart in {"cert-manager":"cert-manager-v1.21.3","argocd":"argo-cd-10.20.12","argocd-image-updater":"argocd-image-updater-1.5.3","ingress-nginx":"ingress-nginx-4.15.1"}.items():
-    r = releases[name]
-    assert r["status"] == "deployed" and r["chart"] == chart, (name, r["chart"], r["status"])
+for phase, expected in {
+    "before": {"cert-manager":("cert-manager-v1.21.1","v1.21.1"),"argocd":("argo-cd-10.4.0","v3.5.1"),"argocd-image-updater":("argocd-image-updater-1.2.4","v1.2.2"),"ingress-nginx":("ingress-nginx-4.15.1","1.15.1")},
+    "after": {"cert-manager":("cert-manager-v1.21.3","v1.21.3"),"argocd":("argo-cd-10.20.12","v3.6.6"),"argocd-image-updater":("argocd-image-updater-1.5.3","v1.5.1"),"ingress-nginx":("ingress-nginx-4.15.1","1.15.1")},
+}.items():
+    releases = {r["name"]: r for r in json.loads((p/f"{phase}-releases.json").read_text())}
+    for name, (chart, app) in expected.items():
+        r = releases[name]
+        assert r["status"] == "deployed" and r["chart"] == chart and r["app_version"] == app, (phase, name, r["chart"], r["app_version"], r["status"])
+    crds = before if phase == "before" else after
+    image_crd = crds["imageupdaters.argocd-image-updater.argoproj.io"]
+    for version in image_crd["spec"]["versions"]:
+        if version["served"]:
+            fields = version["schema"]["openAPIV3Schema"]["properties"]["spec"]["properties"]
+            assert "namespace" not in fields, (phase, version["name"], "legacy namespace present")
 report = {"baseline_crds":len(before), "candidate_crds":len(after), "changed_specs":[n for n in before if before[n]["spec"] != after[n]["spec"]], "fixture_uid_retention":True, "production_authorization":False, "rollback_certified":False, "image_updater_behavior_certified":False}
 (p/"migration-summary.json").write_text(json.dumps(report,indent=2)+"\n")
 PY
