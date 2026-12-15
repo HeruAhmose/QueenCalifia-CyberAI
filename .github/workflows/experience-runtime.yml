@@ -77,6 +77,18 @@ jobs:
           node scripts/audit-experience-runtime.mjs
           cat qc-experience-audit.json
 
+      - name: Retain Sovereign Twelve visual evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qc-sovereign-twelve-threshold
+          path: |
+            frontend/qc-threshold-*.png
+            frontend/qc-threshold-evidence.json
+            frontend/qc-experience-audit.json
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Stop Chrome
         if: always()
         shell: bash
