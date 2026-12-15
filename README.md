@@ -17,13 +17,19 @@ gate that names and links all seven lives at
 |---|---|---|---|---|
 | 01 | Skeleton — material sovereignty | Tamerian Materials | U.S. provisional filed | own repo: [`tamerian-materials`](https://github.com/HeruAhmose/tamerian-materials) → tamerian-materials.com |
 | 02 | Heart — biological sovereignty | True Mélange Φ | Formulation set · entity pending | own repo: [`blue-gold-daily`](https://github.com/HeruAhmose/blue-gold-daily) → heruahmose.github.io/blue-gold-daily/layers.html |
-| **03** | **Brain — cognitive sovereignty** | **Queen Califia** | **Demo standing** | **you are here** → queencalifia-cyberai.web.app |
+| **03** | **Brain — cognitive sovereignty** | **Queen Califia** | **Demo standing** | **you are here** → [public command entry](https://heruahmose.github.io/QueenCalifia-CyberAI/) |
 | 04 | Vessels — mobility sovereignty | Mela Nation | EIN filed · early development | a page inside [`trai-portfolio`](https://github.com/HeruAhmose/trai-portfolio) (the estate) — no separate repo |
 | 05 | Skin — identity sovereignty | MeLaNiNa | EIN filed · early development | a page inside [`trai-portfolio`](https://github.com/HeruAhmose/trai-portfolio) (the estate) — no separate repo |
 | 06 | Hands — community reach | TechBridge Collective | Designed · not yet operating | own repo: [`techbridge-collective`](https://github.com/HeruAhmose/techbridge-collective) → techbridge-collective.org |
 | 07 | Lymphatic — regenerative return | The Peoples Foundation | EIN obtained · exemption pending | a page inside [`trai-portfolio`](https://github.com/HeruAhmose/trai-portfolio) (the estate) — no separate repo |
 
-## Production Topology
+## Public entry and authorization boundary
+
+The canonical public demonstration is [Queen Califia on GitHub Pages](https://heruahmose.github.io/QueenCalifia-CyberAI/). The December 14, 2026 hosted public-estate audit rendered that entry on desktop and mobile; the legacy Firebase endpoint returned HTTP 200 but had broken visible images. The public entry is not evidence of an authorized live backend. Production edge activation remains subject to its separate operational gate. Do not use the legacy Firebase or Render endpoints as evidence of current service readiness.
+
+## Historical hosted topology (reference only)
+
+The diagram below records the earlier Firebase/Render architecture, not a certified current deployment.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -74,9 +80,9 @@ gate that names and links all seven lives at
 
 ## Runtime Model
 
-- Frontend is served from **Google Cloud Storage** static website hosting (see `docs/DEPLOY_DASHBOARD_GCS.md`). Firebase Hosting files in the repo are legacy.
-- The production API runs on Render using `backend/app.py`, which loads the root security gateway app and mounts the dashboard blueprints.
-- Persistent memory/state is stored on a Render disk mounted at `/var/data`.
+- The public Pages frontend is built by `.github/workflows/publish-dashboard-pages.yml`. Google Cloud Storage and Firebase hosting instructions are historical or optional deployment paths, not the canonical public entry.
+- `backend/app.py` loads the root security gateway app and mounts the dashboard blueprints. Render is a historical deployment profile; no current Render availability or authorization is asserted.
+- The historical Render profile stored persistent memory/state on a disk mounted at `/var/data`. Actual edge persistence and runtime authorization must be verified independently.
 - The evolution engine uses `QC_EVOLUTION_DB=/var/data/qc_evolution.db`.
 - Memory snapshots use `QC_MEMORY_BACKUP_DIR=/var/data/memory-backups`.
 - Identity Core persistence is centralized through `backend/modules/identity/store.py`, which maps the v4.3 build-plan storage contract onto the stabilized runtime schema.
@@ -107,9 +113,9 @@ python cli.py quantum
 
 ## Authentication Model
 
-- The current dashboard-oriented Render profile uses `QC_NO_AUTH=1` so the public UI can call the API without manually entering an API key.
+- A historical dashboard-oriented Render profile used `QC_NO_AUTH=1`. This is not a recommendation or authorization to disable authentication; do not use that profile as evidence of current runtime security.
 - Sensitive memory export/backup operations are separately protected by `QC_MEMORY_EXPORT_TOKEN`.
-- If you want stricter API auth, set `QC_NO_AUTH=0`, configure API/admin keys, and update the frontend to send the appropriate headers.
+- For a separately authorized API deployment, preserve authentication and configure the required API/admin keys through the deployment's approved secret and authorization process.
 - For production, also set:
   - `QC_PRODUCTION=1`
   - `QC_API_KEY_PEPPER`
