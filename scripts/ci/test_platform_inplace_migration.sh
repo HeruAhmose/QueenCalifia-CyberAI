@@ -7,7 +7,7 @@ set -euo pipefail
 [[ "${QC_INSTALL_CLUSTER_ISSUERS:-}" == 0 ]]
 root="$RUNNER_TEMP/qc-platform-migration-evidence"
 mkdir -m 0700 "$root"
-trap '(cd "$root" && find . -maxdepth 1 -type f ! -name SHA256SUMS -printf "%f\\0" | sort -z | xargs -0 -r sha256sum > SHA256SUMS)' EXIT
+trap '(cd "$root" && find . -maxdepth 1 -type f ! -name SHA256SUMS -printf "%f\0" | sort -z | xargs -0 -r sha256sum > SHA256SUMS)' EXIT
 pins=scripts/bootstrap/versions.env
 git rev-parse HEAD > "$root/tested-commit.txt"
 cp "$pins" "$root/baseline-versions.env"
@@ -84,9 +84,9 @@ kubectl create --dry-run=server --validate=strict -f "$legacy" -o name > "$root/
 python3 - "$legacy" "$migrated" <<'PY'
 import pathlib, sys
 s = pathlib.Path(sys.argv[1]).read_text()
-assert s.count("  namespace: argocd-image-updater\\n") == 1
-assert s.count("  namespace: argocd\\n") == 1
-s = s.replace("  namespace: argocd\\n", "").replace("  namespace: argocd-image-updater\\n", "  namespace: argocd\\n")
+assert s.count("  namespace: argocd-image-updater\n") == 1
+assert s.count("  namespace: argocd\n") == 1
+s = s.replace("  namespace: argocd\n", "").replace("  namespace: argocd-image-updater\n", "  namespace: argocd\n")
 pathlib.Path(sys.argv[2]).write_text(s)
 PY
 # Explicit upgrades of existing releases, not upgrade --install.
