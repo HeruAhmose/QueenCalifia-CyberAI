@@ -71,13 +71,20 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
         position: "fixed",
         inset: 0,
         zIndex: 100,
-        overflow: "hidden",
+        overflowX: "hidden",
+        overflowY: "auto",
         color: "#e8edf7",
         background: "#020407",
         fontFamily: "'DM Sans', system-ui, sans-serif",
       }}
     >
       <style>{`
+        .qc-threshold-art{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;pointer-events:none}
+        .qc-threshold-shade{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 48%,rgba(2,4,7,.94) 0%,rgba(2,4,7,.84) 25%,rgba(2,4,7,.35) 56%,rgba(2,4,7,.22) 80%),linear-gradient(0deg,rgba(2,4,7,.92),transparent 26%,transparent 75%,rgba(2,4,7,.8))}
+        .qc-threshold-provenance{margin:16px auto 0;max-width:440px;color:#d4dce8;font:500 11px/1.55 'DM Sans',system-ui,sans-serif;letter-spacing:.025em}
+        .qc-threshold-content{box-sizing:border-box;min-height:100svh;padding:92px 24px 108px}
+        @media(max-width:760px){.qc-threshold-content{padding:28px 18px 104px}.qc-threshold-shade{background:linear-gradient(0deg,rgba(2,4,7,.96),rgba(2,4,7,.78) 27%,rgba(2,4,7,.68) 72%,rgba(2,4,7,.36))}}
+        @media(max-height:700px){.qc-threshold-content{padding:24px 18px 28px}}
         .qc-sovereign-awakening:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(125,211,252,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(125,211,252,.025) 1px,transparent 1px);background-size:48px 48px;mask-image:radial-gradient(circle at 50% 48%,#000,transparent 72%)}
         .qc-sovereign-awakening:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 42%,rgba(212,175,55,.12),transparent 20%),radial-gradient(circle at 50% 48%,rgba(14,116,144,.09) 0%,transparent 44%),linear-gradient(180deg,transparent,rgba(0,0,0,.42))}
         .qc-seal-line{position:absolute;left:50%;top:50%;width:1px;height:42%;transform-origin:center top;background:linear-gradient(#d4af37,transparent);opacity:.15}
@@ -86,9 +93,22 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
         .qc-awaken-holo-scan{position:absolute;z-index:6;left:16px;right:16px;height:1px;background:linear-gradient(90deg,transparent,rgba(125,211,252,.9),transparent);box-shadow:0 0 14px rgba(125,211,252,.5);mix-blend-mode:screen;pointer-events:none;animation:qc-awaken-holo-scan 3.8s ease-in-out infinite}
         .qc-awaken-phase-chip{position:absolute;z-index:8;left:50%;bottom:-4px;transform:translateX(-50%);white-space:nowrap;border:1px solid rgba(212,175,55,.32);background:rgba(2,4,7,.82);backdrop-filter:blur(12px);padding:5px 9px;font:700 8px/1 'JetBrains Mono',monospace;letter-spacing:.18em;color:#d4af37;text-transform:uppercase}
         @keyframes qc-awaken-holo-scan{0%,100%{top:18%;opacity:.12}50%{top:80%;opacity:.72}}
-        @media(max-width:760px){.qc-awaken-telemetry{display:none!important}.qc-awaken-status{grid-template-columns:1fr 1fr!important}.qc-awaken-card{width:min(90vw,26rem)!important}.qc-awaken-portrait{transform:scale(.86);margin-bottom:6px}.qc-awaken-card h1{font-size:clamp(2.35rem,13vw,3.7rem)!important}.qc-awaken-card button{margin-top:24px!important}}
+        @media(max-width:760px){.qc-awaken-telemetry{display:none!important}.qc-awaken-status{display:none!important}.qc-awaken-card{width:min(90vw,26rem)!important}.qc-awaken-portrait{transform:scale(.86);margin-bottom:6px}.qc-awaken-card h1{font-size:clamp(2.35rem,13vw,3.7rem)!important}.qc-awaken-card button{margin-top:24px!important}}
         @media(max-height:700px){.qc-awaken-status{display:none!important}.qc-awaken-portrait{transform:scale(.76);margin-top:-24px;margin-bottom:-18px}.qc-awaken-card button{margin-top:18px!important}}
       `}</style>
+
+      <img
+        className="qc-threshold-art"
+        data-qc-threshold-art="r19"
+        src={`${import.meta.env.BASE_URL}qc-assets/qc-sovereign-twelve-threshold-r19.webp`}
+        alt=""
+        aria-hidden="true"
+        width={1672}
+        height={941}
+        fetchPriority="high"
+        decoding="async"
+      />
+      <div className="qc-threshold-shade" aria-hidden="true" />
 
       {[0, 45, 90, 135].map((deg) => (
         <motion.i
@@ -171,13 +191,12 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
       </div>
 
       <div
+        className="qc-threshold-content"
         style={{
           position: "relative",
           zIndex: 5,
-          minHeight: "100vh",
           display: "grid",
           placeItems: "center",
-          padding: 24,
         }}
       >
         <motion.section
@@ -243,6 +262,9 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
                 : phase === "authorized"
                   ? "HUMAN AUTHORITY /// ACKNOWLEDGED"
                   : "COMMAND FIELD /// MATERIALIZING"}
+          </p>
+          <p style={{ margin: "12px 0 0", color: "#e1c38c", font: "500 11px/1.5 'DM Sans',system-ui,sans-serif", letterSpacing: ".18em", textTransform: "uppercase" }}>
+            The Sovereign Twelve · Prologue
           </p>
           <h1
             style={{
@@ -311,17 +333,18 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
           >
             {enabled ? "SOUND /// ON" : "SOUND /// OFF · ENABLE"}
           </button>
+          <p className="qc-threshold-provenance" data-qc-threshold-provenance>
+            AI-generated fictional environment · Not an operational command center or evidence of deployed cognitive systems.
+          </p>
         </motion.section>
       </div>
 
       <div
         className="qc-awaken-status"
         style={{
-          position: "absolute",
+          position: "relative",
           zIndex: 5,
-          left: 28,
-          right: 28,
-          bottom: 24,
+          margin: "-86px 28px 24px",
           display: "grid",
           gridTemplateColumns: "repeat(4,1fr)",
           gap: 8,
