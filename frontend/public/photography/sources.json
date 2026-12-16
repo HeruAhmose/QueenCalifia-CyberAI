@@ -1,0 +1,60 @@
+{
+  "board": {
+    "subject": "Detail of a computer motherboard",
+    "source": "https://commons.wikimedia.org/wiki/File:B%26W_motherboard_circuits_(38855379565).jpg",
+    "credit": "Jonathan Cutrer from San Angelo, Texas, United States",
+    "license": "CC BY 2.0",
+    "terms": "https://creativecommons.org/licenses/by/2.0/",
+    "sourcePixels": [
+      3967,
+      2558
+    ],
+    "sourceSha256": "d1c138ab89cce6f4c883e1361b7ded8ffba5a3d4215f99f6c949e2c98092e53a",
+    "delivery": {
+      "960": {
+        "height": 540,
+        "bytes": 83708,
+        "sha256": "00defafe5bbe03c9635464c4c7baceb5de4d1186e00a5185137923eff37b2368"
+      },
+      "1920": {
+        "height": 1080,
+        "bytes": 218696,
+        "sha256": "9098dbbb0cd51ea470355c8626c05caaacee649c52fa67ded778822e282a8d6e"
+      },
+      "3840": {
+        "height": 2160,
+        "bytes": 628126,
+        "sha256": "f62fae3e87f07c5d9aa13627f61c0e31905303d8bc2f636d7d45a909de63efea"
+      }
+    }
+  },
+  "servers": {
+    "subject": "Cables inside server racks",
+    "source": "https://www.pexels.com/photo/server-racks-on-data-center-5480781/",
+    "credit": "Pexels · 5480781",
+    "license": "Pexels",
+    "terms": "https://www.pexels.com/license/",
+    "sourcePixels": [
+      6048,
+      4024
+    ],
+    "sourceSha256": "b4a0bd4dade2bc8f14dbbc8ac462e735650fe2c8fa878d32acd54bce5fe1a139",
+    "delivery": {
+      "960": {
+        "height": 540,
+        "bytes": 130198,
+        "sha256": "becf3f9a6c2c61cabbabcba990376d295bbe2b7a5610666d1494cdaada7842a6"
+      },
+      "1920": {
+        "height": 1080,
+        "bytes": 523756,
+        "sha256": "b851cfd0ba27aa336ffe7a7a0cbedebf200648794c60fb94d7230f6c6d703a4d"
+      },
+      "3840": {
+        "height": 2160,
+        "bytes": 1757834,
+        "sha256": "f08ff6e25ebb2bb0373ac11e4265526b525171307c871665e41b8bad0210aadf"
+      }
+    }
+  }
+}

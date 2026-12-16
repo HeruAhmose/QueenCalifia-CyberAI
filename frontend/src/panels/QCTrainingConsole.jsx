@@ -1,3 +1,4 @@
+import EquipmentPhoto from "../components/EquipmentPhoto.jsx";
 import { useState, useEffect, useRef } from "react";
 
 /* ═══════════════════════════════════════════════════════════
@@ -632,6 +633,7 @@ export default function QCTrainingConsole() {
         </div>
       </div>
 
+      <EquipmentPhoto name="servers" />
       <TabBar tabs={tabs} active={tab} onChange={setTab} />
 
       <div style={{ padding: 20, maxWidth: 800, margin: "0 auto" }}>

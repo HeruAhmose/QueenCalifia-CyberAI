@@ -34,7 +34,7 @@ export default function SovereignCommandFrame({ children }) {
           gap: 16,
           padding: "0 14px",
           borderBottom: "1px solid rgba(212,175,55,.14)",
-          background: "rgba(1,3,7,.86)",
+          background: "#07121b",
           backdropFilter: "blur(18px)",
         }}
       >
@@ -52,7 +52,7 @@ export default function SovereignCommandFrame({ children }) {
           />
           <span
             style={{
-              font: "700 8px/1 'JetBrains Mono',monospace",
+              font: "700 10px/1.35 'JetBrains Mono',monospace",
               letterSpacing: ".2em",
               color: "#d4af37",
             }}
@@ -65,9 +65,9 @@ export default function SovereignCommandFrame({ children }) {
           style={{
             display: "flex",
             gap: 18,
-            font: "600 8px/1 'JetBrains Mono',monospace",
+            font: "600 10px/1.3 'JetBrains Mono',monospace",
             letterSpacing: ".13em",
-            color: "#5e718a",
+            color: "#afc2d2",
           }}
         >
           <span>HUMAN AUTHORITY: PRIMARY</span>

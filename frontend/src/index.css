@@ -543,3 +543,18 @@ body {
   overflow-y: auto;
   overflow-x: hidden;
 }
+
+
+
+.qc-equipment { margin:0; position:relative; height:clamp(105px,16vh,240px); overflow:hidden; background:#081018 }
+.qc-equipment img { display:block; width:100%;height:100%;object-fit:cover;object-position:50% 50%;opacity:.66 }
+.qc-equipment figcaption { position:absolute;right:1.25rem;bottom:.75rem;color:#dce6ec;font:500 11px/1.5 system-ui,sans-serif;z-index:6;padding:.34rem .62rem;background:#03070de0 }
+.qc-equipment a { color:inherit; text-decoration:underline;text-underline-offset:3px }
+.qc-sovereign-awakening .qc-equipment { position:absolute;inset:0;height:auto; }
+.qc-sovereign-awakening .qc-equipment img { opacity:.54 }
+.qc-sovereign-awakening .qc-equipment::after { content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,#020509 5%,#020509ec 26%,#02050950 76%),linear-gradient(#03080dd9,transparent 30%,#010506b3) }
+.qc-sovereign-awakening .qc-equipment figcaption { bottom:auto;top:12%;right:1.5rem }
+.qc-sovereign-awakening .qc-seal-line { display:none }
+.qc-sovereign-awakening .qc-awaken-status > div > div:first-child {color:#aec4d6!important;}
+@media(max-width:760px){.qc-sovereign-awakening .qc-equipment figcaption { top:.5rem; right:.5rem;font-size:10px } }
+
