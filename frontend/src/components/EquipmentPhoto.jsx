@@ -11,7 +11,7 @@ export default function EquipmentPhoto({ name }) {
       <figcaption>
         <a href={root + "credits.html#" + name} target="_blank" rel="noopener noreferrer">
           Hardware reference · Photo credit
-        </a>
+        </a>{" · "}<a href={"https://heruahmose.github.io/trai-portfolio/photography/story.html#" + name} target="_blank" rel="noopener noreferrer">4K story</a>
       </figcaption>
     </figure>
   );
