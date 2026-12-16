@@ -1,3 +1,4 @@
+import EquipmentPhoto from "./EquipmentPhoto.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import QueenCalifiaAvatar from "./QueenCalifiaAvatar.jsx";
@@ -77,6 +78,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
         fontFamily: "'DM Sans', system-ui, sans-serif",
       }}
     >
+      <EquipmentPhoto name="board" />
       <style>{`
         .qc-sovereign-awakening:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(125,211,252,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(125,211,252,.025) 1px,transparent 1px);background-size:48px 48px;mask-image:radial-gradient(circle at 50% 48%,#000,transparent 72%)}
         .qc-sovereign-awakening:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 42%,rgba(212,175,55,.12),transparent 20%),radial-gradient(circle at 50% 48%,rgba(14,116,144,.09) 0%,transparent 44%),linear-gradient(180deg,transparent,rgba(0,0,0,.42))}
