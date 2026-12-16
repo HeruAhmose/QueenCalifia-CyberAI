@@ -172,7 +172,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
         </AnimatePresence>
       </div>
 
-      <div
+      <div className="qc-studio-stage"
         style={{
           position: "relative",
           zIndex: 5,
@@ -182,6 +182,11 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
           padding: 24,
         }}
       >
+        <a className="qc-study" href="https://heruahmose.github.io/trai-portfolio/studio/index.html#califia" target="_blank" rel="noopener noreferrer">
+          <img data-studio="califia" width="1672" height="941" decoding="async"
+            src={import.meta.env.BASE_URL + "studio/califia.webp"} alt="Queen Califia in a blue and gold diadem, reflected in the glass of a server cabinet." />
+          <span>03 / Queen Califia · AI concept <b>View study ↗</b></span>
+        </a>
         <motion.section
           className="qc-awaken-card"
           style={{ width: "min(78vw, 34rem)", textAlign: "center" }}
