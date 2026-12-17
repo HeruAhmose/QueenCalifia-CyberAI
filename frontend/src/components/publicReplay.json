@@ -1,0 +1,46 @@
+{
+  "dialogue": [
+    {
+      "prompt": "Hello",
+      "intent": "greeting",
+      "reply": "I am Queen Califia. I am present, sovereign, and listening. Tell me your name, your goal, or the system you want to understand."
+    },
+    {
+      "prompt": "What do you remember?",
+      "intent": "memory_query",
+      "reply": "I do not hold much about you yet. Tell me your name, goals, or portfolio focus."
+    }
+  ],
+  "requests": [
+    {
+      "role": "viewer",
+      "confidence": 0.96,
+      "rule": "R2_ROLE_DENIED",
+      "allowed": false,
+      "approval": false
+    },
+    {
+      "role": "analyst",
+      "confidence": 0.91,
+      "rule": "R3_CONFIDENCE_FLOOR",
+      "allowed": false,
+      "approval": false
+    },
+    {
+      "role": "analyst",
+      "confidence": 0.92,
+      "rule": "R7_CONTAINMENT_GATED",
+      "allowed": true,
+      "approval": true
+    },
+    {
+      "role": "analyst",
+      "confidence": 0.96,
+      "rule": "R7_CONTAINMENT_GATED",
+      "allowed": true,
+      "approval": true
+    }
+  ],
+  "verified": 4,
+  "firstChanged": 2
+}

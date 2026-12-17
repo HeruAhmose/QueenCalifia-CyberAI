@@ -636,3 +636,22 @@ body {
  .sovereign-actions button{margin-top:0!important}
  .sovereign-page .qc-awaken-card{margin-top:-14px}
 }
+
+/* A transcript and the policy engine’s recorded decisions. */
+.qc-evidence{max-width:40ch;color:#ffedce}
+.qc-evidence [role=group]{display:flex;gap:1.2em;flex-wrap:wrap}
+.qc-evidence button{font:inherit;font-size:.89em;min-height:44px;border:0;padding:0;background:none;color:#cedde5;cursor:pointer;border-bottom:1px solid #fff3}
+.qc-evidence button[aria-pressed=true]{color:#ffd694;border-bottom-color:currentColor}
+.qc-evidence output{display:block;margin-top:.65em;font:italic 1.23em/1.28 "Archive Serif",serif;text-wrap:pretty}
+.qc-evidence small{display:block;color:#b4e0ed;font:normal .56em/2 "Relay Sans",sans-serif;letter-spacing:.14em}
+.sovereign-page:not([data-step="0"]) h1{font-size:clamp(42px,5.15vw,210px)}
+.sovereign-page:not([data-step="0"]) .qc-evidence{margin-top:.55em}
+.sovereign-page:not([data-step="0"]) .sovereign-case>p{max-width:37ch}
+@media(min-width:901px) and (min-aspect-ratio:1/1){
+ .sovereign-page[data-step="0"] h1{font-size:min(7vw,12vh)}
+ .sovereign-page:not([data-step="0"]) .sovereign-art:after{background:linear-gradient(90deg,#040a12 0%,#040a12db 25%,transparent 60%),linear-gradient(transparent 65%,#020911)}
+}
+@media(max-width:900px),(max-aspect-ratio:1/1){
+ .qc-evidence output{font-size:1.1em}.sovereign-art img{object-position:68% center}
+ .sovereign-page .steps button{font-size:10px}
+}

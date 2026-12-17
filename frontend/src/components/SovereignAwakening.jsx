@@ -4,48 +4,40 @@ import { motion, useReducedMotion } from "framer-motion";
 import QueenCalifiaAvatar from "./QueenCalifiaAvatar.jsx";
 import { useSound } from "../contexts/SoundContext.jsx";
 
+import replay from "./publicReplay.json";
+
+const sceneIds = ["califia","ridge","motion","vow","mirror"];
 const frames = [
-  [
-    "crown",
-    "The proposal",
-    "Queen Califia is a cybersecurity AI. In this exercise, the model proposes isolating a workstation. Who can ask for that change, and what has to happen first?",
-    "Queen Califia personified in circuit gold against the glass of a server rack.",
-    "Decision",
-    67
-  ],
-  [
-    "ridge",
-    "Who is asking?",
-    "A viewer submits the proposal with a confidence score of 0.96. The policy rejects it at the role check. A high score cannot grant someone authority.",
-    "The policy engine denies a viewer’s request because it requires an analyst role or higher.",
-    "Role",
-    66
-  ],
-  [
-    "motion",
-    "One hundredth short",
-    "An analyst tries the same proposal at 0.91. The example uses a 0.92 floor. At the next hundredth, the request can go to a reviewer.",
-    "An illuminated scale marks the analyst’s 0.91 confidence below the configured 0.92 floor.",
-    "Confidence",
-    66
-  ],
-  [
-    "vow",
-    "What changed?",
-    "Each record carries a link to the last. Four records passed the integrity check. When one score changed in a test copy, the check found the break at the second record.",
-    "Four interlocking paths represent the verified records in the sample audit chain.",
-    "Audit",
-    66
-  ],
-  [
-    "califia",
-    "The human decision",
-    "At 0.96 the analyst clears the score check. The policy still requires human approval. This replay ends here. No workstation was isolated.",
-    "An operator pauses to review Queen Califia’s proposal at a monitor.",
-    "Approval",
-    66
-  ]
+  ["crown", "Queen Califia", "Two replies from Queen Califia’s local conversation engine. Choose a recorded prompt.",
+   "Queen Califia personified in circuit gold beside a server cabinet.", "Voice"],
+  ["ridge", "Who can ask?", "Imagine a flag on a dispatch computer during the last delivery of the day. A viewer proposes isolating it. Even at 0.96 confidence, the policy refuses the request.",
+   "A gold orbital diagram shows a viewer denied at the role check.", "Role"],
+  ["motion", "One hundredth short", "An analyst can make the request. At 0.91 the score falls just below the 0.92 threshold. Compare both sides of the line.",
+   "The replay marks the analyst’s 0.91 below the configured 0.92 floor.", "Score"],
+  ["vow", "A changed record", "Four decisions held together in the audit log. We changed one score in a copy. Verification traced the break to record two.",
+   "Four linked paths represent four verified records.", "Audit"],
+  ["califia", "Who decides?", "At 0.96 the analyst clears both checks. In approval mode, a person must still decide whether to isolate the computer. The replay stops here.",
+   "A reviewer looks at the monitor beside a portrait of Califia.", "Review"],
 ];
+
+function Evidence({step,choice,setChoice}) {
+  const voice = step === 0;
+  const row = replay.requests[step === 1 ? 0 : step === 2 ? choice+1 : 3];
+  const prompts = voice ? replay.dialogue.map(item=>item.prompt) :
+    step === 2 ? ["0.91", "0.92"] : step === 3 ? ["Original", "Edited copy"] : [];
+  return <div className="qc-evidence">
+    {prompts.length>0 && <div role="group" aria-label={voice ? "Recorded prompts" : "Compare results"}>
+      {prompts.map((prompt,i)=><button type="button" key={prompt} aria-pressed={choice===i}
+        onClick={()=>setChoice(i)}>{prompt}</button>)}
+    </div>}
+    <output aria-live="polite">
+      {voice ? <>“{replay.dialogue[choice].reply}”</> : step === 3 ?
+        (choice ? "First mismatch · record 0"+replay.firstChanged : replay.verified+" of 4 records verified") :
+        <>{row.role} · {row.confidence} / {row.approval ? "Human approval required" : "Denied"}
+          <small>{row.rule}</small></>}
+    </output>
+  </div>
+}
 
 const AVATAR_STATE_BY_PHASE = {
   sealed: "idle",
@@ -57,9 +49,24 @@ const AVATAR_STATE_BY_PHASE = {
 export default function SovereignAwakening({ onComplete, onAwaken }) {
   const reduce = !!useReducedMotion();
   const [phase, setPhase] = useState("sealed");
-  const [step, show] = useState(0);
-  const [file, title, body, alt] = frames[step];
-  const view = (i) => show((i+frames.length)%frames.length);
+  const [step, show] = useState(() => Math.max(0,sceneIds.indexOf(window.location.hash.slice(1))));
+  useEffect(() => {
+    const sync = () => {
+      setChoice(0);
+      show(Math.max(0,sceneIds.indexOf(window.location.hash.slice(1))));
+    };
+    window.addEventListener("hashchange",sync);
+    return () => window.removeEventListener("hashchange",sync);
+  },[]);
+  const [choice,setChoice] = useState(0);
+  const [, title, body] = frames[step];
+  const [file,,,alt] = frames[step === 2 && choice === 1 ? 4 : step];
+  const view = (i) => {
+    const n = (i+frames.length)%frames.length;
+    setChoice(0);
+    show(n);
+    window.history.replaceState(window.history.state,"","#"+sceneIds[n]);
+  };
   const image = import.meta.env.BASE_URL + "studio/" + file;
   const timerRef = useRef([]);
   const { toggle, enabled, play } = useSound();
@@ -174,10 +181,11 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
           </motion.div>
 
           <div className="sovereign-case" aria-live="polite" aria-atomic="true">
-            <p className="sovereign-mark">HUMAN AUTHORITY &nbsp; / &nbsp; {step===0?"Public demo":"Policy replay  ·  0"+(step+1)}</p>
+            <p className="sovereign-mark">{step===0?"Local engine  /  Recorded replies":"Dispatch exercise  /  Synthetic inputs"}</p>
             <h1>{step===0?<>Queen <em>Califia</em></>:title}</h1>
-            <p>{body}</p>
+            {step!==0 && <p>{body}</p>}
           </div>
+          <Evidence step={step} choice={choice} setChoice={setChoice} />
           <div className="sovereign-actions">
           <button
             type="button"
@@ -224,12 +232,12 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
             {enabled ? "SOUND /// ON" : "SOUND /// OFF · ENABLE"}
           </button>
           </div>
-          <a className="replay-link" href={"https://heruahmose.github.io/trai-portfolio/studio/index.html#"+["califia","ridge","motion","vow","mirror"][step]}>
-            {step===0?"See the five scenes":"Open this scene"} &nbsp; ↗
+          <a className="replay-link" href={"https://heruahmose.github.io/trai-portfolio/studio/index.html#"+sceneIds[step]}>
+            {step===0?"Follow the dispatch story":"Open this scene"} &nbsp; ↗
           </a>
         </motion.section>
         <nav aria-label="Replay a synthetic decision" className="policy-line">
-          <div className="rail-head"><span>Policy replay &nbsp; / &nbsp; Synthetic example</span>
+          <div className="rail-head"><span>Conversation &nbsp; / &nbsp; Policy replay</span>
             <div><button type="button" aria-label="Previous scene" onClick={()=>view(step-1)}>←</button>
             <button type="button" aria-label="Next scene" onClick={()=>view(step+1)}>→</button></div>
           </div>
