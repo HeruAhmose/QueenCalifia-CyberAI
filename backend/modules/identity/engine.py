@@ -15,6 +15,7 @@ Admin approval creates durable identity changes.
 from __future__ import annotations
 
 from core.database import get_db, utc_now, audit, log_event
+from core.private_learning import operator_learning_enabled, production
 from . import store
 import os
 
@@ -159,7 +160,7 @@ def get_persona_state(db_path) -> dict:
         "pending_items": pending_total,
         "latest_approved_note": dict(latest_note) if latest_note else None,
         "mode": "stable",
-        "learning_enabled": True,
+        "learning_enabled": operator_learning_enabled(),
         "storage_contract": store.storage_contract(),
     }
 
@@ -168,34 +169,41 @@ def get_persona_state(db_path) -> dict:
 #  LEARNING CYCLE (biomimetic sense → interpret → propose)
 # ═══════════════════════════════════════════════════════════════
 
-def run_learning_cycle(db_path) -> dict:
+def run_learning_cycle(db_path, *, session_id: str | None = None) -> dict:
     """
     Read recent activity across all cores, generate proposals.
     This is the REAL learning cycle, not a stub.
     """
+    if not operator_learning_enabled():
+        return {"ok": False, "reason": "private_learning_unavailable"}
+    if production() and not session_id:
+        return {"ok": False, "reason": "reviewed_session_required"}
     now = utc_now()
     generated = {"proposals": 0, "reflections": 0, "rules": 0, "self_notes": 0}
 
     with get_db(db_path) as c:
-        # SENSE: Gather recent conversation turns
-        recent_turns = c.execute(
-            "SELECT role, content, created_at FROM turns ORDER BY id DESC LIMIT 30"
-        ).fetchall()
-
-        # SENSE: Gather recent market snapshots
-        recent_market = c.execute(
-            "SELECT asset_type, symbol, source, price, created_at FROM market_snapshots ORDER BY id DESC LIMIT 20"
-        ).fetchall()
-
-        # SENSE: Gather recent forecast runs
-        recent_forecasts = c.execute(
-            "SELECT run_type, output_json, status, created_at FROM forecast_runs WHERE status='completed' ORDER BY id DESC LIMIT 10"
-        ).fetchall()
-
-        # SENSE: Gather recent audit events
-        recent_events = c.execute(
-            "SELECT event_type, actor, target, created_at FROM audit_log ORDER BY id DESC LIMIT 20"
-        ).fetchall()
+        if session_id is not None:
+            if not c.execute("SELECT 1 FROM sessions WHERE id=?", (session_id,)).fetchone():
+                return {"ok": False, "reason": "session_not_found"}
+            recent_turns = c.execute(
+                "SELECT role, content, created_at FROM turns WHERE session_id=? ORDER BY id DESC LIMIT 30",
+                (session_id,),
+            ).fetchall()
+            # An explicit teaching session never ingests ambient non-session data.
+            recent_market, recent_forecasts, recent_events = [], [], []
+        else:
+            recent_turns = c.execute(
+                "SELECT role, content, created_at FROM turns ORDER BY id DESC LIMIT 30"
+            ).fetchall()
+            recent_market = c.execute(
+                "SELECT asset_type, symbol, source, price, created_at FROM market_snapshots ORDER BY id DESC LIMIT 20"
+            ).fetchall()
+            recent_forecasts = c.execute(
+                "SELECT run_type, output_json, status, created_at FROM forecast_runs WHERE status='completed' ORDER BY id DESC LIMIT 10"
+            ).fetchall()
+            recent_events = c.execute(
+                "SELECT event_type, actor, target, created_at FROM audit_log ORDER BY id DESC LIMIT 20"
+            ).fetchall()
 
     # ── INTERPRET: Extract patterns from conversation ──
     user_turns = [dict(t) for t in recent_turns if t["role"] == "user"]
@@ -246,7 +254,7 @@ def run_learning_cycle(db_path) -> dict:
         f"{market_count} market snapshots, {forecast_count} forecast runs. "
     )
 
-    if user_turns:
+    if user_turns and session_id is None:
         last_topic = user_turns[0]["content"][:100]
         reflection_text += f"Most recent user focus: '{last_topic}'. "
 
@@ -259,7 +267,7 @@ def run_learning_cycle(db_path) -> dict:
     generated["reflections"] += 1
 
     # ── Generate persona rule proposal if enough data ──
-    if turn_count >= 10:
+    if session_id is None and turn_count >= 10:
         create_persona_rule(db_path,
             "Prioritize context-rich responses that reference stored memories and recent market data.")
         generated["rules"] += 1
@@ -285,6 +293,7 @@ def run_learning_cycle(db_path) -> dict:
     return {
         "ok": True,
         "run_at": now,
+        "scope": "reviewed_session" if session_id is not None else "local_activity",
         "generated": generated,
         "sensed": {
             "conversation_turns": turn_count,
@@ -308,6 +317,9 @@ def run_learning_cycle_if_due(db_path) -> dict:
     weekly self-notes in production.
     """
     from datetime import datetime, timezone, timedelta
+
+    if production():
+        return {"ok": True, "skipped": True, "reason": "reviewed_session_required"}
 
     enabled = os.environ.get("QC_AUTO_LEARNING_ENABLED", "1") == "1"
     if not enabled:

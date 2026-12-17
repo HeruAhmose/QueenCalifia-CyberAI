@@ -3,9 +3,11 @@ from __future__ import annotations
 import uuid
 from flask import Blueprint, jsonify, request, current_app
 from core.auth import require_api_key
+from core.private_learning import protect_private_learning_routes
 from modules.conversation.hardening import process_message
 
 conversation_bp = Blueprint("conversation", __name__)
+conversation_bp.before_request(protect_private_learning_routes)
 
 
 @conversation_bp.post("/")

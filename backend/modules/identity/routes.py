@@ -3,8 +3,10 @@ from __future__ import annotations
 
 from flask import Blueprint, jsonify, request, current_app
 from core.auth import require_api_key, require_admin
+from core.private_learning import production, protect_private_learning_routes
 
 identity_bp = Blueprint("identity", __name__)
+identity_bp.before_request(protect_private_learning_routes)
 
 
 def _db():
@@ -16,11 +18,7 @@ def _db():
 @identity_bp.get("/state")
 @require_api_key
 def persona_state():
-    from modules.identity.engine import get_persona_state, run_learning_cycle_if_due
-    try:
-        run_learning_cycle_if_due(_db())
-    except Exception:
-        current_app.logger.exception("Automatic identity learning cycle failed")
+    from modules.identity.engine import get_persona_state
     return jsonify(get_persona_state(_db()))
 
 
@@ -130,7 +128,19 @@ def reject_note(nid):
 @require_admin
 def learning_cycle():
     from modules.identity.engine import run_learning_cycle
-    return jsonify(run_learning_cycle(_db()))
+
+    payload = request.get_json(silent=True)
+    if (request.get_data() and payload is None) or (payload is not None and not isinstance(payload, dict)):
+        return jsonify({"error": "invalid_learning_input"}), 400
+    payload = payload or {}
+    session_id = payload.get("session_id")
+    if "session_id" in payload and (not isinstance(session_id, str) or not session_id.strip() or len(session_id) > 128):
+        return jsonify({"error": "invalid_learning_session"}), 400
+    if production() and not session_id:
+        return jsonify({"error": "reviewed_session_required"}), 400
+    result = run_learning_cycle(_db(), session_id=session_id.strip() if session_id else None)
+    statuses = {"session_not_found": 404, "reviewed_session_required": 400, "private_learning_unavailable": 503}
+    return jsonify(result), statuses.get(result.get("reason"), 200)
 
 
 # ── Provider Management ───────────────────────────────────────

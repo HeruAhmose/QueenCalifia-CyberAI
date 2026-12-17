@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from core.private_learning import operator_learning_enabled, production
+
 
 def _env_nonempty(name: str) -> bool:
     return bool((os.environ.get(name) or "").strip())
@@ -219,6 +221,19 @@ def run_readiness_checks(app, settings_db_path: Path | None) -> dict[str, Any]:
         "detail": "healthz + readyz",
     })
 
+    checks.append({
+        "id": "private_learning_boundary",
+        "ok": operator_learning_enabled(),
+        "severity": "critical",
+        "detail": (
+            "Owner-only reviewed sessions; shared customer learning is unsupported"
+            if production() and operator_learning_enabled()
+            else "Private learning is disabled on this production runtime"
+            if production()
+            else "Local training only; no production authorization implied"
+        ),
+    })
+
     # Conversation LLM bridge (configured, not validated)
     llm_url = _env_nonempty("QC_LLM_URL")
     llm_key = _env_nonempty("QC_LLM_API_KEY")
@@ -275,7 +290,7 @@ def run_readiness_checks(app, settings_db_path: Path | None) -> dict[str, Any]:
         "id": "advanced_training_flag",
         "ok": True,
         "severity": "info",
-        "detail": "QC_ADVANCED_TRAINING enabled in env" if training_on else "optional: set QC_ADVANCED_TRAINING=1 to mark environment as training-certified",
+        "detail": "QC_ADVANCED_TRAINING enabled in env" if training_on else "optional: QC_ADVANCED_TRAINING designates an environment; it is not readiness certification",
         "qc_advanced_training": training_on,
     })
 
