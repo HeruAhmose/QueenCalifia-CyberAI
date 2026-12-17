@@ -59,8 +59,13 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
     return () => window.removeEventListener("hashchange",sync);
   },[]);
   const [choice,setChoice] = useState(0);
-  const [, title, body] = frames[step];
-  const [file,,,alt] = frames[step === 2 && choice === 1 ? 4 : step];
+  const [, heading, description] = frames[step];
+  const atFloor = step === 2 && choice === 1;
+  const title = atFloor ? "At the threshold" : heading;
+  const body = atFloor
+    ? "The analyst reaches 0.92. The request can go to review, but the score alone cannot take the dispatch computer offline."
+    : description;
+  const [file,,,alt] = frames[atFloor ? 4 : step];
   const view = (i) => {
     const n = (i+frames.length)%frames.length;
     setChoice(0);
@@ -237,7 +242,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
           </a>
         </motion.section>
         <nav aria-label="Replay a synthetic decision" className="policy-line">
-          <div className="rail-head"><span>Conversation &nbsp; / &nbsp; Policy replay</span>
+          <div className="rail-head"><span>Human authority &nbsp; / &nbsp; Policy replay</span>
             <div><button type="button" aria-label="Previous scene" onClick={()=>view(step-1)}>←</button>
             <button type="button" aria-label="Next scene" onClick={()=>view(step+1)}>→</button></div>
           </div>
