@@ -142,7 +142,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
         </div>
         <header className="sovereign-rail">
           <span>QC <i>/</i> SOVEREIGN COGNITIVE DEFENSE</span>
-          <a href="https://heruahmose.github.io/trai-portfolio/queen-califia">Inside the system ↗</a>
+          <a href="?classroom=1">Train a model ↗</a><a href="?classroom=1#workshop">Workshops ↗</a>
         </header>
         <motion.section className="qc-awaken-card"
           animate={phase === "entering" ? { opacity:0, y:-18 } : {opacity:1, y:0}}>

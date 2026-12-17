@@ -4,6 +4,7 @@ import SovereignAwakening from "./components/SovereignAwakening.jsx";
 import SovereignCommandFrame from "./components/SovereignCommandFrame.jsx";
 import { SoundProvider } from "./contexts/SoundContext.jsx";
 
+const PolicyClassroom = lazy(() => import("./components/PolicyClassroom.jsx"));
 const loadDashboard = () =>
   import("./QueenCalifia_Unified_Command_Dashboard.jsx");
 const loadLegacy = () => import("./AppLegacy.jsx");
@@ -123,6 +124,10 @@ export default function App() {
   const primeDashboard = useCallback(() => {
     void loadDashboard();
   }, []);
+
+  if (new URLSearchParams(window.location.search).get("classroom") === "1") {
+    return <Suspense fallback={<ShellLoading label="Opening the dispatch desk…" />}><PolicyClassroom /></Suspense>
+  }
 
   if (trainingConsole) {
     return (
