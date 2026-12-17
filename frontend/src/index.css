@@ -558,3 +558,54 @@ body {
 .qc-sovereign-awakening .qc-awaken-status > div > div:first-child {color:#aec4d6!important;}
 @media(max-width:760px){.qc-sovereign-awakening .qc-equipment figcaption { top:.5rem; right:.5rem;font-size:10px } }
 
+
+/* Character art and demo controls occupy separate columns. */
+.qc-study{display:block;width:min(100%,1672px);color:#e6dbc5;border:1px solid #d7b76854;background:#080e14;font:500 12px/1.45 system-ui,sans-serif;text-decoration:none}
+.qc-study img{display:block;width:100%;height:auto}
+.qc-study span{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.4rem;padding:.85rem 1rem}
+.qc-study b{color:#edcb86}
+.qc-study:focus-visible,.qc-study:hover{outline:2px solid #edcb86;outline-offset:3px}
+.qc-studio-stage{pointer-events:none}
+.qc-studio-stage :is(a,button){pointer-events:auto}
+@media(min-width:1100px) and (min-height:710px){
+ .qc-studio-stage{grid-template-columns:minmax(0, .83fr) minmax(0,1.17fr);gap:3vw;max-width:3120px;margin:auto;padding-inline:5vw!important}
+ .qc-studio-stage .qc-awaken-card{grid-area:1/1;max-width:100%}
+ .qc-study{grid-area:1/2;max-width:min(1672px,100vh)}
+ .qc-sovereign-awakening .qc-equipment figcaption{top:auto;bottom:12%;right:5vw}
+}
+@media(max-width:1099px),(max-height:709px){
+ .qc-study{position:absolute;top:3.2rem;right:1rem;width:auto;border:0;background:#04090cd9}
+ .qc-study img{width:0;height:0}
+ .qc-study span{padding:.4rem .6rem;font-size:11px}
+ .qc-awaken-telemetry~.qc-studio-stage .qc-study{top:3rem}
+}
+@media(min-width:761px) and (max-width:1099px),(min-width:761px) and (max-height:709px){
+ .qc-sovereign-awakening .qc-study{top:auto!important;bottom:15%;right:1rem}
+}
+@media(max-height:550px){.qc-sovereign-awakening{overflow-y:auto!important}.qc-studio-stage{padding-top:6rem!important}}
+
+/* Studio adaptations */
+@media(max-width:760px) and (min-height:710px){
+ .qc-sovereign-awakening .qc-studio-stage{display:flex!important;flex-direction:column;justify-content:center;gap:1rem;padding:3.2rem 1rem 7rem!important}
+ .qc-studio-stage .qc-study{position:static;width:min(88vw,42vh);margin-inline:auto}
+ .qc-studio-stage .qc-study img{width:100%;height:auto}
+ .qc-studio-stage .qc-study span{font-size:10px}
+ .qc-studio-stage .qc-awaken-portrait{transform:scale(.4)!important;margin-block:-72px -60px}
+ .qc-studio-stage .qc-awaken-card h1{font-size:clamp(2.1rem,10vw,3rem)!important}
+ .qc-studio-stage .qc-awaken-card button{margin-top:14px!important}
+}
+@media(max-width:760px) and (max-height:709px){.qc-sovereign-awakening .qc-studio-stage{padding-top:4.8rem!important}}
+
+/* Queen Califia sequence */
+.qc-study a{display:block;color:inherit;text-decoration:none}
+.qc-study .qc-film-controls{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #edcd8e44}
+.qc-film-controls button{background:transparent;border:none;color:#edcd8e;cursor:pointer;font:20px/1 system-ui;width:52px;min-height:44px}
+.qc-film-controls small{color:#e8ddcc;font:12px system-ui;letter-spacing:.16em}
+.qc-study :is(a,button):focus-visible{outline:2px solid #f3d18c;outline-offset:-2px}
+.qc-film-controls button:hover{background:#e6c28122}
+@media (max-width:1099px),(max-height:709px){.qc-study .qc-film-controls{display:none}}
+@media (max-width:760px) and (min-height:710px){
+ .qc-study .qc-film-controls{display:flex}
+ .qc-studio-stage .qc-study{width:min(88vw,37vh)}
+ .qc-studio-stage .qc-awaken-portrait{transform:scale(.34)!important;margin-block:-82px -72px}
+}
