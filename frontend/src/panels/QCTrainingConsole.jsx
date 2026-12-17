@@ -633,7 +633,13 @@ export default function QCTrainingConsole() {
         </div>
       </div>
 
-      <EquipmentPhoto name="servers" />
+      <section className="training-field">
+        <EquipmentPhoto name="servers" />
+        <div><small>Queen Califia &nbsp; / &nbsp; Training</small>
+          <h2>Read the record.</h2>
+          <p>Trace a report from the training service to its results. A report describes the run it came from. It cannot establish the current state of a system.</p>
+        </div>
+      </section>
       <TabBar tabs={tabs} active={tab} onChange={setTab} />
 
       <div style={{ padding: 20, maxWidth: 800, margin: "0 auto" }}>

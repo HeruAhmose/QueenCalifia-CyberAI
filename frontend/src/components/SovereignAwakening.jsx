@@ -1,42 +1,50 @@
 import EquipmentPhoto from "./EquipmentPhoto.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import QueenCalifiaAvatar from "./QueenCalifiaAvatar.jsx";
 import { useSound } from "../contexts/SoundContext.jsx";
 
 const frames = [
-  ["crown", "The eclipse", "Queen Califia in a filigree crown and folded indigo mantle as the sun returns over the Blue Ridge."],
-  ["vow", "The encounter", "Queen Califia meets the eye of a blue dragon above a misty valley."],
-  ["califia", "The reflection", "Queen Califia in a blue and gold diadem reflected in a server cabinet."],
-  ["ridge", "The watch", "Califia surveys the Blue Ridge at sunrise in a dark woven cloak."],
-  ["motion", "The crossing", "Califia runs through the rain on a timber bridge."],
-];
-
-function QueenSequence() {
-  const [index, setIndex] = useState(0);
-  const [file, title, alt] = frames[index];
-  const next = (step) => setIndex(i => (i + frames.length + step) % frames.length);
-  return (
-    <aside className="qc-study" aria-label="Queen Califia artwork">
-      <a href="https://heruahmose.github.io/trai-portfolio/studio/index.html#califia" target="_blank" rel="noopener noreferrer">
-        <img data-studio="califia" width="1672" height="941" decoding="async"
-          src={import.meta.env.BASE_URL + "studio/" + file + ".webp"} alt={alt} />
-        <span aria-live="polite">{title} · AI concept <b>View story ↗</b></span>
-      </a>
-      <div className="qc-film-controls">
-        <button type="button" aria-label="Previous artwork" onClick={() => next(-1)}>←</button>
-        <small>0{index+1} / 0{frames.length}</small>
-        <button type="button" aria-label="Next artwork" onClick={() => next(1)}>→</button>
-      </div>
-    </aside>
-  );
-}
-
-const states = [
-  ["IDENTITY", "SOVEREIGN"],
-  ["THREAT MESH", "STANDBY"],
-  ["RESEARCH", "LINKED"],
-  ["HUMAN AUTHORITY", "REQUIRED"],
+  [
+    "crown",
+    "The proposal",
+    "Queen Califia is a cybersecurity AI. In this exercise, the model proposes isolating a workstation. Who can ask for that change, and what has to happen first?",
+    "Queen Califia personified in circuit gold against the glass of a server rack.",
+    "Decision",
+    67
+  ],
+  [
+    "ridge",
+    "Who is asking?",
+    "A viewer submits the proposal with a confidence score of 0.96. The policy rejects it at the role check. A high score cannot grant someone authority.",
+    "The policy engine denies a viewer’s request because it requires an analyst role or higher.",
+    "Role",
+    66
+  ],
+  [
+    "motion",
+    "One hundredth short",
+    "An analyst tries the same proposal at 0.91. The example uses a 0.92 floor. At the next hundredth, the request can go to a reviewer.",
+    "An illuminated scale marks the analyst’s 0.91 confidence below the configured 0.92 floor.",
+    "Confidence",
+    66
+  ],
+  [
+    "vow",
+    "What changed?",
+    "Each record carries a link to the last. Four records passed the integrity check. When one score changed in a test copy, the check found the break at the second record.",
+    "Four interlocking paths represent the verified records in the sample audit chain.",
+    "Audit",
+    66
+  ],
+  [
+    "califia",
+    "The human decision",
+    "At 0.96 the analyst clears the score check. The policy still requires human approval. This replay ends here. No workstation was isolated.",
+    "An operator pauses to review Queen Califia’s proposal at a monitor.",
+    "Approval",
+    66
+  ]
 ];
 
 const AVATAR_STATE_BY_PHASE = {
@@ -49,19 +57,14 @@ const AVATAR_STATE_BY_PHASE = {
 export default function SovereignAwakening({ onComplete, onAwaken }) {
   const reduce = !!useReducedMotion();
   const [phase, setPhase] = useState("sealed");
-  const [signal, setSignal] = useState(0);
+  const [step, show] = useState(0);
+  const [file, title, body, alt] = frames[step];
+  const view = (i) => show((i+frames.length)%frames.length);
+  const image = import.meta.env.BASE_URL + "studio/" + file;
   const timerRef = useRef([]);
   const { toggle, enabled, play } = useSound();
 
   useEffect(() => () => timerRef.current.forEach(clearTimeout), []);
-  useEffect(() => {
-    const timer = setInterval(
-      () => setSignal((v) => (v + 1) % states.length),
-      1900,
-    );
-    return () => clearInterval(timer);
-  }, []);
-
   useEffect(() => {
     if (!reduce) return;
     onAwaken?.();
@@ -120,106 +123,17 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
         @media(max-height:700px){.qc-awaken-status{display:none!important}.qc-awaken-portrait{transform:scale(.76);margin-top:-24px;margin-bottom:-18px}.qc-awaken-card button{margin-top:18px!important}}
       `}</style>
 
-      {[0, 45, 90, 135].map((deg) => (
-        <motion.i
-          key={deg}
-          className="qc-seal-line"
-          style={{ rotate: `${deg}deg` }}
-          animate={{ opacity: active ? [0.1, 0.34, 0.1] : 0.1 }}
-          transition={{ duration: 3.6, repeat: Infinity, delay: deg / 180 }}
-        />
-      ))}
-
-      <div
-        className="qc-awaken-telemetry"
-        style={{ position: "absolute", left: 28, top: 28, zIndex: 4 }}
-      >
-        <div
-          style={{
-            font: "600 9px/1.4 'JetBrains Mono',monospace",
-            letterSpacing: ".26em",
-            color: "#d4af37",
-          }}
-        >
-          QUEEN CALIFIA /// SOVEREIGN COGNITIVE DEFENSE
+      <div className="sovereign-page" data-step={step}>
+        <div className="sovereign-art" key={file}>
+          <img data-studio="califia" width="3840" height="2160" src={image+".webp"}
+            srcSet={image+".webp 1672w, "+image+"-uhd.webp 3840w"} sizes="100vw" fetchPriority="high" alt={alt} />
         </div>
-        <div
-          style={{
-            marginTop: 9,
-            font: "500 10px/1.5 'JetBrains Mono',monospace",
-            letterSpacing: ".12em",
-            color: "#66809d",
-          }}
-        >
-          CEREMONIAL ACCESS LAYER · HUMAN AUTHORITY PRESERVED
-        </div>
-      </div>
-
-      <div
-        className="qc-awaken-telemetry"
-        style={{
-          position: "absolute",
-          right: 28,
-          top: 28,
-          zIndex: 4,
-          width: 230,
-          padding: "14px 16px",
-          border: "1px solid rgba(125,211,252,.14)",
-          background: "rgba(4,8,14,.72)",
-          backdropFilter: "blur(18px)",
-        }}
-      >
-        <div
-          style={{
-            font: "600 8px/1.3 'JetBrains Mono',monospace",
-            letterSpacing: ".22em",
-            color: "#66809d",
-          }}
-        >
-          INTELLIGENCE STATE
-        </div>
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={signal}
-            initial={{ opacity: 0, y: 5 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -5 }}
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              gap: 14,
-              marginTop: 10,
-              font: "600 10px/1.4 'JetBrains Mono',monospace",
-            }}
-          >
-            <span style={{ color: "#7dd3fc" }}>{states[signal][0]}</span>
-            <span style={{ color: "#d6deec", textAlign: "right" }}>
-              {states[signal][1]}
-            </span>
-          </motion.div>
-        </AnimatePresence>
-      </div>
-
-      <div className="qc-studio-stage"
-        style={{
-          position: "relative",
-          zIndex: 5,
-          minHeight: "100vh",
-          display: "grid",
-          placeItems: "center",
-          padding: 24,
-        }}
-      >
-        <QueenSequence />
-        <motion.section
-          className="qc-awaken-card"
-          style={{ width: "min(78vw, 34rem)", textAlign: "center" }}
-          animate={
-            phase === "entering"
-              ? { opacity: 0, scale: 1.04, filter: "blur(12px)" }
-              : { opacity: 1, scale: 1, filter: "blur(0px)" }
-          }
-        >
+        <header className="sovereign-rail">
+          <span>QC <i>/</i> SOVEREIGN COGNITIVE DEFENSE</span>
+          <a href="https://heruahmose.github.io/trai-portfolio/queen-califia">Inside the system ↗</a>
+        </header>
+        <motion.section className="qc-awaken-card"
+          animate={phase === "entering" ? { opacity:0, y:-18 } : {opacity:1, y:0}}>
           <motion.div
             className="qc-awaken-portrait"
             data-qc-sovereign-portrait="active-awakening"
@@ -259,45 +173,12 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
             </span>
           </motion.div>
 
-          <p
-            style={{
-              margin: 0,
-              font: "600 9px/1.4 'JetBrains Mono',monospace",
-              letterSpacing: ".3em",
-              color: ready ? "#7dd3fc" : "#d4af37",
-            }}
-          >
-            {phase === "sealed"
-              ? "SOVEREIGN IDENTITY /// SENTINEL"
-              : phase === "linking"
-                ? "INTELLIGENCE LATTICE /// LINKING"
-                : phase === "authorized"
-                  ? "HUMAN AUTHORITY /// ACKNOWLEDGED"
-                  : "COMMAND FIELD /// MATERIALIZING"}
-          </p>
-          <h1
-            style={{
-              margin: "16px 0 0",
-              font: "700 clamp(2.6rem,8vw,5rem)/.9 Georgia,serif",
-              letterSpacing: "-.045em",
-              color: "#f3eee3",
-            }}
-          >
-            Queen Califia
-          </h1>
-          <p
-            style={{
-              margin: "12px auto 0",
-              maxWidth: 520,
-              font: "500 11px/1.65 'JetBrains Mono',monospace",
-              letterSpacing: ".12em",
-              color: "#8091aa",
-            }}
-          >
-            SOVEREIGN CYBERSECURITY INTELLIGENCE · RESEARCH ORCHESTRATION ·
-            DEFENSIBLE HUMAN-IN-THE-LOOP DECISION SYSTEMS
-          </p>
-
+          <div className="sovereign-case" aria-live="polite" aria-atomic="true">
+            <p className="sovereign-mark">HUMAN AUTHORITY &nbsp; / &nbsp; {step===0?"Public demo":"Policy replay  ·  0"+(step+1)}</p>
+            <h1>{step===0?<>Queen <em>Califia</em></>:title}</h1>
+            <p>{body}</p>
+          </div>
+          <div className="sovereign-actions">
           <button
             type="button"
             onClick={awaken}
@@ -342,51 +223,23 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
           >
             {enabled ? "SOUND /// ON" : "SOUND /// OFF · ENABLE"}
           </button>
+          </div>
+          <a className="replay-link" href={"https://heruahmose.github.io/trai-portfolio/studio/index.html#"+["califia","ridge","motion","vow","mirror"][step]}>
+            {step===0?"See the five scenes":"Open this scene"} &nbsp; ↗
+          </a>
         </motion.section>
+        <nav aria-label="Replay a synthetic decision" className="policy-line">
+          <div className="rail-head"><span>Policy replay &nbsp; / &nbsp; Synthetic example</span>
+            <div><button type="button" aria-label="Previous scene" onClick={()=>view(step-1)}>←</button>
+            <button type="button" aria-label="Next scene" onClick={()=>view(step+1)}>→</button></div>
+          </div>
+          <div className="steps">{frames.map(([id,,, ,name],i)=>
+            <button key={id} type="button" aria-label={name} aria-pressed={step===i} onClick={()=>view(i)}>
+              <small>0{i+1}</small> <span>{name}</span>
+            </button>)}</div>
+        </nav>
       </div>
 
-      <div
-        className="qc-awaken-status"
-        style={{
-          position: "absolute",
-          zIndex: 5,
-          left: 28,
-          right: 28,
-          bottom: 24,
-          display: "grid",
-          gridTemplateColumns: "repeat(4,1fr)",
-          gap: 8,
-        }}
-      >
-        {states.map(([label, value], index) => (
-          <div
-            key={label}
-            style={{
-              borderTop: `1px solid ${index <= signal && active ? "rgba(212,175,55,.38)" : "rgba(255,255,255,.08)"}`,
-              paddingTop: 8,
-            }}
-          >
-            <div
-              style={{
-                font: "600 8px/1.3 'JetBrains Mono',monospace",
-                letterSpacing: ".16em",
-                color: "#526984",
-              }}
-            >
-              {label}
-            </div>
-            <div
-              style={{
-                marginTop: 4,
-                font: "600 9px/1.3 'JetBrains Mono',monospace",
-                color: index <= signal && active ? "#d4af37" : "#8b99ad",
-              }}
-            >
-              {value}
-            </div>
-          </div>
-        ))}
-      </div>
     </main>
   );
 }

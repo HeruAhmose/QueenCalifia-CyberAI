@@ -559,53 +559,80 @@ body {
 @media(max-width:760px){.qc-sovereign-awakening .qc-equipment figcaption { top:.5rem; right:.5rem;font-size:10px } }
 
 
-/* Character art and demo controls occupy separate columns. */
-.qc-study{display:block;width:min(100%,1672px);color:#e6dbc5;border:1px solid #d7b76854;background:#080e14;font:500 12px/1.45 system-ui,sans-serif;text-decoration:none}
-.qc-study img{display:block;width:100%;height:auto}
-.qc-study span{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.4rem;padding:.85rem 1rem}
-.qc-study b{color:#edcb86}
-.qc-study:focus-visible,.qc-study:hover{outline:2px solid #edcb86;outline-offset:3px}
-.qc-studio-stage{pointer-events:none}
-.qc-studio-stage :is(a,button){pointer-events:auto}
-@media(min-width:1100px) and (min-height:710px){
- .qc-studio-stage{grid-template-columns:minmax(0, .83fr) minmax(0,1.17fr);gap:3vw;max-width:3120px;margin:auto;padding-inline:5vw!important}
- .qc-studio-stage .qc-awaken-card{grid-area:1/1;max-width:100%}
- .qc-study{grid-area:1/2;max-width:min(1672px,100vh)}
- .qc-sovereign-awakening .qc-equipment figcaption{top:auto;bottom:12%;right:5vw}
-}
-@media(max-width:1099px),(max-height:709px){
- .qc-study{position:absolute;top:3.2rem;right:1rem;width:auto;border:0;background:#04090cd9}
- .qc-study img{width:0;height:0}
- .qc-study span{padding:.4rem .6rem;font-size:11px}
- .qc-awaken-telemetry~.qc-studio-stage .qc-study{top:3rem}
-}
-@media(min-width:761px) and (max-width:1099px),(min-width:761px) and (max-height:709px){
- .qc-sovereign-awakening .qc-study{top:auto!important;bottom:15%;right:1rem}
-}
-@media(max-height:550px){.qc-sovereign-awakening{overflow-y:auto!important}.qc-studio-stage{padding-top:6rem!important}}
 
-/* Studio adaptations */
-@media(max-width:760px) and (min-height:710px){
- .qc-sovereign-awakening .qc-studio-stage{display:flex!important;flex-direction:column;justify-content:center;gap:1rem;padding:3.2rem 1rem 7rem!important}
- .qc-studio-stage .qc-study{position:static;width:min(88vw,42vh);margin-inline:auto}
- .qc-studio-stage .qc-study img{width:100%;height:auto}
- .qc-studio-stage .qc-study span{font-size:10px}
- .qc-studio-stage .qc-awaken-portrait{transform:scale(.4)!important;margin-block:-72px -60px}
- .qc-studio-stage .qc-awaken-card h1{font-size:clamp(2.1rem,10vw,3rem)!important}
- .qc-studio-stage .qc-awaken-card button{margin-top:14px!important}
-}
-@media(max-width:760px) and (max-height:709px){.qc-sovereign-awakening .qc-studio-stage{padding-top:4.8rem!important}}
 
-/* Queen Califia sequence */
-.qc-study a{display:block;color:inherit;text-decoration:none}
-.qc-study .qc-film-controls{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #edcd8e44}
-.qc-film-controls button{background:transparent;border:none;color:#edcd8e;cursor:pointer;font:20px/1 system-ui;width:52px;min-height:44px}
-.qc-film-controls small{color:#e8ddcc;font:12px system-ui;letter-spacing:.16em}
-.qc-study :is(a,button):focus-visible{outline:2px solid #f3d18c;outline-offset:-2px}
-.qc-film-controls button:hover{background:#e6c28122}
-@media (max-width:1099px),(max-height:709px){.qc-study .qc-film-controls{display:none}}
-@media (max-width:760px) and (min-height:710px){
- .qc-study .qc-film-controls{display:flex}
- .qc-studio-stage .qc-study{width:min(88vw,37vh)}
- .qc-studio-stage .qc-awaken-portrait{transform:scale(.34)!important;margin-block:-82px -72px}
+/* Public demonstration and five policy steps */
+.qc-sovereign-awakening { overflow-y:auto!important; overscroll-behavior:contain; --gold:#fcd28c; --mist:#cde5e7; --ink:#040a12; --side:6vw }
+.qc-sovereign-awakening:is(main) .qc-equipment figcaption{top:auto;right:var(--side);bottom:1vh;padding:0;background:none;font:400 clamp(10px,.8vw,32px) "Relay Sans",sans-serif}
+.sovereign-page{font:400 clamp(16px,1.3vw,46px)/1.53 "Relay Sans",sans-serif;position:relative;isolation:isolate;min-height:100svh;display:grid;grid-template-rows:auto 1fr auto;padding:0 var(--side) max(4.6vh,34px);gap:2vh;box-sizing:border-box}
+.sovereign-art,.sovereign-art img,.sovereign-art:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% center}
+.sovereign-art{z-index:-2;animation:qcFade .55s ease-out}
+.sovereign-art:after{content:"";background:linear-gradient(90deg,#01070ee6,transparent 60%),linear-gradient(#02070fa6,transparent 21%,transparent 64%,#030810 98%)}
+@keyframes qcFade{from{opacity:.65}to{opacity:1}}
+.sovereign-rail,.rail-head,.steps,.sovereign-actions{display:flex;justify-content:space-between;align-items:center}
+.sovereign-rail,.rail-head,.steps,.sovereign-mark{font:700 clamp(11px,.84vw,30px)/1.4 "Relay Sans",sans-serif;letter-spacing:.19em;text-transform:uppercase;color:var(--gold)}
+.sovereign-rail{gap:1.3em;padding:2.7vh 0;border-bottom:1px solid #efd29855}
+.sovereign-rail i{color:#91e9f6;margin:0 .6em}
+.sovereign-page a{color:#f3e9d5;text-decoration:none}
+.sovereign-page a:is(:hover,:focus-visible){color:var(--gold);text-decoration:underline;text-underline-offset:.3em}
+.sovereign-page .qc-awaken-card{position:relative;align-self:center;max-width:42vw;padding-block:1.2vh}
+.sovereign-page .qc-awaken-portrait{position:absolute!important;transform:scale(.33)!important;transform-origin:top left;top:-.5vh;left:-.5em;pointer-events:none}
+.sovereign-page .qc-awaken-portrait .qc-awaken-phase-chip{font-size:19px!important}
+.sovereign-mark{display:flex;align-items:center;min-height:65px;margin:0;padding-left:84px;letter-spacing:.15em}
+.sovereign-page h1{font:400 clamp(66px,7.9vw,320px)/.9 "Archive Serif",Georgia,serif;letter-spacing:-.045em;color:#fff8e9;margin:.19em 0 .26em;text-wrap:balance}
+.sovereign-page h1 em{display:block;color:var(--gold)}
+.sovereign-case>p:last-child{max-width:38ch;color:#e3eaef;margin:0;text-wrap:pretty}
+.sovereign-actions{justify-content:flex-start;flex-wrap:wrap;gap:.7em 1.5em;margin-top:1.4em}
+.sovereign-actions button{display:inline-flex;justify-content:center;align-items:center;font:700 clamp(11px,.79vw,34px)/1.25 "Relay Sans",sans-serif!important;letter-spacing:.11em!important;min-height:44px;min-width:0!important;margin:0!important;padding:1.28em 1.6em!important;color:#090e11!important;background:#f5d293!important;border:0!important;cursor:pointer}
+.sovereign-actions button:hover{filter:brightness(1.1)}
+.sovereign-actions [data-qc-sound]{background:none!important;font-size:clamp(10px,.72vw,26px)!important;padding:0!important;color:var(--mist)!important}
+.sovereign-page .replay-link{display:inline-block;color:var(--gold);font-size:.8em;border-bottom:1px solid #edd6ab66;margin-top:1em;padding-bottom:.15em}
+.rail-head{color:var(--mist);font-size:clamp(10px,.73vw,27px)}
+.policy-line button{background:none;border:0;text-align:left;min-height:44px;color:inherit;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:uppercase}
+.rail-head button{font:400 1.9em system-ui;min-width:2.4em;text-align:center;min-height:44px}
+.steps button{position:relative;flex:1;min-width:0;padding:1.35em 0 .5em;color:#f2ecdf;border-top:1px solid #e5c89566}
+.steps button:before{content:"";position:absolute;left:0;top:-.26em;width:.5em;height:.5em;transform:rotate(45deg);background:#9b8870}
+.steps button[aria-pressed=true],.steps button:hover{color:var(--gold);border-top-color:var(--gold)}
+.steps button[aria-pressed=true]:before{background:#fff8dc;box-shadow:0 0 14px 3px #f6ad44}
+.steps small{font:400 1.5em "Archive Serif",serif;color:var(--gold);margin-right:.48em}
+.sovereign-page :focus-visible{outline:2px solid #f7c572;outline-offset:4px}
+[data-qc-command-frame] header{background:linear-gradient(105deg,#09141c,#142b31,#070e14)!important}
+[data-qc-command-frame] .qc-command-surface,.training-field{font-family:"Relay Sans",sans-serif}
+.training-field{position:relative;isolation:isolate;display:flex;align-items:center;padding:5vh 5vw;min-height:clamp(240px,28vw,720px)}
+.training-field .qc-equipment{position:absolute;inset:0;height:100%}
+.training-field .qc-equipment img{mask-image:linear-gradient(90deg,#0001,#000)}
+.training-field>div{position:relative;max-width:45ch;font-size:clamp(16px,1.15vw,42px);line-height:1.5;pointer-events:none}
+.training-field small{letter-spacing:.21em;text-transform:uppercase;color:#e5c88c}
+.training-field h2{margin:.18em 0;font:400 clamp(42px,5vw,170px)/1 "Archive Serif",serif}
+@media(max-height:810px) and (min-width:901px){
+ .sovereign-page h1{font-size:min(6.65vw,11vh)}.sovereign-page{font-size:clamp(16px,1.2vw,20px);gap:1vh}
+ .sovereign-page h1 em{display:inline}.sovereign-actions{margin-top:1em}
+}
+@media(max-width:900px),(max-aspect-ratio:1/1){
+ .sovereign-page{display:flex;flex-direction:column;gap:0;padding-bottom:52px}
+ .sovereign-rail{font-size:10px;letter-spacing:.1em;padding:1rem 0;z-index:1}.sovereign-rail a{max-width:12em}
+ .sovereign-art{position:relative;inset:auto;width:100vw;height:min(67vw,34svh);margin-inline:-6vw;min-height:185px}
+ .sovereign-art img{object-position:73% 34%}.sovereign-art:after{background:linear-gradient(#03081055,transparent 20%,transparent 63%,#030810)}
+ .sovereign-page{background:#030810}.sovereign-page .qc-awaken-card{width:100%;max-width:none;padding:0 0 1em;margin-top:-22px}
+ .sovereign-page .qc-awaken-portrait{margin:0;transform:scale(.21)!important;top:-3px;left:-.16em}
+ .sovereign-mark{min-height:43px;padding-left:56px;font-size:10px}
+ .sovereign-page h1{font-size:clamp(43px,12vw,79px);margin:.19em 0 .32em}.sovereign-page h1 em{display:inline}
+ .sovereign-case>p:last-child{max-width:52ch}.sovereign-actions{gap:0 1em;margin-top:1em}.sovereign-actions button{font-size:10px!important;letter-spacing:.06em!important}
+ .sovereign-page .replay-link{margin-top:.5em}.policy-line{margin-top:auto}
+ .steps button{font-size:clamp(8px,1.75vw,12px);letter-spacing:.01em;padding-top:1.1em}.steps small{display:block;font-size:19px}
+ .rail-head{letter-spacing:.075em}.rail-head button{min-width:36px}.steps{margin-top:.45em}
+ .sovereign-page:not([data-step="0"]):not([data-step="4"]) .sovereign-art img{object-position:81% center}
+}
+@media(min-width:2300px){.sovereign-mark{min-height:88px;padding-left:116px}.sovereign-page .qc-awaken-portrait{transform:scale(.45)!important}}
+.qc-sovereign-awakening .qc-equipment figcaption{left:var(--side);right:auto!important}
+.sovereign-page .steps{padding-right:9vw}
+.sovereign-page .steps button{letter-spacing:.1em}
+.sovereign-rail{order:-1}
+@media(max-width:900px),(max-aspect-ratio:1/1){
+ .sovereign-page{padding-bottom:80px}.sovereign-rail{gap:.6em;font-size:9px;letter-spacing:.05em;padding-block:1em}
+ .sovereign-rail a{max-width:none;text-align:right}
+ .sovereign-page .steps{padding:0}.sovereign-page .steps button{letter-spacing:0}
+ .sovereign-actions [data-qc-sound]{margin-top:0!important;min-height:40px!important}
+ .sovereign-actions button{margin-top:0!important}
+ .sovereign-page .qc-awaken-card{margin-top:-14px}
 }
