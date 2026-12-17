@@ -4,6 +4,33 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import QueenCalifiaAvatar from "./QueenCalifiaAvatar.jsx";
 import { useSound } from "../contexts/SoundContext.jsx";
 
+const frames = [
+  ["vow", "The encounter", "Queen Califia meets the eye of a blue dragon above a misty valley."],
+  ["califia", "The reflection", "Queen Califia in a blue and gold diadem reflected in a server cabinet."],
+  ["ridge", "The watch", "Califia surveys the Blue Ridge at sunrise in a dark woven cloak."],
+  ["motion", "The crossing", "Califia runs through the rain on a timber bridge."],
+];
+
+function QueenSequence() {
+  const [index, setIndex] = useState(0);
+  const [file, title, alt] = frames[index];
+  const next = (step) => setIndex(i => (i + frames.length + step) % frames.length);
+  return (
+    <aside className="qc-study" aria-label="Queen Califia artwork">
+      <a href="https://heruahmose.github.io/trai-portfolio/studio/index.html#califia" target="_blank" rel="noopener noreferrer">
+        <img data-studio="califia" width="1672" height="941" decoding="async"
+          src={import.meta.env.BASE_URL + "studio/" + file + ".webp"} alt={alt} />
+        <span aria-live="polite">{title} · AI concept <b>View story ↗</b></span>
+      </a>
+      <div className="qc-film-controls">
+        <button type="button" aria-label="Previous artwork" onClick={() => next(-1)}>←</button>
+        <small>0{index+1} / 04</small>
+        <button type="button" aria-label="Next artwork" onClick={() => next(1)}>→</button>
+      </div>
+    </aside>
+  );
+}
+
 const states = [
   ["IDENTITY", "SOVEREIGN"],
   ["THREAT MESH", "STANDBY"],
@@ -182,11 +209,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
           padding: 24,
         }}
       >
-        <a className="qc-study" href="https://heruahmose.github.io/trai-portfolio/studio/index.html#califia" target="_blank" rel="noopener noreferrer">
-          <img data-studio="califia" width="1672" height="941" decoding="async"
-            src={import.meta.env.BASE_URL + "studio/califia.webp"} alt="Queen Califia in a blue and gold diadem, reflected in the glass of a server cabinet." />
-          <span>03 / Queen Califia · AI concept <b>View study ↗</b></span>
-        </a>
+        <QueenSequence />
         <motion.section
           className="qc-awaken-card"
           style={{ width: "min(78vw, 34rem)", textAlign: "center" }}
