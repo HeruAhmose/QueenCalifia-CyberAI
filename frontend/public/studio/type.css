@@ -1,0 +1,43 @@
+@font-face{font-family:"Archive Serif";font-weight:400;font-style:normal;font-display:swap;src:url("../type/serif.woff") format("woff")}
+@font-face{font-family:"Archive Serif";font-weight:400;font-style:italic;font-display:swap;src:url("../type/italic.woff") format("woff")}
+@font-face{font-family:"Relay Sans";font-weight:400;font-style:normal;font-display:swap;src:url("../type/sans.woff") format("woff")}
+@font-face{font-family:"Relay Sans";font-weight:700;font-style:normal;font-display:swap;src:url("../type/bold.woff") format("woff")}
+/* Shared world index. The registry still owns all labels, destinations and focus behavior. */
+body .trai-v5-launcher{font-family:'Relay Sans',sans-serif;border-radius:2px;padding:.7rem .88rem;gap:.8rem;background:#060e15ec;border-color:#dfb37380;color:#f8d697}
+body .trai-v5-launcher__world{display:none}
+body .trai-v5-launcher:hover,body .trai-v5-launcher:focus-visible{background:#172127;border-color:#ffdfa6}
+body .trai-v5-dialog{width:min(88vw,2120px);max-height:92dvh;font-family:'Relay Sans',sans-serif;margin:auto}
+body .trai-v5-shell{border-radius:0;max-height:92dvh;background:linear-gradient(112deg,#101920,#050a0f 60%);padding:clamp(0px,1vw,44px)}
+body .trai-v5-shell:before{background:none}
+body .trai-v5-dialog .trai-v5-body{grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);gap:3vw}
+body .trai-v5-worlds{display:flex;flex-direction:column;gap:0}
+body .trai-v5-worlds .trai-v5-world{display:grid;grid-template-columns:5.2em 1fr;column-gap:1em;align-items:center;text-align:left;border:0;border-top:1px solid #ffe6b03d;border-radius:0;background:none;box-shadow:none;min-height:0;padding:clamp(12px,1.2vw,36px) .6em;transform:none}
+body .trai-v5-worlds .trai-v5-world:before{display:none}
+body .trai-v5-worlds .trai-v5-world__index{grid-row:1/3;margin:0;font-size:clamp(9px,.73vw,26px);color:#f2cc8e}
+body .trai-v5-worlds .trai-v5-world strong{font:400 clamp(23px,2.15vw,74px)/1.07 'Archive Serif',Georgia,serif;color:#fff6e8;margin:0}
+body .trai-v5-worlds .trai-v5-world span:last-child{font:400 clamp(12px,.83vw,30px)/1.25 'Relay Sans',sans-serif;margin:.33em 0 0;color:#b3c9cf}
+body .trai-v5-worlds .trai-v5-world:is(:hover,:focus-visible,[data-selected=true]){background:linear-gradient(90deg,#c8955130,transparent);box-shadow:inset 3px 0 #e4b676}
+body .trai-v5-worlds .trai-v5-world:is(:hover,[data-selected=true]) strong{color:#ffd695}
+body .trai-v5-dialog .trai-v5-detail{position:relative;top:0;isolation:isolate;background:none;border:0;border-radius:0;padding:clamp(95px,13vw,390px) 1em 1em;margin:0}
+body .trai-v5-dialog .trai-v5-detail:before{position:absolute;inset:0 0 auto;z-index:-1;height:clamp(185px,23vw,660px);content:"";background:linear-gradient(0deg,#070d12 1%,transparent 85%),var(--window) 55% 42%/cover;mask-image:linear-gradient(180deg,#000 42%,transparent 99%);clip-path:polygon(7% 0,100% 0,100% 100%,0 100%)}
+body .trai-v5-dialog .trai-v5-detail h3{font:400 clamp(38px,3.85vw,110px)/.98 'Archive Serif',serif;letter-spacing:-.035em;margin:.24em 0 .35em}
+body .trai-v5-dialog .trai-v5-detail :is(p,summary,.trai-v5-current-note,.trai-v5-newtab,.trai-v5-enter){font:400 clamp(14px,1.05vw,32px)/1.55 'Relay Sans',sans-serif;color:#e5ebed}
+body .trai-v5-dialog .trai-v5-detail .trai-v5-enter{background:#fbd596;color:#10131a;border-radius:0}
+body .trai-v5-dialog .trai-v5-detail__role{color:#f9ce8d}
+@media(max-width:850px){
+ body .trai-v5-dialog{width:96vw}
+ body .trai-v5-dialog .trai-v5-body{display:flex;flex-direction:column;padding-inline:1rem}
+ body .trai-v5-dialog .trai-v5-worlds{display:grid;grid-template-columns:1fr 1fr}
+ body .trai-v5-worlds .trai-v5-world{display:block;padding:.7em .5em;line-height:1}
+ body .trai-v5-worlds .trai-v5-world span:last-child{display:none}
+ body .trai-v5-worlds .trai-v5-world strong{display:block;font-size:clamp(17px,4.6vw,28px);margin-top:4px}
+ body .trai-v5-launcher{width:44px;height:44px;padding:0;display:grid;place-items:center;right:.7rem;bottom:.7rem;border-radius:50%}
+ body .trai-v5-launcher__copy{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+}
+
+.trai-v5-body:has([data-world-id="bluegold"][data-selected="true"]) { --window:url("../type/bluegold.webp") }
+.trai-v5-body:has([data-world-id="califia"][data-selected="true"]) { --window:url("../type/califia.webp") }
+.trai-v5-body:has([data-world-id="peoples"][data-selected="true"]) { --window:url("../type/peoples.webp") }
+.trai-v5-body:has([data-world-id="tamerian"][data-selected="true"]) { --window:url("../type/tamerian.webp") }
+.trai-v5-body:has([data-world-id="techbridge"][data-selected="true"]) { --window:url("../type/techbridge.webp") }
+.trai-v5-body:has([data-world-id="trai"][data-selected="true"]) { --window:url("../type/trai.webp") }
