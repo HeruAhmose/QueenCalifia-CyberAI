@@ -44,7 +44,7 @@ const C = {
   glowHot: "rgba(37,99,235,0.14)",
   text: "#d4dff0",
   textSoft: "#8a9dbd",
-  textDim: "#4a6080",
+  textDim: "#97a9bc",
   accent: "#d4af37",
   accentBright: "#7dd3fc",
   green: "#10b981",
@@ -129,7 +129,7 @@ const Stat = ({ label, value, sub, color = C.text, trend, small }) => (
 );
 
 const Panel = ({ children, title, icon, accent = C.accent, style, headerRight, glow }) => (
-  <div style={{
+  <div className="qc-instrument" style={{
     background: `linear-gradient(145deg, ${C.panel}, ${C.void})`, border: `1px solid ${C.border}`,
     borderRadius: 14, overflow: "hidden",
     boxShadow: glow ? `0 24px 70px rgba(0,0,0,.24), 0 0 42px ${accent}0b, inset 0 1px 0 ${accent}12` : `0 16px 46px rgba(0,0,0,.16), inset 0 1px 0 ${C.borderLit}24`,
@@ -4301,6 +4301,12 @@ export default function QueenCalifiaCommandDashboard() {
 
       {/* Content */}
       <main style={{ padding: 24, position: "relative", zIndex: 1 }}>
+        <section className="qc-register">
+          <img src={import.meta.env.BASE_URL+"studio/"+(activeTab==="overview"?"ridge":"vow")+"-uhd.webp"} alt="" />
+          <div><small>Queen Califia · {activeTab}</small>
+            <h2>{!authConfigured ? "Awaiting credentials" : liveDataErrors.length ? "Incomplete signal" : "Command record"}</h2>
+            <a href="?classroom=1">Train locally →</a> &nbsp; <a href="?qc_training=1">Training records →</a></div>
+        </section>
         {liveDataErrors.length > 0 && (
           <div style={{ marginBottom: 16, padding: "10px 12px", background: C.amberDim, border: `1px solid ${C.amber}35`, borderRadius: 10, fontSize: 11, color: C.text }}>
             Live dashboard data is partially degraded. The UI is showing only backend-fed values that were available on this refresh; some engines may require auth, runtime input, or additional telemetry before their panels populate.

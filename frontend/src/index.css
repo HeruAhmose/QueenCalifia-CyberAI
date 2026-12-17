@@ -655,3 +655,38 @@ body {
  .qc-evidence output{font-size:1.1em}.sovereign-art img{object-position:68% center}
  .sovereign-page .steps button{font-size:10px}
 }
+
+.qc-class,.qc-register{font:400 clamp(16px,1.23vw,46px)/1.52 "Relay Sans",sans-serif;color:#eeeae1;background:#02080e}
+.qc-class section,.qc-register{position:relative;isolation:isolate;min-height:100svh;display:flex;flex-direction:column;padding:3vh 6vw 7vh}
+.qc-class img,.qc-register img{position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover;object-position:65% center}
+.qc-class section:before,.qc-register:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#020911 3%,#030912f2 27%,#030912b8 49%,transparent 77%),linear-gradient(#050913b3,transparent 24%,#02070c88);z-index:-1}
+.qc-class nav,.qc-choose,.qc-result p{display:flex;justify-content:space-between;align-items:center;gap:.7em;flex-wrap:wrap}
+.qc-class nav,.qc-result,.qc-register,.qc-report{border-block:1px solid #f0ce8847}
+.qc-class nav{padding-block:.7em;margin-bottom:1.6em;border-top:none}
+.qc-class small,.qc-register small{font-size:.72em;letter-spacing:.17em;color:#f7cf8c;text-transform:uppercase}
+.qc-class :is(h1,h2),.qc-register h2{font:400 clamp(52px,5.3vw,200px)/.97 "Archive Serif",serif;letter-spacing:-.04em;margin:.18em 0 .3em;text-wrap:balance}
+.qc-class em,.qc-class a,.qc-register a{color:#fed793;text-underline-offset:.32em}
+.qc-lesson{width:min(42vw,36em);margin-block:auto}
+.qc-lesson>p,.qc-result,.qc-lesson details p{margin-block:.9em;max-width:48ch}
+.qc-class :is(button,select),.qc-choose a{font:inherit;font-size:.9em;min-height:44px;background:#061524ab;border:1px solid #94d4db85;color:#ceebf6;padding:.6em 1em;cursor:pointer;text-decoration:none}
+.qc-class :is(button[aria-pressed=true],button:enabled:hover),.qc-choose a:first-child{background:#f8d697;color:#071324}
+.qc-class button:disabled{border-color:#fff2;color:#aaa;cursor:default}
+.qc-class summary{cursor:pointer;color:#addef4}
+.qc-choose{justify-content:start}.qc-choose label{margin-left:auto}
+.qc-class input,.qc-class select{width:100%;display:block;margin:.65em 0;accent-color:#f8d896;min-height:38px}
+.qc-result{padding-block:.6em;line-height:1.8}.qc-result div{font-size:.84em;color:#abe5fb}
+.qc-class select{background:#071524;margin-bottom:1.4em}
+.qc-register{min-height:0;padding:3vw;margin-bottom:2em;overflow:hidden}
+.qc-register h2{font-size:clamp(38px,3.7vw,144px)}
+.qc-report{width:min(90vw,92rem);margin:2rem auto;padding-block:2rem}
+.qc-instrument,.qc-report>div>div{border-radius:0!important;box-shadow:none!important;border-inline:none!important;background:linear-gradient(100deg,#06121c,#08172844)!important;border-top:1px solid #b99b6277!important}
+.qc-instrument>div:first-child span{font-family:"Relay Sans",sans-serif!important;font-size:clamp(13px,.99vw,34px)!important;color:#e4cd9f!important}
+@media(max-width:900px){
+ .qc-lesson{width:100%}.qc-class section{padding-bottom:90px}
+ .qc-class img{position:relative;height:36svh;width:100vw;margin:0 -6vw -4vh;mask-image:linear-gradient(#000 55%,transparent)}
+ .qc-class section:before{display:none}.qc-class nav{order:-1;margin-bottom:0;font-size:.86em}
+ .qc-class h1,.qc-class h2{font-size:clamp(46px,11vw,72px)}.qc-class .qc-result p{gap:0 .4em}
+ .qc-class button{padding-inline:.72em}.qc-class .qc-choose{gap:.4em}.qc-class label{font-size:.88em}
+ .qc-register{padding:1.4em 1em}.qc-register img{opacity:.55}
+ .sovereign-page .sovereign-rail{gap:.7em;letter-spacing:.05em;flex-wrap:wrap}
+}
