@@ -5,6 +5,7 @@ import QueenCalifiaAvatar from "./QueenCalifiaAvatar.jsx";
 import { useSound } from "../contexts/SoundContext.jsx";
 
 const frames = [
+  ["crown", "The eclipse", "Queen Califia in a filigree crown and folded indigo mantle as the sun returns over the Blue Ridge."],
   ["vow", "The encounter", "Queen Califia meets the eye of a blue dragon above a misty valley."],
   ["califia", "The reflection", "Queen Califia in a blue and gold diadem reflected in a server cabinet."],
   ["ridge", "The watch", "Califia surveys the Blue Ridge at sunrise in a dark woven cloak."],
@@ -24,7 +25,7 @@ function QueenSequence() {
       </a>
       <div className="qc-film-controls">
         <button type="button" aria-label="Previous artwork" onClick={() => next(-1)}>←</button>
-        <small>0{index+1} / 04</small>
+        <small>0{index+1} / 0{frames.length}</small>
         <button type="button" aria-label="Next artwork" onClick={() => next(1)}>→</button>
       </div>
     </aside>
