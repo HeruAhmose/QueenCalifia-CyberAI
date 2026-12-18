@@ -1,7 +1,7 @@
 {
   "protocol": "TRAI Organism Protocol",
   "version": "5.3.0",
-  "updated": "2026-08-07",
+  "updated": "2026-12-18",
   "worlds": [
     {
       "id": "peoples",
@@ -60,13 +60,39 @@
       "name": "Queen Califia",
       "short": "Queen Califia",
       "role": "Cognitive Sovereignty",
-      "url": "https://queencalifia-cyberai.web.app/",
+      "url": "https://heruahmose.github.io/QueenCalifia-CyberAI/",
       "skin": "command",
       "accent": "#D4AF37",
       "secondary": "#7DD3FC",
-      "thesis": "A sovereign CyberAI command world centered on autonomous security, operational awareness, and controlled activation.",
-      "synopsis": "Queen Califia is a dedicated command experience with its own cinematic awakening and Framer Motion handoff into the sovereign dashboard. The organism adapter deliberately wraps that experience rather than replacing its internal command choreography.",
+      "thesis": "A public cybersecurity replay and hands-on classroom demo.",
+      "synopsis": "Follow recorded scenarios and synthetic exercises in the public demo. No live security operations are enabled here.",
       "transitionLine": "The command core acquires signal, verifies the route, and opens the sovereign interface."
+    },
+    {
+      "id": "mela",
+      "name": "Mela Nation",
+      "short": "Mela Nation",
+      "role": "Mobility / Logistics",
+      "url": "https://heruahmose.github.io/trai-portfolio/mela-nation",
+      "skin": "orbit",
+      "accent": "#1f66ad",
+      "secondary": "#7DD3FC",
+      "thesis": "A proposed mobility and logistics venture; not operating.",
+      "synopsis": "Explore the proposed routes and design studies for carrying people and goods.",
+      "transitionLine": "The orbit opens into a route."
+    },
+    {
+      "id": "melanina",
+      "name": "MeLaNiNa",
+      "short": "MeLaNiNa",
+      "role": "Identity / Design",
+      "url": "https://heruahmose.github.io/trai-portfolio/melanina",
+      "skin": "phi",
+      "accent": "#d98758",
+      "secondary": "#F0C463",
+      "thesis": "Wearable design studies; no products represented.",
+      "synopsis": "Explore garment studies connecting material, form, and identity.",
+      "transitionLine": "Light follows the seams into the next world."
     },
     {
       "id": "techbridge",
@@ -80,6 +106,19 @@
       "thesis": "Community technology infrastructure built around access, Digital Navigators, hubs, help, and measurable impact.",
       "synopsis": "TechBridge is the community-facing infrastructure world. Its native visual language already centers bridge construction, progress, forest green, gold, and teal, so v5 uses span-and-node choreography for cross-world arrivals and leaves the existing cinematic intro and route design intact.",
       "transitionLine": "Connected nodes become a bridge span, carrying the organism into community action."
+    },
+    {
+      "id": "foundation",
+      "name": "The Peoples Foundation",
+      "short": "Foundation",
+      "role": "Community Return",
+      "url": "https://heruahmose.github.io/trai-portfolio/peoples-foundation",
+      "skin": "lineage",
+      "accent": "#f0cc79",
+      "secondary": "#D6A33A",
+      "thesis": "Plans for returning value to the community.",
+      "synopsis": "Explore the proposed community-return role in the TRAI model.",
+      "transitionLine": "The circuit closes as value returns to the community."
     }
   ]
 }
