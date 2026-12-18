@@ -10,13 +10,13 @@ const sceneIds = ["califia","ridge","motion","vow","mirror"];
 const frames = [
   ["crown", "Queen Califia", "Two replies from Queen Califia’s local conversation engine. Choose a recorded prompt.",
    "Queen Califia personified in circuit gold beside a server cabinet.", "Voice"],
-  ["ridge", "Who can ask?", "Imagine a flag on a dispatch computer during the last delivery of the day. A viewer proposes isolating it. Even at 0.96 confidence, the policy refuses the request.",
+  ["ridge", "Who can ask?", "A viewer proposes isolating the dispatch computer.",
    "A gold orbital diagram shows a viewer denied at the role check.", "Role"],
-  ["motion", "One hundredth short", "An analyst can make the request. At 0.91 the score falls just below the 0.92 threshold. Compare both sides of the line.",
+  ["motion", "One hundredth short", "The policy threshold is 0.92.",
    "The replay marks the analyst’s 0.91 below the configured 0.92 floor.", "Score"],
-  ["vow", "A changed record", "Four decisions held together in the audit log. We changed one score in a copy. Verification traced the break to record two.",
+  ["vow", "A changed record", "One score was edited in a copy of the audit log.",
    "Four linked paths represent four verified records.", "Audit"],
-  ["califia", "Who decides?", "At 0.96 the analyst clears both checks. In approval mode, a person must still decide whether to isolate the computer. The replay stops here.",
+  ["califia", "Who decides?", "The replay ends before anyone takes action.",
    "A reviewer looks at the monitor beside a portrait of Califia.", "Review"],
 ];
 
@@ -63,7 +63,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
   const atFloor = step === 2 && choice === 1;
   const title = atFloor ? "At the threshold" : heading;
   const body = atFloor
-    ? "The analyst reaches 0.92. The request can go to review, but the score alone cannot take the dispatch computer offline."
+    ? "Reaching the threshold does not authorize action."
     : description;
   const [file,,,alt] = frames[atFloor ? 4 : step];
   const view = (i) => {
