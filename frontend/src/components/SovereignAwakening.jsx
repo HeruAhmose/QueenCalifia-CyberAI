@@ -283,7 +283,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
           </button>
           </div>
           <a className="replay-link" href={"https://heruahmose.github.io/trai-portfolio/studio/index.html#"+sceneIds[step]}>
-            {step===0?"Follow the dispatch story":"Open this scene"} &nbsp; ↗
+            Inspect scene artwork &nbsp; ↗
           </a>
         </motion.section>
         <nav aria-label="Replay a synthetic decision" className="policy-line">
