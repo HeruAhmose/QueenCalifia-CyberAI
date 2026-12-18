@@ -2,6 +2,7 @@
 import argparse
 from contextlib import closing
 import getpass
+import hashlib
 import os
 from pathlib import Path
 import sqlite3
@@ -45,7 +46,13 @@ def _public_answer(root: Path, source: str) -> str:
     if row is None:
         return f"No approved public note for {source}. Quarantined notes are not used."
     version, digest, body = row
-    body = body.encode('utf-8')[:64000].decode('utf-8', errors='ignore')
+    raw = body.encode("utf-8")
+    if hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError("approved public note does not match its stored source digest")
+    if len(raw) > 64000:
+        excerpt = raw[:64000].decode("utf-8", errors="ignore")
+        return (f"Approved public note excerpt (truncated): {source}, version {version}, "
+                f"SHA-256 (full source) {digest}.\n\n{excerpt}")
     return f"Approved public note: {source}, version {version}, SHA-256 {digest}.\n\n{body}"
 
 
