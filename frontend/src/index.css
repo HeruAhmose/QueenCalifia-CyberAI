@@ -566,9 +566,14 @@ body {
 .qc-sovereign-awakening:is(main) .qc-equipment figcaption{top:auto;right:var(--side);bottom:1vh;padding:0;background:none;font:400 clamp(10px,.8vw,32px) "Relay Sans",sans-serif}
 .sovereign-page{font:400 clamp(16px,1.3vw,46px)/1.53 "Relay Sans",sans-serif;position:relative;isolation:isolate;min-height:100svh;display:grid;grid-template-rows:auto 1fr auto;padding:0 var(--side) max(4.6vh,34px);gap:2vh;box-sizing:border-box}
 .sovereign-art,.sovereign-art img,.sovereign-art:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% center}
-.sovereign-art{z-index:-2;animation:qcFade .55s ease-out}
+.sovereign-art{z-index:-2;isolation:isolate}
+.sovereign-art img{opacity:1;transition:opacity .28s ease-out}
+.sovereign-art [data-art-layer="previous"]{z-index:0;transition:none}
+.sovereign-art [data-art-layer="pending"]{opacity:0;z-index:0;transition:none}
+.sovereign-art [data-art-layer="current"]{z-index:1}
+.sovereign-art:after{z-index:2;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.sovereign-art img{transition:none}}
 .sovereign-art:after{content:"";background:linear-gradient(90deg,#01070ee6,transparent 60%),linear-gradient(#02070fa6,transparent 21%,transparent 64%,#030810 98%)}
-@keyframes qcFade{from{opacity:.65}to{opacity:1}}
 .sovereign-rail,.rail-head,.steps,.sovereign-actions{display:flex;justify-content:space-between;align-items:center}
 .sovereign-rail,.rail-head,.steps,.sovereign-mark{font:700 clamp(11px,.84vw,30px)/1.4 "Relay Sans",sans-serif;letter-spacing:.19em;text-transform:uppercase;color:var(--gold)}
 .sovereign-rail{gap:1.3em;padding:2.7vh 0;border-bottom:1px solid #efd29855}
@@ -621,7 +626,7 @@ body {
  .sovereign-page .replay-link{margin-top:.5em}.policy-line{margin-top:auto}
  .steps button{font-size:clamp(8px,1.75vw,12px);letter-spacing:.01em;padding-top:1.1em}.steps small{display:block;font-size:19px}
  .rail-head{letter-spacing:.075em}.rail-head button{min-width:36px}.steps{margin-top:.45em}
- .sovereign-page:not([data-step="0"]):not([data-step="4"]) .sovereign-art img{object-position:81% center}
+ .sovereign-art img:is([data-art-file="ridge"],[data-art-file="motion"],[data-art-file="vow"]){object-position:81% center}
 }
 @media(min-width:2300px){.sovereign-mark{min-height:88px;padding-left:116px}.sovereign-page .qc-awaken-portrait{transform:scale(.45)!important}}
 .qc-sovereign-awakening .qc-equipment figcaption{left:var(--side);right:auto!important}
