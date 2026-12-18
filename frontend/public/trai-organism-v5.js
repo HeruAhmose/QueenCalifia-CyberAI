@@ -1058,7 +1058,7 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
     shell.innerHTML =
       '<header class="trai-v5-head">' +
       "<div>" +
-      '<div class="trai-v5-head__kicker">TRAI Organism Protocol · Six Worlds</div>' +
+      '<div class="trai-v5-head__kicker">TRAI · Connected worlds</div>' +
       '<h2 id="trai-v5-title">Choose the world you want to enter.</h2>' +
       "</div>" +
       '<button class="trai-v5-close" type="button" aria-label="Close world portal">✕</button>' +
