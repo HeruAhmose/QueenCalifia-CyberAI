@@ -41,3 +41,7 @@ body .trai-v5-dialog .trai-v5-detail__role{color:#f9ce8d}
 .trai-v5-body:has([data-world-id="tamerian"][data-selected="true"]) { --window:url("../type/tamerian.webp") }
 .trai-v5-body:has([data-world-id="techbridge"][data-selected="true"]) { --window:url("../type/techbridge.webp") }
 .trai-v5-body:has([data-world-id="trai"][data-selected="true"]) { --window:url("../type/trai.webp") }
+/* Downsampled concept-art previews from TRAI Studio: #mobility, #silhouette, #foundation. */
+.trai-v5-body:has([data-world-id="mela"][data-selected="true"]) { --window:url("../type/mela.webp") }
+.trai-v5-body:has([data-world-id="melanina"][data-selected="true"]) { --window:url("../type/melanina.webp") }
+.trai-v5-body:has([data-world-id="foundation"][data-selected="true"]) { --window:url("../type/foundation.webp") }
