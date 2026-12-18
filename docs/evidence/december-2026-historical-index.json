@@ -1,0 +1,40 @@
+{
+  "schema": "qc-historical-evidence-index-v1",
+  "records": [
+    {
+      "id": "december-azure-verification",
+      "sha256": "a2191a91856ca3d54e53d26b25156d301042fddf4faae2e15e966b1069c27d29",
+      "origin": "operator-reported"
+    },
+    {
+      "id": "december-archive",
+      "sha256": "3d2436a8008c1a8d01420eb5a1be73e4105f25079bdde2d763bb4a06f3e150de",
+      "origin": "operator-reported"
+    },
+    {
+      "id": "isolated-valkey-restore",
+      "sha256": "146481777d5f3ee25de1a971930d84f067f4aeacd92c39cc3708ef03c8ca769b",
+      "origin": "operator-reported"
+    },
+    {
+      "id": "windows-oauth-manifest",
+      "sha256": "3f2f5628361bd22a2efda1d8c98ddd547fae6186448ae06e3c91d8544be5a985",
+      "origin": "operator-reported"
+    },
+    {
+      "id": "edge-oauth-verification",
+      "sha256": "4b49d204e24cc06f39544f01c90e5024f73a6423e2cc8c31e05b8dd573abc44a",
+      "origin": "operator-reported"
+    },
+    {
+      "id": "sqlite-archive",
+      "sha256": "8835d86f6b0251f3db4815b9993c124939cbcf7695a8c99adac60da3c24af2da",
+      "origin": "operator-reported"
+    },
+    {
+      "id": "sqlite-windows-manifest",
+      "sha256": "fe604c275ce9d658252b125a35f7bf057e011e00076d842ca0269f71422d8273",
+      "origin": "operator-reported"
+    }
+  ]
+}

@@ -239,43 +239,53 @@ def _sequences(conn) -> dict[str, dict[str, Any]]:
     }
 
 
+def build_manifest_on_connection(conn) -> dict[str, Any]:
+    """Fingerprint within a caller-owned repeatable-read, read-only transaction.
+
+    The caller must establish and retain the snapshot. Sequence last_value is
+    not MVCC-snapshotted; compare observations separately where appropriate.
+    """
+    isolation = conn.execute("SHOW transaction_isolation").fetchone()[0]
+    read_only = conn.execute("SHOW transaction_read_only").fetchone()[0]
+    if isolation not in ("repeatable read", "serializable") or read_only != "on":
+        raise RuntimeError("manifest requires a read-only repeatable-read transaction")
+    server_version_num = int(conn.execute("SHOW server_version_num").fetchone()[0])
+    tables: dict[str, Any] = {}
+    for table in _public_tables(conn):
+        columns = _columns(conn, table)
+        primary_key = _primary_key(conn, table)
+        constraints = _constraints(conn, table)
+        indexes = _indexes(conn, table)
+        rows, data_sha256 = _table_digest(conn, table, primary_key)
+        tables[table] = {
+            "columns": columns,
+            "primary_key": primary_key,
+            "constraints": constraints,
+            "indexes": indexes,
+            "schema_sha256": _schema_sha256(
+                columns, primary_key, constraints, indexes
+            ),
+            "rows": rows,
+            "data_sha256": data_sha256,
+        }
+    manifest = {
+        "kind": MANIFEST_KIND,
+        "version": MANIFEST_VERSION,
+        "postgresql_major": server_version_num // 10000,
+        "schema": ROOT_SCHEMA,
+        "tables": tables,
+        "sequences": _sequences(conn),
+    }
+    manifest["database_sha256"] = database_manifest_sha256(manifest)
+    return manifest
+
+
 def build_database_manifest(database_url: str | None = None) -> dict[str, Any]:
     url = database_url or _database_url()
     conn = _connect(url)
     try:
-        # REPEATABLE READ makes table data and sequence inventory one logical
-        # evidence snapshot. The connection is read-only: this tool cannot alter
-        # the authority it is fingerprinting.
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        server_version_num = int(conn.execute("SHOW server_version_num").fetchone()[0])
-        tables: dict[str, Any] = {}
-        for table in _public_tables(conn):
-            columns = _columns(conn, table)
-            primary_key = _primary_key(conn, table)
-            constraints = _constraints(conn, table)
-            indexes = _indexes(conn, table)
-            rows, data_sha256 = _table_digest(conn, table, primary_key)
-            tables[table] = {
-                "columns": columns,
-                "primary_key": primary_key,
-                "constraints": constraints,
-                "indexes": indexes,
-                "schema_sha256": _schema_sha256(
-                    columns, primary_key, constraints, indexes
-                ),
-                "rows": rows,
-                "data_sha256": data_sha256,
-            }
-        manifest = {
-            "kind": MANIFEST_KIND,
-            "version": MANIFEST_VERSION,
-            "postgresql_major": server_version_num // 10000,
-            "schema": ROOT_SCHEMA,
-            "tables": tables,
-            "sequences": _sequences(conn),
-        }
-        manifest["database_sha256"] = database_manifest_sha256(manifest)
-        return manifest
+        return build_manifest_on_connection(conn)
     finally:
         conn.close()
 
