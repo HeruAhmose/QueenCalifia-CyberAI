@@ -106,3 +106,47 @@ def test_reopen_with_rotated_credential(config):
     with pytest.raises(PermissionError):
         rotated.submit_correction(token, session, turn, "Old credential")
     assert rotated.submit_correction(replacement, session, turn, "New credential")
+
+
+def test_owner_withdraws_only_selected_turn_without_resurrection(config):
+    sessions, quarantine, token, digest = config
+    lab = PrivateOwnerLab(sessions, quarantine, owner="owner", credential_digest=digest, enabled=True)
+    session = lab.create_session(token)
+    first = lab.record_assistant_turn(session, "First answer.")
+    second = lab.record_assistant_turn(session, "Second answer.")
+    removed = "Explicit test correction to withdraw."
+    assert lab.submit_correction(token, session, first, removed)
+    assert lab.submit_correction(token, session, second, "Unrelated turn correction.")
+    with pytest.raises(PermissionError):
+        lab.withdraw_turn_corrections(secrets.token_urlsafe(32), session, first)
+    with pytest.raises(PermissionError):
+        lab.withdraw_turn_corrections(token, lab.create_session(token), first)
+    assert lab.withdraw_turn_corrections(token, session, first) == 1
+    assert lab.withdraw_turn_corrections(token, session, first) == 0
+    assert not lab.submit_correction(token, session, first, removed)
+    assert quarantine.execute("SELECT turn,correction FROM owner_correction_quarantine").fetchall() == [
+        (second, "Unrelated turn correction.")]
+    (owner, sid, turn, td, cd, stamp) = quarantine.execute(
+        "SELECT * FROM owner_correction_withdrawals").fetchone()
+    assert (owner, sid, turn) == ("owner", session, first)
+    assert td == hashlib.sha256(b"First answer.").hexdigest()
+    assert cd == hashlib.sha256(removed.encode()).hexdigest()
+    assert stamp.endswith("Z")
+    assert removed not in "\n".join(quarantine.iterdump())
+    assert sessions.execute("SELECT COUNT(*) FROM owner_turn_attestations").fetchone() == (2,)
+
+
+def test_withdrawal_audit_and_removal_roll_back_together(config):
+    sessions, quarantine, token, digest = config
+    lab = PrivateOwnerLab(sessions, quarantine, owner="owner", credential_digest=digest, enabled=True)
+    session = lab.create_session(token)
+    turn = lab.record_assistant_turn(session, "Synthetic answer.")
+    assert lab.submit_correction(token, session, turn, "Synthetic correction.")
+    quarantine.execute("""
+        CREATE TRIGGER synthetic_remove_failure BEFORE DELETE ON owner_correction_quarantine
+        BEGIN SELECT RAISE(ABORT, 'synthetic remove failure'); END
+    """)
+    with pytest.raises(sqlite3.IntegrityError):
+        lab.withdraw_turn_corrections(token, session, turn)
+    assert quarantine.execute("SELECT COUNT(*) FROM owner_correction_withdrawals").fetchone() == (0,)
+    assert quarantine.execute("SELECT COUNT(*) FROM owner_correction_quarantine").fetchone() == (1,)
