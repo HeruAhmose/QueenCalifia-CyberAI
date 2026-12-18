@@ -34,3 +34,15 @@ answering, approval UI, or actual production integration is included.
 Focused tests: `python -B -m pytest -q tests/test_private_qc_bridge.py`.
 The approved note in the automated proof is a separately constructed
 synthetic fixture; none of the real public notes was approved by this tool.
+
+To remove pending corrections for exactly one owner-attested assistant turn:
+
+`python -B -m core.private_qc_bridge --enable --private-dir ./private-lab --public-dir ./public-lab withdraw-corrections SESSION TURN`
+
+The local lab authenticates the owner again, then atomically removes pending
+correction text for that turn and retains a minimal withdrawal audit entry with
+session/turn, content fingerprints, and UTC timestamp. An exact withdrawn
+correction cannot be accidentally re-queued for that turn. Other turns and the
+original assistant response remain unchanged. This is logical deletion from the
+active queue, not secure erasure of SQLite pages, backups, or prior exports.
+The withdrawal audit is local, not an immutable or independently held record.
