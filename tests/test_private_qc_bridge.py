@@ -44,7 +44,7 @@ def test_cli_connected_private_correction_and_public_approval_boundary(monkeypat
                                     + "?mode=memory&cache=shared", uri=True))
         monkeypatch.setattr(bridge.sqlite3, "connect",
                             lambda *_args, **_kwargs: connect(prefix + "public?mode=memory&cache=shared", uri=True))
-        tokens = iter((token, token, token, token, "Explicit correction"))
+        tokens = iter((token, token, token, token, "Explicit correction", token))
         monkeypatch.setattr(bridge.getpass, "getpass", lambda prompt: next(tokens))
         flags = ["--enable", "--private-dir", "/private", "--public-dir", "/public"]
         assert bridge.main(flags + ["new"]) == 0
@@ -63,6 +63,10 @@ def test_cli_connected_private_correction_and_public_approval_boundary(monkeypat
         assert bind["correction"].execute("SELECT correction,status FROM owner_correction_quarantine").fetchall() == [
             ("Explicit correction", "pending")]
         assert bind["owner"].execute("SELECT COUNT(*) FROM owner_turn_attestations").fetchone() == (2,)
+        assert bridge.main(flags + ["withdraw-corrections", session, turn]) == 0
+        assert "CORRECTIONS_WITHDRAWN=1" in capsys.readouterr().out
+        assert bind["correction"].execute("SELECT COUNT(*) FROM owner_correction_quarantine").fetchone() == (0,)
+        assert bind["correction"].execute("SELECT COUNT(*) FROM owner_correction_withdrawals").fetchone() == (1,)
     finally:
         for db in bind.values():
             db.close()
