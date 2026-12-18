@@ -307,6 +307,75 @@ try {
     );
   }
 
+  // Hit-testing first prevents a click from silently scrolling a hidden action
+  // into view and masking this regression.
+  const worldPortal = [];
+  for (const width of [320, 390, 1440]) {
+    const mobile = width < 800;
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width, height: mobile ? 844 : 900, mobile, deviceScaleFactor: 1,
+    });
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: mobile });
+    const check = await cdp.eval(`(() => {
+      const launcher = document.querySelector('.trai-v5-launcher');
+      launcher.focus(); launcher.click();
+      const world = document.querySelector('.trai-v5-world[data-world-id="trai"]');
+      world.focus({ preventScroll: true }); world.click();
+      const dialog = document.querySelector('.trai-v5-dialog[open]');
+      const shell = dialog.querySelector('.trai-v5-shell');
+      const enter = dialog.querySelector('.trai-v5-head .trai-v5-enter');
+      const detail = dialog.querySelector('.trai-v5-detail');
+      const alternate = detail.querySelector('.trai-v5-newtab');
+      const visible = () => {
+        const r = enter.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 &&
+          r.right <= innerWidth && r.height >= 44 &&
+          enter.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      };
+      const beforeScroll = visible();
+      shell.scrollTop = shell.scrollHeight;
+      return {
+        beforeScroll, afterScroll: visible(), width: innerWidth,
+        overflow: Math.max(document.documentElement.scrollWidth - innerWidth,
+          shell.scrollWidth - shell.clientWidth),
+        exactAction: enter.textContent === 'Enter TRAI' &&
+          dialog.querySelectorAll('.trai-v5-enter').length === 1,
+        focusRetained: document.activeElement === world,
+        briefing: detail.querySelector('summary').textContent === 'Brief synopsis',
+        newTab: alternate.href === 'https://heruahmose.github.io/trai-portfolio/' &&
+          alternate.target === '_blank' && alternate.relList.contains('noopener'),
+        samePage: location.pathname === '/QueenCalifia-CyberAI/' &&
+          dialog.querySelector('.trai-v5-head__kicker').textContent === 'TRAI · Connected worlds',
+      };
+    })()`);
+    if (check.width !== width || check.overflow > 1 || !check.beforeScroll ||
+        !check.afterScroll || !check.exactAction || !check.focusRetained ||
+        !check.briefing || !check.newTab || !check.samePage) {
+      throw new Error(`World Portal at ${width}px: ${JSON.stringify(check)}`);
+    }
+    await cdp.send("Input.dispatchKeyEvent", {
+      type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27,
+    });
+    await cdp.send("Input.dispatchKeyEvent", {
+      type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27,
+    });
+    const state = await cdp.eval(`(async () => {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      const dialog = document.querySelector('.trai-v5-dialog');
+      const enter = dialog.querySelector('.trai-v5-enter');
+      const closed = !dialog.open && enter.getClientRects().length === 0;
+      const returned = document.activeElement?.classList.contains('trai-v5-launcher');
+      window.TRAIOrganismV5.open('califia');
+      const selfHidden = dialog.open && enter.hidden && enter.getClientRects().length === 0;
+      dialog.close();
+      return { closed, returned, selfHidden };
+    })()`);
+    if (!state.closed || !state.returned || !state.selfHidden) {
+      throw new Error(`World Portal focus at ${width}px: ${JSON.stringify(state)}`);
+    }
+    worldPortal.push({ width, ...check, ...state });
+  }
+
   const report = {
     initial,
     motion: { before: initial.scanTop, after: scanTopAfter },
@@ -316,6 +385,7 @@ try {
     layout,
     credentials: { legacyCredentialsCleared, credentialsMemoryOnly },
     reduced,
+    worldPortal,
     failures: 0,
   };
   await fs.writeFile(
