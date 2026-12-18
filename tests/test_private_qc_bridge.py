@@ -90,6 +90,7 @@ def test_approved_note_integrity_before_attestation(monkeypatch, capsys, mismatc
     monkeypatch.setattr(bridge.public_cli, "_regular", lambda value: None)
     connect = sqlite3.connect
     prefix = "file:qc-provenance-" + secrets.token_hex(8)
+    monkeypatch.setattr(secrets, "token_urlsafe", lambda size: "-token-leading-dash")
     names = ("owner", "correction", "public")
 
     def store(name):
@@ -117,6 +118,7 @@ def test_approved_note_integrity_before_attestation(monkeypatch, capsys, mismatc
         flags = ["--enable", "--private-dir", "/private", "--public-dir", "/public"]
         assert bridge.main(flags + ["new"]) == 0
         session = capsys.readouterr().out.strip().split("=", 1)[1]
+        assert session == "qc_-token-leading-dash"
         result = bridge.main(flags + ["lookup", session, "art-note"])
         output = capsys.readouterr()
         state = open_stores["owner"]
