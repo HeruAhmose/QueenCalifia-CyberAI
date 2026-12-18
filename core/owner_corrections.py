@@ -15,6 +15,12 @@ def prepare(db: sqlite3.Connection) -> None:
         status TEXT NOT NULL DEFAULT 'pending' CHECK(status = 'pending'),
         PRIMARY KEY(owner, session, turn, turn_digest, correction_digest)
     )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS owner_correction_withdrawals (
+        owner TEXT NOT NULL, session TEXT NOT NULL, turn INTEGER NOT NULL,
+        turn_digest TEXT NOT NULL, correction_digest TEXT NOT NULL,
+        withdrawn_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        PRIMARY KEY(owner, session, turn, turn_digest, correction_digest)
+    )""")
 
 
 def submit(*, sessions: sqlite3.Connection, quarantine: sqlite3.Connection,
@@ -52,11 +58,38 @@ def submit(*, sessions: sqlite3.Connection, quarantine: sqlite3.Connection,
     if (row is None or not isinstance(row[0], str)
             or hashlib.sha256(row[0].encode("utf-8")).hexdigest() != digest):
         raise PermissionError("owner-attested assistant turn required")
+    receipt = (*key, digest, hashlib.sha256(note).hexdigest())
     with quarantine:
         result = quarantine.execute(
             "INSERT INTO owner_correction_quarantine "
-            "(owner,session,turn,turn_digest,correction_digest,correction) VALUES (?,?,?,?,?,?) "
+            "(owner,session,turn,turn_digest,correction_digest,correction) SELECT ?,?,?,?,?,? "
+            "WHERE NOT EXISTS (SELECT 1 FROM owner_correction_withdrawals "
+            "WHERE owner=? AND session=? AND turn=? AND turn_digest=? AND correction_digest=?) "
             "ON CONFLICT(owner,session,turn,turn_digest,correction_digest) DO NOTHING",
-            (*key, digest, hashlib.sha256(note).hexdigest(), note.decode("utf-8")),
+            (*receipt, note.decode("utf-8"), *receipt),
         )
     return result.rowcount == 1
+
+def _withdraw_pending(quarantine: sqlite3.Connection, *, owner: str, session: str, turn: int,
+                      turn_digest: str) -> int:
+    """Trusted adapter only. Log digests and remove text from the logical queue atomically."""
+    key = (owner, session, turn, turn_digest)
+    quarantine.execute("SAVEPOINT owner_correction_withdraw")
+    try:
+        quarantine.execute(
+            "INSERT OR IGNORE INTO owner_correction_withdrawals "
+            "(owner, session, turn, turn_digest, correction_digest) "
+            "SELECT owner, session, turn, turn_digest, correction_digest "
+            "FROM owner_correction_quarantine WHERE owner=? AND session=? AND turn=? AND turn_digest=?",
+            key,
+        )
+        result = quarantine.execute(
+            "DELETE FROM owner_correction_quarantine WHERE owner=? AND session=? AND turn=? AND turn_digest=?",
+            key,
+        )
+    except BaseException:
+        quarantine.execute("ROLLBACK TO SAVEPOINT owner_correction_withdraw")
+        raise
+    finally:
+        quarantine.execute("RELEASE SAVEPOINT owner_correction_withdraw")
+    return result.rowcount
