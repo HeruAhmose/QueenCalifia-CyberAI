@@ -1,5 +1,5 @@
 import EquipmentPhoto from "./EquipmentPhoto.jsx";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import QueenCalifiaAvatar from "./QueenCalifiaAvatar.jsx";
 import { useSound } from "../contexts/SoundContext.jsx";
@@ -19,6 +19,55 @@ const frames = [
   ["califia", "Who decides?", "The replay ends before anyone takes action.",
    "A reviewer looks at the monitor beside a portrait of Califia.", "Review"],
 ];
+
+function ReplayArtwork({ file }) {
+  const [deck, setDeck] = useState({ current: file, previous: null });
+  const pending = useRef(null);
+
+  useLayoutEffect(() => {
+    const img = pending.current;
+    if (deck.current === file || !img) return;
+    let active = true;
+    const promote = async () => {
+      try {
+        await img.decode();
+      } catch {
+        // Keep the previous frame if the current request cannot be decoded.
+        return;
+      }
+      if (!active) return;
+      active = false;
+      setDeck({ current: file, previous: deck.current });
+    };
+    img.addEventListener("load", promote);
+    void promote();
+    return () => {
+      active = false;
+      img.removeEventListener("load", promote);
+    };
+  }, [deck.current, file]);
+
+  const layers = [...new Set([deck.previous, file, deck.current])].filter(Boolean);
+  return (
+    <div className="sovereign-art">
+      {layers.map((name) => {
+        const current = name === deck.current;
+        const loading = !current && name === file;
+        const alt = current && name === file ? frames.find(([id]) => id === name)?.[3] : "";
+        const source = import.meta.env.BASE_URL + "studio/" + name;
+        return (
+          <img key={name} ref={loading ? pending : null}
+            data-studio="califia" data-art-file={name}
+            data-art-layer={current ? "current" : loading ? "pending" : "previous"}
+            width="3840" height="2160" src={source + ".webp"}
+            srcSet={source + ".webp 1672w, " + source + "-uhd.webp 3840w"}
+            sizes="100vw" fetchPriority="high" alt={alt}
+            aria-hidden={alt ? undefined : true} />
+        );
+      })}
+    </div>
+  );
+}
 
 function Evidence({step,choice,setChoice}) {
   const voice = step === 0;
@@ -65,14 +114,13 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
   const body = atFloor
     ? "Reaching the threshold does not authorize action."
     : description;
-  const [file,,,alt] = frames[atFloor ? 4 : step];
+  const [file] = frames[atFloor ? 4 : step];
   const view = (i) => {
     const n = (i+frames.length)%frames.length;
     setChoice(0);
     show(n);
     window.history.replaceState(window.history.state,"","#"+sceneIds[n]);
   };
-  const image = import.meta.env.BASE_URL + "studio/" + file;
   const timerRef = useRef([]);
   const { toggle, enabled, play } = useSound();
 
@@ -136,10 +184,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
       `}</style>
 
       <div className="sovereign-page" data-step={step}>
-        <div className="sovereign-art" key={file}>
-          <img data-studio="califia" width="3840" height="2160" src={image+".webp"}
-            srcSet={image+".webp 1672w, "+image+"-uhd.webp 3840w"} sizes="100vw" fetchPriority="high" alt={alt} />
-        </div>
+        <ReplayArtwork file={file} />
         <header className="sovereign-rail">
           <span>QC <i>/</i> SOVEREIGN COGNITIVE DEFENSE</span>
           <a href="?classroom=1">Train a model ↗</a><a href="?classroom=1#workshop">Workshops ↗</a>
