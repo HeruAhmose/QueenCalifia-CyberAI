@@ -21,8 +21,7 @@ body .trai-v5-worlds .trai-v5-world:is(:hover,[data-selected=true]) strong{color
 body .trai-v5-dialog .trai-v5-detail{position:relative;top:0;isolation:isolate;background:none;border:0;border-radius:0;padding:clamp(95px,13vw,390px) 1em 1em;margin:0}
 body .trai-v5-dialog .trai-v5-detail:before{position:absolute;inset:0 0 auto;z-index:-1;height:clamp(185px,23vw,660px);content:"";background:linear-gradient(0deg,#070d12 1%,transparent 85%),var(--window) 55% 42%/cover;mask-image:linear-gradient(180deg,#000 42%,transparent 99%);clip-path:polygon(7% 0,100% 0,100% 100%,0 100%)}
 body .trai-v5-dialog .trai-v5-detail h3{font:400 clamp(38px,3.85vw,110px)/.98 'Archive Serif',serif;letter-spacing:-.035em;margin:.24em 0 .35em}
-body .trai-v5-dialog .trai-v5-detail :is(p,summary,.trai-v5-current-note,.trai-v5-newtab,.trai-v5-enter){font:400 clamp(14px,1.05vw,32px)/1.55 'Relay Sans',sans-serif;color:#e5ebed}
-body .trai-v5-dialog .trai-v5-detail .trai-v5-enter{background:#fbd596;color:#10131a;border-radius:0}
+body .trai-v5-dialog .trai-v5-detail :is(p,summary,.trai-v5-current-note,.trai-v5-newtab){font:400 clamp(14px,1.05vw,32px)/1.55 'Relay Sans',sans-serif;color:#e5ebed}
 body .trai-v5-dialog .trai-v5-detail__role{color:#f9ce8d}
 @media(max-width:850px){
  body .trai-v5-dialog{width:96vw}
