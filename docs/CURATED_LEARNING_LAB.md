@@ -31,3 +31,27 @@ snapshot raises and stops the worker without automatically retrying; prior
 completed polls remain committed. Activation and rollback remain separate.
 
 Run both focused suites: `python -B -m unittest discover -s tests -p 'test_curated_learning*.py' -v`.
+
+## Local CLI
+
+Run `python -B -m core.curated_learning_cli` to check that it defaults to off
+without touching the filesystem. To run the lab, explicitly enable it and
+supply a dedicated owner-only local directory:
+
+`python -B -m core.curated_learning_cli --enable --lab-dir ./curated-lab --interval 60 --cycles 2`
+
+Create `manifest.json` there as a JSON array with exactly `source`, `version`,
+`subject`, and `digest` on each entry. For source `art-note`, version 1, the
+only accepted input filename is `art-note.1.txt` under that same directory.
+The digest is the SHA-256 of the exact file bytes. Only the named files are
+opened. There are no includes or configurable input/state filenames. Lab
+state is separate in `qc-curated-lab.sqlite3`. The manifest and documents may
+be replaced between polls by the owner; write to a separate temporary file
+and then replace the destination, placing text before replacing the manifest.
+Interrupt with Ctrl+C. Output only gives counts, not source content.
+
+Do not point this at shared, network-mounted, or concurrently hostile
+directories. Link and reparse checks are safeguards, not an OS sandbox or
+filesystem authentication. Keep the parent directories owner-controlled.
+This command does not install a service, schedule background starts, or
+provide a promotion command.
