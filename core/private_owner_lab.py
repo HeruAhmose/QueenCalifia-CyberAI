@@ -73,10 +73,18 @@ class PrivateOwnerLab:
                 raise ValueError("quarantine is bound to another owner")
             prepare(quarantine)
 
-    def _authenticate(self, secret: str) -> None:
-        if (not self._enabled or type(secret) is not str or not SECRET.fullmatch(secret)
-                or not hmac.compare_digest(_byte_digest(secret), self._credential_digest)):
+    @staticmethod
+    def check_credential(*, owner: str, credential_digest: str | None, secret: str) -> None:
+        if (type(owner) is not str or not TOKEN.fullmatch(owner)
+                or type(credential_digest) is not str or not DIGEST.fullmatch(credential_digest)
+                or type(secret) is not str or not SECRET.fullmatch(secret)
+                or not hmac.compare_digest(_byte_digest(secret), credential_digest)):
             raise PermissionError("private owner authorization required")
+
+    def _authenticate(self, secret: str) -> None:
+        if not self._enabled:
+            raise PermissionError("private owner authorization required")
+        self.check_credential(owner=self._owner, credential_digest=self._credential_digest, secret=secret)
 
     def create_session(self, secret: str) -> str:
         self._authenticate(secret)
