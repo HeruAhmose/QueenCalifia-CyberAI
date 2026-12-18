@@ -106,3 +106,28 @@ def test_local_lab_chat_and_manual_learning_still_available(tmp_path, monkeypatc
     r = client.post("/api/identity/learning/cycle/run", headers=OWNER, json={"session_id":"review-one"})
     assert r.status_code == 200
     assert r.json["generated"]["proposals"] == 1
+
+
+def test_revoking_owner_mode_hides_persisted_queue_without_mutating_it(tmp_path, monkeypatch):
+    app = _build_app(tmp_path, monkeypatch)
+    monkeypatch.setenv("QC_PRODUCTION", "1")
+    monkeypatch.setenv("QC_SINGLE_OPERATOR_LEARNING", "1")
+    route = "/api/identity/memory/pending"
+    client = app.test_client()
+    response = client.post(
+        "/api/identity/learning/cycle/run", headers=OWNER,
+        json={"session_id": "review-one"},
+    )
+    assert response.status_code == 200
+    queued = client.get(route, headers=OWNER).json["items"]
+    assert len(queued) == 1
+    assert "saffron" in queued[0]["content"]
+
+    monkeypatch.delenv("QC_SINGLE_OPERATOR_LEARNING")
+    denied = app.test_client().get(route, headers=OWNER)
+    assert denied.status_code == 503
+    assert denied.json == {"error": "private_learning_unavailable"}
+
+    monkeypatch.setenv("QC_SINGLE_OPERATOR_LEARNING", "1")
+    assert app.test_client().get(route, headers=OPERATOR).status_code == 403
+    assert app.test_client().get(route, headers=OWNER).json["items"] == queued
