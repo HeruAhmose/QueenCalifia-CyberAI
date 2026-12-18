@@ -69,6 +69,9 @@ def main(argv=None):
     correct = sub.add_parser("correct")
     correct.add_argument("session")
     correct.add_argument("turn", type=int)
+    withdraw = sub.add_parser("withdraw-corrections")
+    withdraw.add_argument("session")
+    withdraw.add_argument("turn", type=int)
     sub.add_parser("stage-public")
     args = parser.parse_args(argv)
     if not args.enable:
@@ -103,7 +106,10 @@ def main(argv=None):
             elif args.action == "correct":
                 correction = getpass.getpass("Explicit correction (input hidden): ")
                 added = lab.submit_correction(secret, args.session, args.turn, correction)
-                print("CORRECTION=" + ("QUARANTINED" if added else "ALREADY_QUARANTINED"))
+                print("CORRECTION=" + ("QUARANTINED" if added else "NOT_NEW"))
+            elif args.action == "withdraw-corrections":
+                count = lab.withdraw_turn_corrections(secret, args.session, args.turn)
+                print(f"CORRECTIONS_WITHDRAWN={count}")
     except (OSError, ValueError, sqlite3.Error):
         print("QC_PRIVATE_BRIDGE=REFUSED", file=sys.stderr)
         return 1
