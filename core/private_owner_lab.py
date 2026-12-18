@@ -88,7 +88,7 @@ class PrivateOwnerLab:
 
     def create_session(self, secret: str) -> str:
         self._authenticate(secret)
-        session = secrets.token_urlsafe(24)
+        session = "qc_" + secrets.token_urlsafe(24)
         with self._sessions:
             self._sessions.execute("INSERT INTO sessions VALUES (?,?)", (session, self._owner))
         return session
