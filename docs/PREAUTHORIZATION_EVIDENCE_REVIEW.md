@@ -14,6 +14,18 @@ Read the [production readiness gate](PRODUCTION_READINESS_GATE.md) first. The [d
 
 Physical exercises are not part of this documentation task. Plan them with the host operator and maintain a recovery path. Do not cut power, reboot the host or change firmware just to gather evidence outside the approved window.
 
+## Recovery evidence reconciliation
+
+- [BW8 operating database restores](https://github.com/HeruAhmose/QueenCalifia-CyberAI/blob/b00840032d84c489d72697b8e33d9df9803e4391/docs/PQ_BACKUP_ENCRYPTION_REVIEW.md#L174-L212) records 2/2 isolated restores on the existing guest. PostgreSQL matched the captured public manifest. Valkey loaded the native snapshot and passed the isolated validation; the source keyspace was empty. This is database recovery evidence, not proof of full-host recovery or recovery time.
+- [BW9 Azure verification](https://github.com/HeruAhmose/QueenCalifia-CyberAI/blob/b00840032d84c489d72697b8e33d9df9803e4391/docs/PQ_BACKUP_ENCRYPTION_REVIEW.md#L215-L223) records operator-reported 2/2 encrypted readbacks for those operational database backups. It does not establish unattended delivery, immutable retention, recipient cutover, or independent recovery-key custody. Do not conflate these captures with the older December host archive.
+- The protected deployment ledger already records PostgreSQL backup/restore and manifest verification. The independent host-state backup review remains open: reconcile the approved off-host artifact, storage and access policy, independent recovery-key custody, and a separately scoped host recovery exercise.
+
+## Current host decision and post-approval health check
+
+The December 17 live management status reported runtime authorization closed. The public endpoint returned the expected dormant tunnel response, not a healthy API. The available local physical-control dossier contained a pre-test baseline, not a completed BIOS or UPS verification. No flags have been changed.
+
+After the three prerequisites pass review and the operator separately authorizes the runtime, use the existing outbound-only tunnel for a single authenticated health/readiness check; do not publish inbound origin ports. Record the tested release, UTC time, expected status, and result without storing credentials or response bodies. This establishes reachability and health only, not scanner, remediation, learning, or full cutover.
+
 ## Safe rehearsal before the operator review
 
 In an isolated lab with no live data, no production credentials, no scanning or remediation, and no network actions, record the exact build identifier and evidence for:
