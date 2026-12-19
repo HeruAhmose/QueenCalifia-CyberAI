@@ -111,13 +111,46 @@ jobs:
           for file in idle_avatar_sm.png active_avatar_sm.png staff_raised_avatar_sm.png ascended_avatar_sm.png; do
             curl -fsS "${PAGE_URL}qc-assets/${file}" >/dev/null
           done
+          # Certify both public entry points. The author-approved classic
+          # opening and the independent evidence replay are distinct views.
           chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
-          timeout 60s "$chrome" --headless --no-sandbox --disable-gpu --virtual-time-budget=14000 --dump-dom "$PAGE_URL" > /tmp/qc.html
-          grep -Fqi 'Queen Califia' /tmp/qc.html
-          grep -Fqi 'Queen Califia — idle' /tmp/qc.html
-          grep -Fqi 'data-qc-sovereign-portrait="active-awakening"' /tmp/qc.html
-          grep -Fqi 'SOVEREIGN COGNITIVE DEFENSE' /tmp/qc.html
-          grep -Fqi 'HUMAN AUTHORITY' /tmp/qc.html
+          review="$(mktemp -d)"
+          trap 'rm -rf "$review"' EXIT
+          dump_dom() {
+            timeout 60s "$chrome" --headless --no-sandbox --disable-gpu --virtual-time-budget=14000 --dump-dom "$1" > "$2"
+          }
+          require_dom() {
+            if ! grep -Fqi "$1" "$2"; then
+              printf 'QC browser certification: missing %s from %s\n' "$1" "$2" >&2
+              return 1
+            fi
+          }
+          require_identity() {
+            require_dom 'Queen Califia' "$1"
+            require_dom 'Queen Califia — idle' "$1"
+            require_dom 'data-qc-sovereign-portrait="active-awakening"' "$1"
+            require_dom 'SOVEREIGN COGNITIVE DEFENSE' "$1"
+          }
+          host="${PAGE_URL%/}/"
+          dump_dom "$host" "$review/classic.html"
+          require_identity "$review/classic.html"
+          require_dom 'data-qc-opening="classic"' "$review/classic.html"
+          require_dom 'data-art-file="crown" data-art-layer="current"' "$review/classic.html"
+          require_dom 'The eclipse · AI concept' "$review/classic.html"
+          require_dom 'AWAKEN SOVEREIGN INTELLIGENCE' "$review/classic.html"
+          require_dom 'aria-label="Previous artwork"' "$review/classic.html"
+          require_dom 'aria-label="Next artwork"' "$review/classic.html"
+          require_dom 'data-qc-sound="off"' "$review/classic.html"
+          dump_dom "${host}?replay=1#califia" "$review/replay.html"
+          require_identity "$review/replay.html"
+          require_dom 'data-qc-opening="replay"' "$review/replay.html"
+          require_dom 'HUMAN AUTHORITY' "$review/replay.html"
+          require_dom 'aria-label="Replay a synthetic decision"' "$review/replay.html"
+          require_dom 'data-qc-sound="off"' "$review/replay.html"
+          curl -fsS "${host}studio/classic/crown.webp" > "$review/crown.webp"
+          printf '1f61baf251fc95346d12674c206a48513d2c6c1be684a496c91405cd0148ae72  %s\n' "$review/crown.webp" | sha256sum -c -
+          echo 'QC_DASHBOARD_CLASSIC_HOME=PASS'
+          echo 'QC_DASHBOARD_EVIDENCE_REPLAY=PASS'
           echo "QC_DASHBOARD_PUBLIC_SHA=$live_sha"
           echo 'QC_DASHBOARD_PUBLIC_IDENTITY=PASS'
           echo 'QC_DASHBOARD_PUBLIC_BROWSER=PASS'
