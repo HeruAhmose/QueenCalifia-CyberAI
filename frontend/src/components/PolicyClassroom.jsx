@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import ClassroomEvidencePlate from "./ClassroomEvidencePlate.jsx";
 import {
   roles,
   rules,
@@ -137,6 +138,7 @@ export default function PolicyClassroom() {
               {expected === 2 ? "A person still decides." : "Request denied."}
             </div>
           </div>
+          <ClassroomEvidencePlate role={role} score={score} guess={guess} expected={expected} />
           <div className="qc-choose">
             <button
               disabled={score % 2 === 0 || model[role].includes(score)}
