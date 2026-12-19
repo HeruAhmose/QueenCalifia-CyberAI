@@ -425,6 +425,52 @@ try {
     worldPortal.push({ width, ...check, ...state });
   }
 
+  const fieldOpenings = [];
+  for (const width of [320, 390, 1440]) {
+    const mobile = width < 800;
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width, height: mobile ? 844 : 900, mobile, deviceScaleFactor: 1,
+    });
+    for (const [name, hash, text, target] of [
+      ["dispatch", "", "One hundredth changes", ".qc-field-dispatch .qc-choose button"],
+      ["workshop", "#workshop", "does not sign the order", "#service"],
+    ]) {
+      await cdp.send("Page.navigate", { url: BASE + "?classroom=1&surface=" + name + hash });
+      const panel = ".qc-field-" + name;
+      let ready = false;
+      for (let i = 0; i < 80 && !ready; i++) {
+        await sleep(100);
+        ready = await cdp.eval(`Boolean(document.querySelector(${JSON.stringify(panel + " .qc-field-path")})) && location.hash === ${JSON.stringify(hash)}`);
+      }
+      if (!ready) throw new Error(`Field opening did not load: ${name} at ${width}px`);
+      const check = await cdp.eval(`(async () => {
+        const panel = document.querySelector(${JSON.stringify(panel)});
+        const step = panel.querySelectorAll('.qc-field-path button')[1];
+        const readout = panel.querySelector('.qc-field-readout');
+        const initiallyClosed = !readout.textContent.includes(${JSON.stringify(text)});
+        const hashAtSection = !location.hash || Math.abs(panel.getBoundingClientRect().top) < 6;
+        await panel.querySelector('img').decode();
+        step.click();
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        panel.querySelector('.qc-field-begin').click();
+        return {
+          initiallyClosed, hashAtSection,
+          decoded: panel.querySelector('img').naturalWidth > 0,
+          selected: step.getAttribute('aria-pressed') === 'true',
+          text: readout.textContent.includes(${JSON.stringify(text)}),
+          focus: document.activeElement === document.querySelector(${JSON.stringify(target)}),
+          noAnimation: getComputedStyle(readout.querySelector('p')).animationName === 'none',
+          silent: window.__qcAudioProbe.contexts === 0 && window.__qcAudioProbe.oscillators === 0,
+          noOverflow: document.documentElement.scrollWidth <= innerWidth + 1,
+        };
+      })()`);
+      if (Object.values(check).some(value => value !== true)) {
+        throw new Error(`Field opening ${name} at ${width}px: ${JSON.stringify(check)}`);
+      }
+      fieldOpenings.push({ name, width, ...check });
+    }
+  }
+
   const report = {
     initial,
     motion: { before: scanTopDuring, after: scanTopAfter },
@@ -435,6 +481,7 @@ try {
     credentials: { legacyCredentialsCleared, credentialsMemoryOnly },
     reduced,
     worldPortal,
+    fieldOpenings,
     failures: 0,
   };
   await fs.writeFile(

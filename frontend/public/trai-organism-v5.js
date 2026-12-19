@@ -798,8 +798,7 @@
 }
 .trai-v5-transition__field--destination {
   opacity: 0;
-  transform: scale(1.18);
-  filter: blur(8px) saturate(.8);
+  transform: scale(1.024);
 }
 .trai-v5-transition__copy {
   will-change: opacity, transform, filter;
@@ -1456,28 +1455,36 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
       return animateFinite(node, frames, { duration: duration, easing: ease, fill: "both" });
     }
 
-    var cover = arrival ? [
-      { opacity: 0, clipPath: "circle(62% at 50% 50%)" },
-      { opacity: .76, clipPath: "circle(96% at 50% 50%)", offset: .19 },
-      { opacity: .38, clipPath: "circle(125% at 50% 50%)", offset: .55 },
-      { opacity: 0, clipPath: "circle(150% at 50% 50%)" },
-    ] : [
-      { opacity: 0, clipPath: "circle(0% at " + point + ")" },
-      { opacity: .88, clipPath: "circle(66% at " + point + ")", offset: .58 },
-      { opacity: .98, clipPath: "circle(150% at " + point + ")" },
-    ];
+    // The destination mark is the match point on both sides of the link.
+    // Keep the page visible: no near-black shutter followed by a second flash.
+    var fullField = "circle(150% at 50% 50%)";
+    var cover = arrival
+      ? [
+          { opacity: 0.30, clipPath: fullField },
+          { opacity: 0.17, clipPath: fullField, offset: 0.44 },
+          { opacity: 0, clipPath: fullField },
+        ]
+      : [
+          { opacity: 0, clipPath: "circle(0% at " + point + ")" },
+          { opacity: 0.40, clipPath: "circle(80% at " + point + ")", offset: 0.55 },
+          { opacity: 0.30, clipPath: fullField },
+        ];
+    var axisMatch = { opacity: 0.28, transform: "translate(-50%,-50%) scaleX(1)" };
+    var destinationMatch = { opacity: 0.72, transform: "scale(1)" };
 
     var tracks = [
       track(overlay, cover),
-      track(source, [{ opacity: arrival ? .22 : .78, transform: "scale(.95)" },
-        { opacity: 0, transform: "scale(.86)" }]),
-      track(destination, [{ opacity: 0, transform: "scale(1.10)" },
-        { opacity: .94, transform: "scale(1)", offset: arrival ? .2 : .72 },
-        { opacity: arrival ? .16 : 1, transform: arrival ? "scale(1.05)" : "scale(1)" }]),
-      track(veil, [{ opacity: .09 }, { opacity: .58, offset: .34 }, { opacity: .06 }]),
-      track(axis, [{ opacity: 0, transform: "translate(-50%,-50%) scaleX(.18)" },
-        { opacity: .72, transform: "translate(-50%,-50%) scaleX(.9)", offset: .32 },
-        { opacity: 0, transform: "translate(-50%,-50%) scaleX(1.08)" }]),
+      track(source, [
+        { opacity: arrival ? 0 : 0.48, transform: "scale(1)" },
+        { opacity: 0, transform: "scale(0.98)" },
+      ]),
+      track(destination, arrival
+        ? [destinationMatch, { opacity: 0, transform: "scale(1.018)" }]
+        : [{ opacity: 0, transform: "scale(1.024)" }, destinationMatch]),
+      track(veil, [{ opacity: 0.08 }, { opacity: 0.16, offset: 0.35 }, { opacity: 0.08 }]),
+      track(axis, arrival
+        ? [axisMatch, { opacity: 0, transform: "translate(-50%,-50%) scaleX(1.025)" }]
+        : [{ opacity: 0, transform: "translate(-50%,-50%) scaleX(0.82)" }, axisMatch]),
     ];
     var deadline;
     return Promise.race([

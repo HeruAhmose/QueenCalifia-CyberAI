@@ -742,3 +742,30 @@ body {
 .qc-sovereign-awakening[data-qc-opening="classic"][data-qc-awakening-phase="sealed"] .qc-awaken-portrait * {
  animation:none!important;transition:none!important
 }
+
+/* Public dispatch and review opening diagrams: still until a chapter is chosen. */
+.qc-field-dispatch { --qc-field-accent:#f4cd90; }
+.qc-field-workshop { --qc-field-accent:#b5dfe6; }
+.qc-field-opening { max-width:48ch; margin:1.25em 0 1.8em; }
+.qc-field-path { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0; }
+.qc-field-opening .qc-field-path button { position:relative;display:flex;gap:.3em;
+ align-items:start;flex-direction:column;min-width:0;min-height:64px;text-align:left;
+ background:linear-gradient(180deg,#081522d9,#08152263);border:none;border-block-start:1px solid #afc4c975;
+ border-inline-start:1px solid #afc4c94f;padding:.7em .65em;color:#f4f2e9;
+ transition:background-color 220ms ease-out,border-color 220ms ease-out;color-scheme:dark; }
+.qc-field-opening .qc-field-path button:last-child {border-inline-end:1px solid #afc4c94f;}
+.qc-field-opening .qc-field-path button:is(:hover,[aria-pressed=true]) {
+ background:linear-gradient(180deg,#203343,#0c1924);border-block-start-color:var(--qc-field-accent);color:white; }
+.qc-field-opening .qc-field-path small {color:var(--qc-field-accent);font-size:.65rem;}
+.qc-field-opening .qc-field-path span { font:400 clamp(.89rem,1.2vw,1.32rem)/1.13 "Archive Serif",Georgia,serif; }
+.qc-field-readout {min-height:5.2em;padding:.6em .75em;
+ border:1px solid #afc4c94f;background:#040d17db; }
+.qc-field-readout p {margin:0;max-width:47ch;font-size:.84em;color:#e3e8e6;animation:qc-field-text 240ms ease-out both;}
+.qc-field-readout p:only-child {overflow-wrap:anywhere}
+.qc-class .qc-field-begin {margin-top:.7em;color:var(--qc-field-accent);background:#05111de8;border-color:#afc4c980;}
+.qc-field-opening :focus-visible { outline:2px solid var(--qc-field-accent);outline-offset:3px;z-index:1; }
+@keyframes qc-field-text {from{opacity:.8}to{opacity:1}}
+@media(prefers-reduced-motion:reduce) {
+ .qc-field-opening * {transition:none!important;animation:none!important;}
+}
+.qc-lesson .qc-field-still{margin:-.75em 0 .65em}.qc-field-still small{color:#bdcdd3;letter-spacing:.08em}
