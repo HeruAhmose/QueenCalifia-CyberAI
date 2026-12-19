@@ -393,13 +393,16 @@ try {
         briefing: detail.querySelector('summary').textContent === 'Brief synopsis',
         newTab: alternate.href === 'https://heruahmose.github.io/trai-portfolio/' &&
           alternate.target === '_blank' && alternate.relList.contains('noopener'),
-        samePage: location.pathname === '/QueenCalifia-CyberAI/' &&
-          dialog.querySelector('.trai-v5-head__kicker').textContent === 'TRAI · Connected worlds',
+        samePage: location.pathname === '/QueenCalifia-CyberAI/',
+        observatory: dialog.classList.contains('trai-v5-observatory') &&
+          dialog.querySelector('.trai-v5-head__kicker').textContent === 'WORLD PORTAL / THE LIVING BLUEPRINT' &&
+          dialog.querySelector('#trai-v5-title').textContent === 'The Observatory' &&
+          dialog.querySelector('svg[data-portal-scene="trai"]') !== null,
       };
     })()`);
     if (check.width !== width || check.overflow > 1 || !check.beforeScroll ||
         !check.afterScroll || !check.exactAction || !check.focusRetained ||
-        !check.briefing || !check.newTab || !check.samePage) {
+        !check.briefing || !check.newTab || !check.samePage || !check.observatory) {
       throw new Error(`World Portal at ${width}px: ${JSON.stringify(check)}`);
     }
     await cdp.send("Input.dispatchKeyEvent", {
