@@ -474,6 +474,103 @@ try {
     }
   }
 
+  // Navigation intake is tested in Chromium against the built entry HTML.
+  // Intercept only the known fixture documents; never fetch an input URL server-side.
+  const canonical = "https://heruahmose.github.io/QueenCalifia-CyberAI/";
+  const query = "?trai_v=5.2&trai_from=trai&trai_to=califia&trai_tx=abc123";
+  const rejected = [
+    canonical, canonical + query + "#ridge", canonical + query + "&replay=1",
+    canonical + query + "&classroom=1", canonical + query + "&trai_tx=duplicate",
+    canonical + query.replace("trai_from=trai", "trai_from=califia"),
+    canonical + query.replace("trai_from=trai", "trai_from=unknown"),
+    canonical + query.replace("5.2", "5"), canonical + query.replace("abc123", "abc_123"),
+    canonical + query.replace("abc123", "x".repeat(21)),
+    canonical + "index.html" + query,
+    "https://example.github.io/QueenCalifia-CyberAI/" + query,
+  ];
+  const fixtures = new Set([canonical + query, canonical + query.replace("abc123", "abc124"),
+    ...rejected.map(href => href.split("#")[0])]);
+  const fixtureBody = (await fs.readFile("dist/index.html")).toString("base64");
+  let interceptError;
+  const intercept = ({ data }) => {
+    const event = JSON.parse(data);
+    if (event.method !== "Fetch.requestPaused") return;
+    const { requestId, request, resourceType } = event.params;
+    if (resourceType === "Document" && fixtures.has(request.url)) {
+      void cdp.send("Fetch.fulfillRequest", {
+        requestId,
+        responseCode: 200,
+        responseHeaders: [{ name: "Content-Type", value: "text/html; charset=utf-8" }],
+        body: fixtureBody,
+      }).catch(error => { interceptError = error; });
+    } else {
+      void cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" })
+        .catch(error => { interceptError = error; });
+    }
+  };
+  cdp.ws.addEventListener("message", intercept);
+  await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+  await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    if (!history.state?.retained) {
+      const previous = new URL(location.href).searchParams.get("trai_tx") === "abc124"
+        ? { qcPortalOpening: "trai:abc123" } : {};
+      history.replaceState({ retained: true, ...previous }, "");
+    }
+  ` });
+  async function checkPortalIntake(href, expected, reload = false) {
+    // The fragment-only case must load a new document, not mutate the previous URL.
+    if (!reload) await cdp.send("Page.navigate", { url: "about:blank" });
+    let loaded;
+    const onLoad = ({ data }) => {
+      if (JSON.parse(data).method === "Page.loadEventFired") loaded = true;
+    };
+    if (!reload) {
+      for (let attempt = 0; attempt < 40; attempt++) {
+        try { if (await cdp.eval("location.href") === "about:blank") break; }
+        catch {}
+        await sleep(25);
+      }
+    }
+    cdp.ws.addEventListener("message", onLoad);
+    try {
+      if (reload) await cdp.send("Page.reload");
+      else await cdp.send("Page.navigate", { url: href });
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if (interceptError) throw interceptError;
+        if (loaded) {
+          const actual = await cdp.eval(`({
+            href: location.href,
+            opening: document.documentElement.dataset.traiAuthoredEntry || null,
+            retained: history.state?.retained === true
+          })`);
+          if (actual.href !== href || !actual.retained || actual.opening !== expected)
+            throw new Error(`Portal intake fixture: ${JSON.stringify(actual)}`);
+          return;
+        }
+        await sleep(25);
+      }
+      throw new Error("Portal intake fixture did not load");
+    } finally {
+      cdp.ws.removeEventListener("message", onLoad);
+    }
+  }
+  await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await checkPortalIntake(canonical + query, "califia");
+  await checkPortalIntake(canonical + query, null, true);
+  await checkPortalIntake(canonical + query.replace("abc123", "abc124"), "califia");
+  for (const href of rejected) await checkPortalIntake(href, null);
+  await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await checkPortalIntake(canonical + query, null);
+  await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: 'history.replaceState = () => { throw new Error("History unavailable"); };',
+  });
+  await checkPortalIntake(canonical + query, null);
+  await cdp.send("Fetch.disable");
+  cdp.ws.removeEventListener("message", intercept);
+  const portalIntake = { recognized: true, sameEntryIgnored: true, nextEntryRecognized: true,
+    retainedHistoryAndUrl: true, rejected: rejected.length, reduced: true, historyFailure: true };
+
   const report = {
     initial,
     motion: { before: scanTopDuring, after: scanTopAfter },
@@ -485,6 +582,7 @@ try {
     reduced,
     worldPortal,
     fieldOpenings,
+    portalIntake,
     failures: 0,
   };
   await fs.writeFile(
