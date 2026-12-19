@@ -733,8 +733,8 @@ body {
 .qc-classic-film button:is(:hover,:focus-visible){background:#e6c28124}
 @media(max-width:760px),(max-aspect-ratio:1/1){
  .qc-classic-stage{grid-template-columns:minmax(0,1fr);gap:1.1rem}
- .qc-classic-gallery{grid-row:1;align-self:start}
- .qc-classic-awaken .qc-awaken-portrait{transform:scale(.58)!important;margin-block:-38px -26px}
+ .qc-classic-gallery{align-self:start}
+ .qc-classic-awaken .qc-awaken-portrait{transform:scale(.72)!important;width:168px;height:168px;margin-block:-14px -10px}
  .qc-classic-awaken h1{font-size:clamp(2.45rem,13vw,4.75rem)}
  .qc-classic-rail nav{gap:.45rem .75rem}
 }
@@ -769,3 +769,5 @@ body {
  .qc-field-opening * {transition:none!important;animation:none!important;}
 }
 .qc-lesson .qc-field-still{margin:-.75em 0 .65em}.qc-field-still small{color:#bdcdd3;letter-spacing:.08em}
+
+@media(prefers-reduced-motion:reduce){.qc-sovereign-awakening .qc-awaken-holo-scan{animation:none!important}}
