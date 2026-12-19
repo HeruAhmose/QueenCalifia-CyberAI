@@ -749,25 +749,17 @@
     linear-gradient(145deg, #020407, #080d15 52%, #010203);
   will-change: opacity, clip-path, filter, transform;
 }
+.trai-v5-transition::before { animation: none; }
 .trai-v5-transition__veil {
   position: absolute;
-  inset: -15%;
+  inset: 0;
   z-index: 0;
-  opacity: .78;
-  background:
-    repeating-radial-gradient(circle at 50% 50%,
-      transparent 0 22px,
-      color-mix(in srgb, var(--accent) 6%, transparent) 23px 24px,
-      transparent 25px 46px),
-    conic-gradient(from 0deg at 50% 50%,
-      transparent 0 11%,
-      color-mix(in srgb, var(--secondary) 8%, transparent) 12% 13%,
-      transparent 14% 37%,
-      color-mix(in srgb, var(--accent) 7%, transparent) 38% 39%,
-      transparent 40% 100%);
-  filter: blur(.2px);
-  transform: scale(1.08) rotate(-2deg);
-  mix-blend-mode: screen;
+  background: radial-gradient(ellipse at center,
+    transparent 0 29%,
+    color-mix(in srgb, var(--accent) 26%, transparent) 29.2% 29.5%,
+    transparent 29.7% 43%,
+    color-mix(in srgb, var(--secondary) 20%, transparent) 43.2% 43.5%,
+    transparent 43.7% 100%);
   pointer-events: none;
 }
 .trai-v5-transition__axis {
@@ -776,7 +768,7 @@
   left: 50%;
   top: 50%;
   width: min(78vw, 62rem);
-  height: 1px;
+  height: 2px;
   transform: translate(-50%, -50%);
   background:
     linear-gradient(90deg,
@@ -800,7 +792,7 @@
   height: .42rem;
   border-radius: 50%;
   background: color-mix(in srgb, var(--accent) 72%, white);
-  box-shadow: 0 0 22px var(--accent);
+  box-shadow: 0 0 9px var(--accent);
   transform: translateY(-50%);
 }
 .trai-v5-transition__axis::before { left: 0; }
@@ -809,9 +801,7 @@
   position: absolute;
   inset: 0;
   z-index: 1;
-  transform-origin:
-    var(--trai-v5-origin-x, 50%)
-    var(--trai-v5-origin-y, 50%);
+  transform-origin: center;
   will-change: opacity, transform, filter;
 }
 .trai-v5-transition__field--source {
@@ -821,6 +811,9 @@
   opacity: 0;
   transform: scale(1.024);
 }
+.trai-v5-transition .trai-v5-transition__field *,
+.trai-v5-transition .trai-v5-transition__field *::before,
+.trai-v5-transition .trai-v5-transition__field *::after { animation: none; }
 .trai-v5-transition__copy {
   will-change: opacity, transform, filter;
 }
@@ -1876,8 +1869,8 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
   }
 
   function playPortalBeat(overlay, arrival) {
-    var duration = arrival ? 880 : 540;
-    var ease = "cubic-bezier(.22,.7,.2,1)";
+    var duration = arrival ? 780 : 670;
+    var ease = "cubic-bezier(.20,.72,.26,1)";
     var source = overlay.querySelector(".trai-v5-transition__field--source");
     var destination = overlay.querySelector(".trai-v5-transition__field--destination");
     var axis = overlay.querySelector(".trai-v5-transition__axis");
@@ -1887,36 +1880,33 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
       return animateFinite(node, frames, { duration: duration, easing: ease, fill: "both" });
     }
 
-    // The destination mark is the match point on both sides of the link.
-    // Keep the page visible: no near-black shutter followed by a second flash.
-    var fullField = "circle(150% at 50% 50%)";
+    // Hold the same destination geometry across the cut, then let the page resolve.
+    var match = { opacity: 0.66, clipPath: "circle(150% at 50% 50%)" };
+    var axisMatch = { opacity: 0.68, transform: "translate(-50%,-50%) scaleX(1)" };
+    var destinationMatch = { opacity: 1, transform: "scale(1)" };
+    var veilMatch = { opacity: 0.56, transform: "scale(1)" };
     var cover = arrival
-      ? [
-          { opacity: 0.30, clipPath: fullField },
-          { opacity: 0.17, clipPath: fullField, offset: 0.44 },
-          { opacity: 0, clipPath: fullField },
-        ]
-      : [
-          { opacity: 0, clipPath: "circle(0% at " + point + ")" },
-          { opacity: 0.40, clipPath: "circle(80% at " + point + ")", offset: 0.55 },
-          { opacity: 0.30, clipPath: fullField },
-        ];
-    var axisMatch = { opacity: 0.28, transform: "translate(-50%,-50%) scaleX(1)" };
-    var destinationMatch = { opacity: 0.72, transform: "scale(1)" };
-
+      ? [match, { opacity: 0.45, clipPath: match.clipPath, offset: 0.30 },
+        { opacity: 0, clipPath: match.clipPath }]
+      : [{ opacity: 0, clipPath: "circle(1% at " + point + ")" },
+        { opacity: 0.62, clipPath: "circle(90% at 50% 50%)", offset: 0.54 }, match];
     var tracks = [
       track(overlay, cover),
-      track(source, [
-        { opacity: arrival ? 0 : 0.48, transform: "scale(1)" },
-        { opacity: 0, transform: "scale(0.98)" },
-      ]),
+      track(source, arrival
+        ? [{ opacity: 0, transform: "scale(0.92)" }, { opacity: 0, transform: "scale(0.92)" }]
+        : [{ opacity: 0.48, transform: "scale(1.10)" },
+          { opacity: 0, transform: "scale(0.92)", offset: 0.68 },
+          { opacity: 0, transform: "scale(0.92)" }]),
       track(destination, arrival
-        ? [destinationMatch, { opacity: 0, transform: "scale(1.018)" }]
-        : [{ opacity: 0, transform: "scale(1.024)" }, destinationMatch]),
-      track(veil, [{ opacity: 0.08 }, { opacity: 0.16, offset: 0.35 }, { opacity: 0.08 }]),
+        ? [destinationMatch, { opacity: 0, transform: "scale(1.035)" }]
+        : [{ opacity: 0, transform: "scale(0.70)" },
+          { opacity: 0.82, transform: "scale(0.94)", offset: 0.59 }, destinationMatch]),
+      track(veil, arrival
+        ? [veilMatch, { opacity: 0, transform: "scale(1.045)" }]
+        : [{ opacity: 0, transform: "scale(0.82)" }, veilMatch]),
       track(axis, arrival
-        ? [axisMatch, { opacity: 0, transform: "translate(-50%,-50%) scaleX(1.025)" }]
-        : [{ opacity: 0, transform: "translate(-50%,-50%) scaleX(0.82)" }, axisMatch]),
+        ? [axisMatch, { opacity: 0, transform: "translate(-50%,-50%) scaleX(1.03)" }]
+        : [{ opacity: 0, transform: "translate(-50%,-50%) scaleX(0.28)" }, axisMatch]),
     ];
     var deadline;
     return Promise.race([
