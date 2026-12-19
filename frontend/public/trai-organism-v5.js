@@ -1420,10 +1420,15 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
       creditLabel: "Photo credit",
     };
     if (id === "melanina") return {
-      stem: new URL("media/melanina/root-and-seam-", base).href, widths: [768, 1440, 3840],
-      caption: "Root & Seam · native 4K design render, not a manufactured sample",
-      focus: "64% 48%", credit: new URL("melanina/#root-and-seam", base).href,
-      creditLabel: "Design source",
+      stem: new URL("studio/mill-jacket-observatory-", base).href,
+      widths: [480, 960, 1672],
+      original: new URL("studio/fashion.webp", base).href,
+      caption: "Mill Jacket · collection concept",
+      focus: "50% 50%",
+      alt: "Concept artwork of a model in a dark geometric jacket beside a mill window.",
+      sizes: "(max-width: 760px) 92vw, min(92vw, 96dvh, 1120px)",
+      credit: "https://heruahmose.github.io/trai-portfolio/melanina/#blueprint-fashion",
+      creditLabel: "Original design archive",
     };
     if (id === "trai") return {
       stem: new URL("media/cinematic/atlas-", base).href, widths: [768, 1440, 3840],
@@ -1442,7 +1447,7 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
     if (!plate || viewport.querySelector(".trai-v5-environment")) return;
     var image = document.createElement("img");
     image.className = "trai-v5-environment";
-    image.alt = "";
+    image.alt = plate.alt || "";
     image.loading = "lazy";
     image.decoding = "async";
     image.referrerPolicy = "no-referrer";
@@ -1459,8 +1464,12 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
         // The engraved, source-independent SVG remains the full view.
       });
     }, { once: true });
-    image.sizes = "(max-width: 760px) 100vw, (min-width: 1700px) calc(100vw - 22rem), 80vw";
-    image.srcset = plate.widths.map(function (w) { return plate.stem + w + ".webp " + w + "w"; }).join(", ");
+    image.sizes = plate.sizes || "(max-width: 760px) 100vw, (min-width: 1700px) calc(100vw - 22rem), 80vw";
+    image.srcset = plate.widths.map(function (w) {
+      var asset = plate.original && w === plate.widths[plate.widths.length - 1]
+        ? plate.original : plate.stem + w + ".webp";
+      return asset + " " + w + "w";
+    }).join(", ");
     image.src = plate.stem + plate.widths[0] + ".webp";
     viewport.prepend(image);
   }

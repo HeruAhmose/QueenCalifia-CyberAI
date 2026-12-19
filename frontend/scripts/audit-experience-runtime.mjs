@@ -500,7 +500,12 @@ try {
       void cdp.send("Fetch.fulfillRequest", {
         requestId,
         responseCode: 200,
-        responseHeaders: [{ name: "Content-Type", value: "text/html; charset=utf-8" }],
+        responseHeaders: [
+          { name: "Content-Type", value: "text/html; charset=utf-8" },
+          // Block fixture subresources at the browser boundary. Only the
+          // built document's authored inline intake is under test here.
+          { name: "Content-Security-Policy", value: "default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'" },
+        ],
         body: fixtureBody,
       }).catch(error => { interceptError = error; });
     } else {
@@ -509,7 +514,7 @@ try {
     }
   };
   cdp.ws.addEventListener("message", intercept);
-  await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+  await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*", resourceType: "Document" }] });
   await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `
     if (!history.state?.retained) {
       const previous = new URL(location.href).searchParams.get("trai_tx") === "abc124"
