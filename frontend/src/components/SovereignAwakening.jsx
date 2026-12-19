@@ -132,8 +132,28 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
   const [replaying, setReplaying] = useState(replayMode);
   const [artIndex, setArtIndex] = useState(0);
   const [decodedArt, setDecodedArt] = useState("crown");
-  const cycleArt = (offset) =>
+  const [portalOpening, setPortalOpening] = useState(
+    () => document.documentElement.dataset.traiAuthoredEntry === "califia" && !replayMode()
+  );
+  useEffect(() => {
+    if (!portalOpening) return;
+    if (reduce || replaying || phase !== "sealed") {
+      setPortalOpening(false);
+      return;
+    }
+    // Give the common arrival beat time to resolve, then play the first three
+    // authored images. Do not call awaken(), sound, or dashboard preloading.
+    const cues = [
+      setTimeout(() => setArtIndex(1), 1250),
+      setTimeout(() => setArtIndex(2), 2410),
+      setTimeout(() => setPortalOpening(false), 3200),
+    ];
+    return () => cues.forEach(clearTimeout);
+  }, [portalOpening, reduce, replaying, phase]);
+  const cycleArt = (offset) => {
+    setPortalOpening(false);
     setArtIndex(i => (i + classicArt.length + offset) % classicArt.length);
+  };
   const [step, show] = useState(() => Math.max(0,sceneIds.indexOf(window.location.hash.slice(1))));
   useEffect(() => {
     const sync = () => {
@@ -165,6 +185,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
 
   const awaken = useCallback(() => {
     if (phase === "sealed") {
+      setPortalOpening(false);
       // Awakening and audio consent are independent. Sound only plays after
       // the dedicated sound control has been explicitly enabled.
       play("sovereign_awaken");
@@ -280,6 +301,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
     <main
       className="qc-sovereign-awakening"
       data-qc-opening={replaying ? "replay" : "classic"}
+      data-qc-portal-opening={portalOpening && !reduce && !replaying && phase === "sealed" ? "playing" : undefined}
       data-qc-awakening-phase={phase}
       data-qc-awakening-avatar-state={avatarState}
       style={{
@@ -305,6 +327,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
         @keyframes qc-awaken-holo-scan{0%,100%{top:18%;opacity:.12}50%{top:80%;opacity:.72}}
         @media(max-width:760px){.qc-awaken-telemetry{display:none!important}.qc-awaken-status{grid-template-columns:1fr 1fr!important}.qc-awaken-card{width:min(90vw,26rem)!important}.qc-awaken-portrait{transform:scale(.86);margin-bottom:6px}.qc-awaken-card h1{font-size:clamp(2.35rem,13vw,3.7rem)!important}.qc-awaken-card button{margin-top:24px!important}}
         @media(max-height:700px){.qc-awaken-status{display:none!important}.qc-awaken-portrait{transform:scale(.76);margin-top:-24px;margin-bottom:-18px}.qc-awaken-card button{margin-top:18px!important}}
+        @media(prefers-reduced-motion:reduce){.qc-awaken-holo-scan{animation:none;opacity:.2}}
       `}</style>
 
       {!replaying ? (

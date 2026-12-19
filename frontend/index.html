@@ -18,6 +18,31 @@
       body { background: #060a12; }
     </style>
     <link rel="stylesheet" href="%BASE_URL%studio/type.css" />
+    <script>
+      // Capture the explicit Portal Enter handoff before the shared script strips
+      // its parameters. This is a presentation flag, never authorization.
+      (() => {
+        const url = new URL(window.location.href);
+        const p = url.searchParams;
+        const keys = ["trai_v", "trai_from", "trai_to", "trai_tx"];
+        const origins = ["peoples", "trai", "bluegold", "tamerian", "mela", "melanina", "techbridge", "foundation"];
+        if (url.origin !== "https://heruahmose.github.io" ||
+            url.pathname !== "/QueenCalifia-CyberAI/" || url.hash ||
+            p.size !== keys.length || keys.some(k => p.getAll(k).length !== 1) ||
+            p.get("trai_v") !== "5.2" || p.get("trai_to") !== "califia" ||
+            !origins.includes(p.get("trai_from")) ||
+            !/^[a-z0-9]{1,20}$/.test(p.get("trai_tx"))) return;
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const visit = p.get("trai_from") + ":" + p.get("trai_tx");
+        try {
+          if (window.history.state?.qcPortalOpening === visit) return;
+          window.history.replaceState(
+            { ...window.history.state, qcPortalOpening: visit }, ""
+          );
+          document.documentElement.dataset.traiAuthoredEntry = "califia";
+        } catch { /* Leave the accessible static opening intact. */ }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
