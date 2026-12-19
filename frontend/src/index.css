@@ -734,7 +734,7 @@ body {
 @media(max-width:760px),(max-aspect-ratio:1/1){
  .qc-classic-stage{grid-template-columns:minmax(0,1fr);gap:1.1rem}
  .qc-classic-gallery{grid-row:1;align-self:start}
- .qc-classic-awaken .qc-awaken-portrait{transform:scale(.58);margin-block:-44px -45px}
+ .qc-classic-awaken .qc-awaken-portrait{transform:scale(.58)!important;margin-block:-38px -26px}
  .qc-classic-awaken h1{font-size:clamp(2.45rem,13vw,4.75rem)}
  .qc-classic-rail nav{gap:.45rem .75rem}
 }
