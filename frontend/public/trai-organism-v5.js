@@ -885,6 +885,182 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
     animation-iteration-count: 1 !important;
   }
 }
+/* World Portal: the dialog is a single architectural set, not a grid of cards. */
+.trai-v5-dialog.trai-v5-observatory {
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  overflow: hidden;
+  background: #080e14;
+}
+.trai-v5-observatory .trai-v5-shell[data-prestige="true"] {
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #080e14;
+  display: flex;
+  flex-direction: column;
+  overscroll-behavior: contain;
+}
+.trai-v5-observatory .trai-v5-shell::before,
+.trai-v5-observatory .trai-v5-shell[data-prestige="true"]::after,
+.trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-detail::before { content: none; }
+.trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-head {
+  flex: none;
+  background: #080e14;
+  padding: .85rem clamp(1rem, 3.2vw, 4rem);
+  border-bottom: 1px solid #b8926052;
+  grid-template-columns: minmax(0,1fr) minmax(12rem, 23rem) auto;
+}
+.trai-v5-observatory .trai-v5-head h2 { font-size: clamp(1.75rem, 3vw, 3.75rem); }
+.trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-body {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: clamp(13rem, 21vw, 22rem) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+}
+.trai-v5-observatory .trai-v5-index {
+  padding: clamp(1rem, 3.2vw, 3rem);
+  border-inline-end: 1px solid #b8926052;
+  background: #091219;
+}
+.trai-v5-observatory .trai-v5-index > p {
+  color: #d7bc8f;
+  font: 650 .69rem/1.35 ui-monospace, monospace;
+  letter-spacing: .14em;
+  margin: 0 0 1rem;
+}
+.trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-worlds {
+  display: grid; grid-template-columns: 1fr; gap: 0;
+}
+.trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-world,
+.trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-world:is(:hover, [data-selected="true"]) {
+  display: flex;
+  align-items: center;
+  gap: .72rem;
+  width: 100%;
+  min-height: 46px;
+  padding: .45rem .35rem;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-bottom: 1px solid #d5b58038;
+  border-radius: 0;
+  transform: none;
+  animation: none;
+}
+.trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-world:is(:hover, [data-selected="true"]) {
+  background: linear-gradient(90deg,color-mix(in srgb, var(--world-accent) 18%, transparent),transparent);
+}
+.trai-v5-observatory .trai-v5-world::before,
+.trai-v5-observatory .trai-v5-world::after,
+.trai-v5-observatory .trai-v5-world > span:last-child,
+.trai-v5-observatory .trai-v5-detail__instrument { display: none; }
+.trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-world__index {
+  margin: 0; min-width: 2rem; font-size: .67rem; letter-spacing: .05em;
+}
+.trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-world strong {
+  max-width: none; font: 600 .93rem/1.22 system-ui, sans-serif;
+}
+.trai-v5-observatory .trai-v5-stage {
+  min-width: 0;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: minmax(19rem, 1fr) auto;
+  background: #081016;
+}
+.trai-v5-observatory .trai-v5-viewport { position: relative; overflow: hidden; min-height: 19rem; }
+/* Treat the plate as a view through the opening; the engraving remains a
+   separate, legible layer and also works on its own if the photo is absent. */
+.trai-v5-observatory .trai-v5-environment {
+  position: absolute; z-index: 0; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: var(--obs-photo-focus, 50% 50%);
+  opacity: 0; filter: saturate(.86) brightness(.78);
+}
+.trai-v5-observatory .trai-v5-viewport[data-photo="true"] .trai-v5-environment { opacity: 1; }
+.trai-v5-observatory .trai-v5-viewport[data-photo="true"] svg > rect:first-of-type { opacity: .12; }
+.trai-v5-observatory .trai-v5-viewport[data-photo="true"] svg > rect:nth-of-type(2) { opacity: .4; }
+.trai-v5-observatory .trai-v5-viewport[data-photo="true"] .trai-v5-engraving { opacity: .69; }
+.trai-v5-observatory .trai-v5-viewport[data-photo="true"] .trai-v5-engraving path { stroke-width: 2.65; }
+.trai-v5-observatory .trai-v5-engraving { stroke: #f3dcb5; }
+.trai-v5-observatory .trai-v5-plate-credit {
+  position: absolute; z-index: 1; bottom: .6rem; left: .65rem; right: .65rem;
+  width: fit-content; max-width: calc(100% - 1.3rem); margin: 0; padding: .24rem .45rem;
+  background: #081016ed; color: #f2dec0;
+  font: 500 .72rem/1.4 system-ui, sans-serif;
+}
+.trai-v5-observatory .trai-v5-plate-credit[hidden] { display: none; }
+.trai-v5-observatory .trai-v5-plate-credit a { color: inherit; text-decoration: underline; text-underline-offset: .18em; }
+.trai-v5-observatory .trai-v5-index-controls { display: none; }
+.trai-v5-observatory .trai-v5-viewport svg {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+}
+.trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-detail {
+  position: static;
+  min-height: 0; padding: 1rem clamp(1rem, 4vw, 4.5rem) 1.25rem;
+  border: 0; border-top: 1px solid #b8926052; border-radius: 0;
+  box-shadow: none; background: #0a1218;
+}
+.trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-detail h3 {
+  margin: .3rem 0; font-size: clamp(1.65rem, 3.25vw, 4rem);
+}
+.trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-detail__thesis {
+  max-width: 67ch; margin-bottom: .65rem;
+}
+.trai-v5-observatory .trai-v5-detail__status {
+  color: #f3dfbf; line-height: 1.35; font-size: .67rem; border-radius: 2px;
+}
+.trai-v5-observatory .trai-v5-sound {
+  flex: none; margin: 0; padding: .45rem 1rem; border-top: 1px solid #b8926052;
+}
+.trai-v5-observatory .trai-v5-stage svg[data-portal-scene] { animation: trai-observatory-reveal .38s ease-out both; }
+@keyframes trai-observatory-reveal { from { opacity: .72; } to { opacity: 1; } }
+@media (max-width: 760px) {
+  .trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-head {
+    grid-template-columns: minmax(0,1fr) auto;
+    gap: .45rem; padding: .55rem .8rem;
+  }
+  .trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-head__kicker { letter-spacing: .1em; }
+  .trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-body {
+    display: flex; flex-direction: column; justify-content: flex-start;
+  }
+  .trai-v5-observatory .trai-v5-stage { display: contents; }
+  .trai-v5-observatory .trai-v5-viewport { order: -3; min-height: clamp(11rem, 36vh, 22rem); }
+  .trai-v5-observatory .trai-v5-index {
+    order: -2; border-inline-end: 0; border-top: 1px solid #b8926052; padding: .65rem .8rem;
+  }
+  .trai-v5-observatory .trai-v5-index > p { margin-bottom: .25rem; }
+  .trai-v5-observatory .trai-v5-index-controls {
+    display: flex; align-items: center; justify-content: space-between;
+    color: #e9d2ac; font: 550 .72rem/1.35 system-ui, sans-serif;
+  }
+  .trai-v5-observatory .trai-v5-index-controls button {
+    min-width: 44px; min-height: 44px; background: transparent;
+    border: 1px solid #b8926073; color: #f2dfc0; cursor: pointer;
+  }
+  .trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-worlds {
+    display: flex; flex-direction: row; column-gap: .65rem; overflow-x: auto;
+    overscroll-behavior-inline: contain; scroll-snap-type: x mandatory;
+    scrollbar-color: #b89260 #091219; padding: .25rem .2rem .4rem;
+  }
+  .trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-world {
+    flex: 0 0 calc((100% - .65rem) / 2); scroll-snap-align: start;
+  }
+  .trai-v5-observatory .trai-v5-shell[data-prestige="true"] .trai-v5-detail { order: -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trai-v5-observatory .trai-v5-stage svg[data-portal-scene] { animation: none; }
+}
+
 `;
 
   function injectCss() {
@@ -1139,25 +1315,157 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
     });
   }
 
+  // Authored SVG silhouettes are spatial cues, not depictions of built sites.
+  function observatoryScene(id) {
+    var art = {
+      techbridge:
+        '<path d="M219 471H981M295 481V251h37v230m536 0V251h37v230M314 271q277 264 573 0M164 399q82-25 150-129m573 0q74 104 149 128" stroke-width="10"/>' +
+        '<path d="M357 311v160m56-123v123m61-93v93m62-79v79m63-60v60m63-72v72m61-81v81m63-109v109m59-149v149M232 487l-128 65m875-65 132 65" stroke-width="3"/>' +
+        '<path d="M136 529q250-28 464 4t474-4m-963 38q252-27 483 6t472-8" opacity=".45"/>',
+      melanina:
+        '<path d="M235 284c113-10 258 14 338-25l36 22 44-36 308 37-75 158-190-11-68 83-79-36-202-31z" fill="url(#obs-metal)" stroke-width="5"/>' +
+        '<path d="M248 310c137-29 230 30 325-21l36 22 45-35 282 35m-670 20c123-28 213 27 302-20l37 23 51-37 264 36m-619 54 236 18 54 32 55-47 236 12" stroke-width="3"/>' +
+        '<path d="M551 448l54-94 53 94h-79m-15 8h92" stroke-width="8"/>',
+      mela:
+        '<path d="M550 278h98l305 264H247z" fill="url(#obs-metal)" stroke-width="5"/><path d="M600 293v23m0 18v30m0 20v40m0 24v69M558 284 318 538m324-254 236 254" stroke-width="5"/>' +
+        '<path d="M196 449h88v-98h83v-36h87v68h34m223 0h41V312h93v38h87v102h80M350 445q78-62 137-73m227 0q77 12 133 73" stroke-width="4"/>',
+      tamerian:
+        '<path d="M306 429l95-150 74-37 79 157-112 103zM466 464l111-239 92-23 96 170-61 133zM722 429l79-162 69 14 91 91-103 135z" fill="url(#obs-metal)" stroke-width="5"/>' +
+        '<path d="M400 279l43 223m18-260-23 160 116-3m22-174 63 181 65 99m-35-303-30 204 126-35m36-104 48 160 109-55m-208-3 101 58 5 81M239 515h736" stroke-width="3"/>',
+      bluegold:
+        '<path d="M388 233h424l-44 261q-168 60-336 0z" fill="url(#obs-metal)" stroke-width="5"/><ellipse cx="600" cy="233" rx="212" ry="31" stroke-width="4"/><path d="M413 355q92-63 189-13t184 5M417 371q107-55 172-12t193 8" stroke-width="6"/>' +
+        '<path d="M462 338l20 150m257-152-21 151m-128-211q-64 36-92 90m150-102q-14 47-50 81m97-69q-1 39-40 70" stroke-width="3"/>',
+      califia:
+        '<path d="M379 408l-37-145 132 71 126-149 126 149 132-71-38 145-38 71H418z" fill="url(#obs-metal)" stroke-width="7"/><path d="M392 429q208-91 417 0M421 479l45-72m314 72-47-72M474 335l37 70 89-58 89 58 37-70m-126-150v162" stroke-width="4"/>' +
+        '<path d="M600 293l35 49-35 49-35-49zM485 446l34-22 34 22-34 19zm163 0 34-22 34 22-34 19z" fill="url(#obs-metal)" stroke-width="4"/>',
+      peoples:
+        '<path d="M323 472V262l111 31 166 109 166-109 111-31v210l-113 23-164 31-164-31z" fill="url(#obs-metal)" stroke-width="5"/><path d="M600 402v124M342 291q130 13 239 131m-222-102q132 19 222 117m-228-88q133 18 228 103m278-161q-130 13-239 131m222-102q-132 19-222 117m228-88q-133 18-228 103" stroke-width="3"/>',
+      foundation:
+        '<path d="M352 492V347l248-148 248 148v145zM406 491V381l194-117 194 117v111M600 199v66m-248 82 53 34m443-34-54 34" fill="url(#obs-metal)" stroke-width="5"/><path d="M599 487v-92m0 53q-60-3-73-55 49 7 73 55zm0-9q61-12 73-66-51 12-73 66zM415 508h370" stroke-width="4"/>',
+      trai:
+        '<path d="M454 280l146-83 146 83v170l-146 83-146-83zM493 301l107-60 107 60v129l-107 61-107-61zM600 241v249m-106-59 212-130m-212 0 212 130" fill="url(#obs-metal)" stroke-width="5"/><circle cx="600" cy="366" r="64" stroke-width="4"/>',
+    };
+    var silhouette = Object.prototype.hasOwnProperty.call(art, id) ? art[id] : art.trai;
+    return '<svg viewBox="0 0 1200 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true" data-portal-scene="' + escapeHtml(id) + '">' +
+      '<defs><radialGradient id="obs-light" cx="50%" cy="43%" r="62%"><stop stop-color="currentColor" stop-opacity=".41"/><stop offset=".56" stop-color="currentColor" stop-opacity=".09"/><stop offset="1" stop-color="#080e14"/></radialGradient>' +
+      '<linearGradient id="obs-metal" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="#090e13"/></linearGradient>' +
+      '<linearGradient id="obs-edge" x2="0" y2="1"><stop stop-color="#e6d1a8"/><stop offset=".34" stop-color="currentColor"/><stop offset="1" stop-color="#5e4937"/></linearGradient>' +
+      '<radialGradient id="obs-shadow"><stop stop-color="#10171c" stop-opacity="0"/><stop offset="1" stop-color="#050a0e" stop-opacity=".87"/></radialGradient></defs>' +
+      '<rect width="1200" height="640" fill="#081016"/><rect width="1200" height="640" fill="url(#obs-light)"/>' +
+      '<g fill="none" stroke="currentColor" stroke-opacity=".19"><path d="M0 504h1200M0 534h1200M0 576h1200M0 625h1200M600 473 10 640m590-167L202 640m398-167L385 640m215-167L520 640m80-167L680 640m-80-167L815 640m-215-167L998 640m-398-167L1190 640"/>' +
+      '<path d="M0 26l281 143m919-143L919 169M0 108l248 115m952-115L952 223M22 0v537m1156-537v537M80 0v510m1040-510v510M147 0v486m906-486v486" stroke-width="2"/></g>' +
+      '<g fill="none" stroke="url(#obs-edge)"><path d="M172 500V308a428 428 0 0 1 856 0v192" stroke-width="2" opacity=".38"/>' +
+      '<path d="M212 501V317a388 388 0 0 1 776 0v184" stroke-width="15" opacity=".55"/><path d="M228 500V327a372 372 0 0 1 744 0v173" stroke-width="3"/>' +
+      '<path d="M251 498V339a349 349 0 0 1 698 0v159" stroke-width="4" opacity=".54"/><path d="M280 496V344a320 320 0 0 1 640 0v152" opacity=".36"/>' +
+      '<path d="M278 501l-37 23m681-23 37 23M186 506h828M306 578h588"/><path d="M594 68h12m-6-6v12M198 497h31m742 0h31" stroke-width="5"/></g>' +
+      '<g fill="none" stroke="currentColor" stroke-opacity=".25"><circle cx="600" cy="300" r="230" stroke-dasharray="2 15"/><path d="M600 106v31m0 291v44M351 303h49m400 0h49"/></g>' +
+      '<g class="trai-v5-engraving" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">' + silhouette + '</g>' +
+      '<g fill="currentColor"><circle cx="600" cy="69" r="4"/><circle cx="229" cy="506" r="3"/><circle cx="971" cy="506" r="3"/></g>' +
+      '<rect width="1200" height="640" fill="url(#obs-shadow)" opacity=".5" pointer-events="none"/></svg>';
+  }
+
+  function observatoryPlate(id) {
+    var photos = {
+      tamerian: ["quartz", "Quartz crystal photograph · illustrative, not a Tamerian specimen", "50% 53%"],
+      bluegold: ["saffron", "Saffron photograph · ingredient reference, not a Blue-Gold product", "53% 48%"],
+      califia: ["board", "Motherboard photograph · illustrative, not QC infrastructure", "55% 48%"],
+      mela: ["mobility", "Traffic photograph · illustrative, not a Mela Nation operation", "50% 57%"],
+      peoples: ["study", "Reading room photograph · atmosphere, not the founder’s workplace", "55% 46%"],
+      foundation: ["stacks", "Library photograph · atmosphere, not a Foundation site", "51% 47%"],
+    };
+    var base = new URL("https://heruahmose.github.io/trai-portfolio/");
+    var entry = photos[id];
+    if (entry) return {
+      stem: new URL("photography/" + entry[0] + "-", base).href,
+      widths: [960, 1920, 3840],
+      caption: entry[1], focus: entry[2],
+      credit: new URL("photography/credits.html#" + entry[0], base).href,
+      creditLabel: "Photo credit",
+    };
+    if (id === "techbridge") return {
+      stem: "https://techbridge-collective.org/photography/viaduct-",
+      widths: [960, 1920],
+      caption: "Linn Cove Viaduct · Adam Chivers, CC BY-SA 4.0 · not a TechBridge site",
+      focus: "53% 52%", credit: "https://techbridge-collective.org/photography/credits.html#viaduct",
+      creditLabel: "Photo credit",
+    };
+    if (id === "melanina") return {
+      stem: new URL("media/melanina/root-and-seam-", base).href, widths: [768, 1440, 3840],
+      caption: "Root & Seam · native 4K design render, not a manufactured sample",
+      focus: "64% 48%", credit: new URL("melanina/#root-and-seam", base).href,
+      creditLabel: "Design source",
+    };
+    if (id === "trai") return {
+      stem: new URL("media/cinematic/atlas-", base).href, widths: [768, 1440, 3840],
+      caption: "Sovereignty Atlas · native 4K Blender concept render, not a measured system",
+      focus: "50% 50%", credit: "https://heruahmose.github.io/trai-portfolio/#atlas-render",
+      creditLabel: "Atlas source",
+    };
+    return null;
+  }
+
+  function revealObservatoryPlate() {
+    if (!state.dialog || !state.dialog.open || !state.selected) return;
+    var world = state.selected;
+    var viewport = state.dialog.querySelector(".trai-v5-viewport");
+    var plate = observatoryPlate(world.id);
+    if (!plate || viewport.querySelector(".trai-v5-environment")) return;
+    var image = document.createElement("img");
+    image.className = "trai-v5-environment";
+    image.alt = "";
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.referrerPolicy = "no-referrer";
+    image.style.setProperty("--obs-photo-focus", plate.focus);
+    image.addEventListener("load", function () {
+      if (state.selected !== world || !viewport.contains(image)) return;
+      image.decode().then(function () {
+        if (state.selected !== world || !viewport.contains(image) || !image.naturalWidth) return;
+        viewport.dataset.photo = "true";
+        var label = state.dialog.querySelector(".trai-v5-plate-credit");
+        if (label) label.hidden = false;
+      }).catch(function () {
+        // The engraved, source-independent SVG remains the full view.
+      });
+    }, { once: true });
+    image.sizes = "(max-width: 760px) 100vw, (min-width: 1700px) calc(100vw - 22rem), 80vw";
+    image.srcset = plate.widths.map(function (w) { return plate.stem + w + ".webp " + w + "w"; }).join(", ");
+    image.src = plate.stem + plate.widths[0] + ".webp";
+    viewport.prepend(image);
+  }
+
+  function alignWorldIndex() {
+    if (!state.dialog.open || !matchMedia("(max-width: 760px)").matches) return;
+    var list = state.dialog.querySelector(".trai-v5-worlds");
+    var selected = list.querySelector('[aria-pressed="true"]');
+    if (!selected) return;
+    list.scrollTo({ left: list.scrollLeft + selected.getBoundingClientRect().left -
+      list.getBoundingClientRect().left - 3, behavior: "instant" });
+  }
+
   function buildPortal() {
     var dialog = document.createElement("dialog");
-    dialog.className = "trai-v5-dialog";
+    dialog.className = "trai-v5-dialog trai-v5-observatory";
     dialog.setAttribute("aria-labelledby", "trai-v5-title");
 
     var shell = document.createElement("div");
     shell.className = "trai-v5-shell";
+    shell.dataset.prestige = "true"; // CSS compatibility only; preserve QC logic.
     shell.innerHTML =
       '<header class="trai-v5-head">' +
       "<div>" +
-      '<div class="trai-v5-head__kicker">TRAI · Connected worlds</div>' +
-      '<h2 id="trai-v5-title">Choose the world you want to enter.</h2>' +
+      '<div class="trai-v5-head__kicker">WORLD PORTAL / THE LIVING BLUEPRINT</div>' +
+      '<h2 id="trai-v5-title">The Observatory</h2>' +
       "</div>" +
       '<button class="trai-v5-enter" type="button" hidden></button>' +
       '<button class="trai-v5-close" type="button" aria-label="Close world portal">✕</button>' +
       "</header>" +
       '<div class="trai-v5-body">' +
-      '<div class="trai-v5-worlds" role="list"></div>' +
-      '<section class="trai-v5-detail" aria-live="polite"></section>' +
+      '<nav class="trai-v5-index" aria-label="World index"><p>CONNECTED WORLDS</p>' +
+      '<div class="trai-v5-index-controls"><button type="button" data-index-step="-1" aria-label="Previous world">←</button>' +
+      '<span>Swipe to browse or use arrows</span><button type="button" data-index-step="1" aria-label="Next world">→</button></div>' +
+      '<div class="trai-v5-worlds"></div></nav>' +
+      '<div class="trai-v5-stage"><div class="trai-v5-viewport"></div><section class="trai-v5-detail" aria-live="polite"></section></div>' +
       "</div>";
 
     dialog.appendChild(shell);
@@ -1190,6 +1498,14 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
       });
 
     state.dialog = dialog;
+    shell.querySelectorAll("[data-index-step]").forEach(function (control) {
+      control.addEventListener("click", function () {
+        var choices = Array.from(list.querySelectorAll("[data-world-id]"));
+        var index = choices.findIndex(function (item) { return item.dataset.worldId === state.selected.id; });
+        var next = (index + Number(control.dataset.indexStep) + choices.length) % choices.length;
+        selectWorld(choices[next].dataset.worldId);
+      });
+    });
     var enter = shell.querySelector(".trai-v5-enter");
     enter.addEventListener("click", function (event) {
       if (!dialog.open || !state.selected || state.selected.id === SELF || state.busy) return;
@@ -1236,7 +1552,13 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
 
     state.dialog.querySelectorAll(".trai-v5-world").forEach(function (button) {
       button.dataset.selected = String(button.dataset.worldId === world.id);
+      button.setAttribute("aria-pressed", button.dataset.selected);
     });
+
+    var viewport = state.dialog.querySelector(".trai-v5-viewport");
+    viewport.style.color = world.accent || "#d6a33a";
+    delete viewport.dataset.photo;
+    viewport.innerHTML = observatoryScene(world.id);
 
     var detail = state.dialog.querySelector(".trai-v5-detail");
     detail.style.setProperty("--detail-accent", world.accent || "#d6a33a");
@@ -1263,13 +1585,29 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
       '<p class="trai-v5-detail__thesis">' +
       escapeHtml(world.thesis || "") +
       "</p>" +
-      "<details open>" +
+      "<details>" +
       "<summary>Brief synopsis</summary>" +
       "<p>" +
       escapeHtml(world.synopsis || world.thesis || "") +
       "</p>" +
       "</details>" +
       actions;
+    var plate = observatoryPlate(world.id);
+    if (plate) {
+      var credit = document.createElement("div");
+      credit.className = "trai-v5-plate-credit";
+      credit.hidden = true;
+      credit.append(plate.caption + " · ");
+      var provenance = document.createElement("a");
+      provenance.href = plate.credit;
+      provenance.target = "_blank";
+      provenance.rel = "noopener noreferrer";
+      provenance.textContent = plate.creditLabel;
+      credit.appendChild(provenance);
+      viewport.appendChild(credit);
+    }
+    revealObservatoryPlate();
+    alignWorldIndex();
 
     if (canEnter) detail.querySelector(".trai-v5-newtab").href = world.url;
   }
@@ -1283,6 +1621,8 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
     if (!state.dialog.open) {
       document.body.style.overflow = "hidden";
       state.dialog.showModal();
+      revealObservatoryPlate();
+      alignWorldIndex();
       state.dialog.dispatchEvent(new Event("trai:portal-open"));
       state.dialog.querySelector(".trai-v5-shell").scrollTop = 0;
     }
