@@ -20,10 +20,43 @@ const work = [
   "AI governance assessment",
   "Custom training inquiry",
 ];
+const dispatchChapters = [
+  ["01", "Dispatch", "An alert reaches the loaded truck’s dispatch desk. An alert is evidence to review, not authority to act."],
+  ["02", "Threshold", "For the analyst role, compare 0.91 with 0.92. One hundredth changes the policy outcome; the browser’s example learner is not the policy."],
+  ["03", "Handoff", "A qualifying analyst request reaches a human reviewer. This exercise never isolates a computer or submits an actual request."],
+];
+const workshopChapters = [
+  ["01", "The record", "A disputed dispatch case enters review. Put the alert and its confidence in the record, without treating either as approval."],
+  ["02", "The reviewer", "Name the human reviewer separately from the person filing the request. A model prediction does not sign the order."],
+  ["03", "The disposition", "Record the reviewer’s decision, rationale and time. This is a rehearsal. No order or inquiry is sent here."],
+];
+
+function FieldOpening({ label, chapters, onBegin, action }) {
+  const [active, setActive] = useState(-1);
+  const current = chapters[active];
+  const status = React.useId();
+  return <div className="qc-field-opening" aria-label={label}>
+    <div className="qc-field-path" role="group" aria-label="Reveal a chapter">
+      {chapters.map(([number, name], index) =>
+        <button key={number} type="button" aria-pressed={active === index}
+          aria-controls={status} onClick={() => setActive(index)}>
+          <small>{number}</small><span>{name}</span>
+        </button>
+      )}
+    </div>
+    <div id={status} className="qc-field-readout" aria-live="polite" aria-atomic="true">
+      {current ? <p key={current[0]}>{current[2]}</p> : <p>Choose a chapter to open the case.</p>}
+    </div>
+    <button className="qc-field-begin" type="button" onClick={onBegin}>{action} ↘</button>
+  </div>;
+}
+
 export default function PolicyClassroom() {
+  const start = React.useRef(null);
+  const request = React.useRef(null);
   React.useEffect(() => {
     if (location.hash === "#workshop")
-      document.getElementById("workshop")?.scrollIntoView();
+      document.getElementById("workshop")?.scrollIntoView({ behavior: "instant" });
   }, []);
   const [role, setRole] = useState("analyst");
   const [score, setScore] = useState(91);
@@ -41,7 +74,7 @@ export default function PolicyClassroom() {
     ".\nTeam size: \nPreferred time zone: \nBusiness goal (no private data): ";
   return (
     <main className="qc-class">
-      <section aria-labelledby="field-title">
+      <section className="qc-field-dispatch" aria-labelledby="field-title">
         <img
           alt=""
           src={base + "studio/motion.webp"}
@@ -66,10 +99,14 @@ export default function PolicyClassroom() {
             The truck is loaded. An alert reaches dispatch. Can the request to
             isolate its computer go to a human reviewer?
           </p>
+          <FieldOpening label="Dispatch evidence sequence" chapters={dispatchChapters}
+            action="Try the training exercise" onBegin={() => start.current?.focus()} />
+          <p className="qc-field-still"><small>Opening still: 0.91 · Adjust the exercise below.</small></p>
           <div className="qc-choose">
             {roles.map((r) => (
               <button
                 key={r}
+                ref={r === roles[0] ? start : undefined}
                 aria-pressed={role === r}
                 onClick={() => setRole(r)}
               >
@@ -143,7 +180,7 @@ export default function PolicyClassroom() {
           </details>
         </div>
       </section>
-      <section id="workshop">
+      <section className="qc-field-workshop" id="workshop" aria-labelledby="workshop-title">
         <img
           alt=""
           loading="lazy"
@@ -158,7 +195,7 @@ export default function PolicyClassroom() {
         />
         <div className="qc-lesson">
           <small>AIT Consulting · Paid services / 02</small>
-          <h2>
+          <h2 id="workshop-title">
             Who signs <em>the order?</em>
           </h2>
           <p>
@@ -166,10 +203,13 @@ export default function PolicyClassroom() {
             decision, assign a reviewer and map what belongs in the audit
             record.
           </p>
+          <FieldOpening label="Workshop review sequence" chapters={workshopChapters}
+            action="Choose a workshop" onBegin={() => request.current?.focus()} />
           <label htmlFor="service">Request a quote</label>
           <select
             value={service}
             id="service"
+            ref={request}
             onChange={(e) => choose(e.target.value)}
           >
             {work.map((w) => (
