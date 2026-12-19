@@ -33,7 +33,7 @@ const base = import.meta.env.BASE_URL;
 const replayMode = () => new URLSearchParams(window.location.search).get("replay") === "1" ||
   sceneIds.includes(window.location.hash.slice(1));
 
-function ReplayArtwork({ file, reduce, artFrames = frames, onDecoded, classic = false }) {
+function ReplayArtwork({ file, reduce, artFrames = frames, onDecoded, onPresented, classic = false }) {
   const [deck, setDeck] = useState({ current: file, previous: null });
   const pending = useRef(null);
   const front = useRef(null);
@@ -77,6 +77,18 @@ function ReplayArtwork({ file, reduce, artFrames = frames, onDecoded, classic = 
   useEffect(() => {
     if (deck.current === file) onDecoded?.(deck.current);
   }, [deck.current, file, onDecoded]);
+
+  useEffect(() => {
+    const image = front.current;
+    if (!onPresented || !image || deck.current !== file) return;
+    let current = true;
+    void image.decode().then(() => {
+      if (current && front.current === image && image.naturalWidth > 0) {
+        onPresented({ file, at: performance.now() });
+      }
+    }).catch(() => { /* The portal's finite timeout handles an unreadable frame. */ });
+    return () => { current = false; };
+  }, [deck.current, file, onPresented]);
 
   const layers = [...new Set([deck.previous, file, deck.current])].filter(Boolean);
   return (
@@ -135,21 +147,38 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
   const [portalOpening, setPortalOpening] = useState(
     () => document.documentElement.dataset.traiAuthoredEntry === "califia" && !replayMode()
   );
+  const [portalPresented, setPortalPresented] = useState(null);
+  const portalClock = useRef(null);
   useEffect(() => {
     if (!portalOpening) return;
     if (reduce || replaying || phase !== "sealed") {
       setPortalOpening(false);
       return;
     }
-    // Give the common arrival beat time to resolve, then play the first three
-    // authored images. Do not call awaken(), sound, or dashboard preloading.
-    const cues = [
-      setTimeout(() => setArtIndex(1), 1250),
-      setTimeout(() => setArtIndex(2), 2410),
-      setTimeout(() => setPortalOpening(false), 3200),
-    ];
-    return () => cues.forEach(clearTimeout);
-  }, [portalOpening, reduce, replaying, phase]);
+    // Keep original cue points on a warm load. A late frame owns a readable
+    // dwell after decode; an unreadable frame yields instead of stalling.
+    const now = performance.now();
+    const clock = portalClock.current ?? { start: now, requestedAt: now, index: artIndex };
+    if (clock.index !== artIndex) {
+      clock.index = artIndex;
+      clock.requestedAt = now;
+    }
+    portalClock.current = clock;
+    const visible = portalPresented?.file === classicArt[artIndex][0];
+    const cue = [1250, 2410, 3200][artIndex];
+    const deadline = visible
+      ? Math.max(clock.start + cue, portalPresented.at + 720)
+      : clock.requestedAt + 3200;
+    const timer = setTimeout(() => {
+      if (artIndex < 2) {
+        setArtIndex(artIndex + 1);
+      } else {
+        if (!visible) setArtIndex(classicArt.findIndex(([id]) => id === decodedArt));
+        setPortalOpening(false);
+      }
+    }, Math.max(0, deadline - now));
+    return () => clearTimeout(timer);
+  }, [artIndex, decodedArt, phase, portalOpening, portalPresented, reduce, replaying]);
   const cycleArt = (offset) => {
     setPortalOpening(false);
     setArtIndex(i => (i + classicArt.length + offset) % classicArt.length);
@@ -358,7 +387,8 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
             <figure className="qc-classic-gallery" aria-label="Queen Califia artwork">
               <div className="qc-classic-picture">
                 <ReplayArtwork file={classicArt[artIndex][0]} reduce={reduce}
-                  artFrames={classicArt} onDecoded={setDecodedArt} classic />
+                  artFrames={classicArt} onDecoded={setDecodedArt}
+                  onPresented={portalOpening ? setPortalPresented : undefined} classic />
               </div>
               <figcaption>
                 <span aria-live="polite">{classicArt.find(([id]) => id === decodedArt)?.[1]} · AI concept</span>
