@@ -20,7 +20,20 @@ const frames = [
    "A reviewer looks at the monitor beside a portrait of Califia.", "Review"],
 ];
 
-function ReplayArtwork({ file, reduce }) {
+// Original sequence and authored captions restored from the public
+// eclipse-portrait opening, rather than rewritten as policy scenes.
+const classicArt = [
+  ["crown", "The eclipse", "", "Queen Califia in a filigree crown and folded indigo mantle as the sun returns over the Blue Ridge."],
+  ["vow", "The encounter", "", "Queen Califia meets the eye of a blue dragon above a misty valley."],
+  ["califia", "The reflection", "", "Queen Califia in a blue and gold diadem reflected in a server cabinet."],
+  ["ridge", "The watch", "", "Califia surveys the Blue Ridge at sunrise in a dark woven cloak."],
+  ["motion", "The crossing", "", "Califia runs through the rain on a timber bridge."],
+];
+const base = import.meta.env.BASE_URL;
+const replayMode = () => new URLSearchParams(window.location.search).get("replay") === "1" ||
+  sceneIds.includes(window.location.hash.slice(1));
+
+function ReplayArtwork({ file, reduce, artFrames = frames, onDecoded, classic = false }) {
   const [deck, setDeck] = useState({ current: file, previous: null });
   const pending = useRef(null);
   const front = useRef(null);
@@ -53,13 +66,17 @@ function ReplayArtwork({ file, reduce }) {
     if (reduce || !deck.previous || !incoming?.animate) return;
     // Do not depend on two painted CSS states: even a cached image gets one
     // finite, owned reveal, with the decoded previous frame below it.
-    const reveal = incoming.animate([
+    const reveal = incoming.animate(classic ? [{ opacity: 0 }, { opacity: 1 }] : [
       { opacity: 0, transform: "scale(1.025)", filter: "saturate(.88)" },
       { opacity: .9, transform: "scale(1.005)", filter: "saturate(.98)", offset: .72 },
       { opacity: 1, transform: "scale(1)", filter: "saturate(1)" },
     ], { duration: 440, easing: "cubic-bezier(.22,.7,.2,1)" });
     return () => reveal.cancel();
-  }, [deck.current, deck.previous, reduce]);
+  }, [classic, deck.current, deck.previous, reduce]);
+
+  useEffect(() => {
+    if (deck.current === file) onDecoded?.(deck.current);
+  }, [deck.current, file, onDecoded]);
 
   const layers = [...new Set([deck.previous, file, deck.current])].filter(Boolean);
   return (
@@ -67,15 +84,15 @@ function ReplayArtwork({ file, reduce }) {
       {layers.map((name) => {
         const current = name === deck.current;
         const loading = !current && name === file;
-        const alt = current && name === file ? frames.find(([id]) => id === name)?.[3] : "";
-        const source = import.meta.env.BASE_URL + "studio/" + name;
+        const alt = current && name === file ? artFrames.find(([id]) => id === name)?.[3] : "";
+        const source = base + "studio/" + (classic ? "classic/" : "") + name;
         return (
           <img key={name} ref={loading ? pending : current ? front : null}
             data-studio="califia" data-art-file={name}
             data-art-layer={current ? "current" : loading ? "pending" : "previous"}
-            width="3840" height="2160" src={source + ".webp"}
-            srcSet={source + ".webp 1672w, " + source + "-uhd.webp 3840w"}
-            sizes="100vw" fetchPriority="high" alt={alt}
+            width={classic ? 1672 : 3840} height={classic ? 941 : 2160} src={source + ".webp"}
+            srcSet={classic ? undefined : source + ".webp 1672w, " + source + "-uhd.webp 3840w"}
+            sizes={classic ? undefined : "100vw"} fetchPriority="high" alt={alt}
             aria-hidden={alt ? undefined : true} />
         );
       })}
@@ -112,9 +129,15 @@ const AVATAR_STATE_BY_PHASE = {
 export default function SovereignAwakening({ onComplete, onAwaken }) {
   const reduce = !!useReducedMotion();
   const [phase, setPhase] = useState("sealed");
+  const [replaying, setReplaying] = useState(replayMode);
+  const [artIndex, setArtIndex] = useState(0);
+  const [decodedArt, setDecodedArt] = useState("crown");
+  const cycleArt = (offset) =>
+    setArtIndex(i => (i + classicArt.length + offset) % classicArt.length);
   const [step, show] = useState(() => Math.max(0,sceneIds.indexOf(window.location.hash.slice(1))));
   useEffect(() => {
     const sync = () => {
+      setReplaying(replayMode());
       setChoice(0);
       show(Math.max(0,sceneIds.indexOf(window.location.hash.slice(1))));
     };
@@ -168,48 +191,10 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
   const ready = phase === "authorized";
   const active = phase !== "sealed";
   const avatarState = AVATAR_STATE_BY_PHASE[phase] ?? "idle";
-
-  return (
-    <main
-      className="qc-sovereign-awakening"
-      data-qc-awakening-phase={phase}
-      data-qc-awakening-avatar-state={avatarState}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 100,
-        overflow: "hidden",
-        color: "#e8edf7",
-        background: "#020407",
-        fontFamily: "'DM Sans', system-ui, sans-serif",
-      }}
-    >
-      <EquipmentPhoto name="board" />
-      <style>{`
-        .qc-sovereign-awakening:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(125,211,252,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(125,211,252,.025) 1px,transparent 1px);background-size:48px 48px;mask-image:radial-gradient(circle at 50% 48%,#000,transparent 72%)}
-        .qc-sovereign-awakening:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 42%,rgba(212,175,55,.12),transparent 20%),radial-gradient(circle at 50% 48%,rgba(14,116,144,.09) 0%,transparent 44%),linear-gradient(180deg,transparent,rgba(0,0,0,.42))}
-        .qc-seal-line{position:absolute;left:50%;top:50%;width:1px;height:42%;transform-origin:center top;background:linear-gradient(#d4af37,transparent);opacity:.15}
-        .qc-awaken-portrait{width:238px;height:238px;margin:0 auto 26px;position:relative;display:grid;place-items:center;isolation:isolate}
-        .qc-awaken-portrait:before{content:"";position:absolute;inset:-20px;border-radius:50%;background:radial-gradient(circle,rgba(0,220,250,.08),transparent 65%);filter:blur(14px);pointer-events:none}
-        .qc-awaken-holo-scan{position:absolute;z-index:6;left:16px;right:16px;height:1px;background:linear-gradient(90deg,transparent,rgba(125,211,252,.9),transparent);box-shadow:0 0 14px rgba(125,211,252,.5);mix-blend-mode:screen;pointer-events:none;animation:qc-awaken-holo-scan 3.8s ease-in-out infinite}
-        .qc-awaken-phase-chip{position:absolute;z-index:8;left:50%;bottom:-4px;transform:translateX(-50%);white-space:nowrap;border:1px solid rgba(212,175,55,.32);background:rgba(2,4,7,.82);backdrop-filter:blur(12px);padding:5px 9px;font:700 8px/1 'JetBrains Mono',monospace;letter-spacing:.18em;color:#d4af37;text-transform:uppercase}
-        @keyframes qc-awaken-holo-scan{0%,100%{top:18%;opacity:.12}50%{top:80%;opacity:.72}}
-        @media(max-width:760px){.qc-awaken-telemetry{display:none!important}.qc-awaken-status{grid-template-columns:1fr 1fr!important}.qc-awaken-card{width:min(90vw,26rem)!important}.qc-awaken-portrait{transform:scale(.86);margin-bottom:6px}.qc-awaken-card h1{font-size:clamp(2.35rem,13vw,3.7rem)!important}.qc-awaken-card button{margin-top:24px!important}}
-        @media(max-height:700px){.qc-awaken-status{display:none!important}.qc-awaken-portrait{transform:scale(.76);margin-top:-24px;margin-bottom:-18px}.qc-awaken-card button{margin-top:18px!important}}
-      `}</style>
-
-      <div className="sovereign-page" data-step={step}>
-        <ReplayArtwork file={file} reduce={reduce} />
-        <header className="sovereign-rail">
-          <span>QC <i>/</i> SOVEREIGN COGNITIVE DEFENSE</span>
-          <a href="?classroom=1">Train a model ↗</a><a href="?classroom=1#workshop">Workshops ↗</a>
-        </header>
-        <motion.section className="qc-awaken-card"
-          animate={phase === "entering" && !reduce ? { opacity:0, y:-18 } : {opacity:1, y:0}}>
-          <motion.div
+  const portrait = (<motion.div
             className="qc-awaken-portrait"
             data-qc-sovereign-portrait="active-awakening"
-            initial={reduce ? false : { opacity: 0, scale: 0.94 }}
+            initial={reduce || !replaying ? false : { opacity: 0, scale: 0.94 }}
             animate={{
               opacity: 1,
               scale: active && !reduce ? [1, 1.012, 1] : 1,
@@ -243,15 +228,8 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
                     ? "AUTHORITY"
                     : "ASCENDED"}
             </span>
-          </motion.div>
-
-          <div className="sovereign-case" aria-live="polite" aria-atomic="true">
-            <p className="sovereign-mark">{step===0?"Local engine  /  Recorded replies":"Dispatch exercise  /  Synthetic inputs"}</p>
-            <h1>{step===0?<>Queen <em>Califia</em></>:title}</h1>
-            {step!==0 && <p>{body}</p>}
-          </div>
-          <Evidence step={step} choice={choice} setChoice={setChoice} />
-          <div className="sovereign-actions">
+          </motion.div>);
+  const command = (<div className="sovereign-actions">
           <button
             type="button"
             onClick={awaken}
@@ -296,7 +274,99 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
           >
             {enabled ? "SOUND /// ON" : "SOUND /// OFF · ENABLE"}
           </button>
+          </div>);
+
+  return (
+    <main
+      className="qc-sovereign-awakening"
+      data-qc-opening={replaying ? "replay" : "classic"}
+      data-qc-awakening-phase={phase}
+      data-qc-awakening-avatar-state={avatarState}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 100,
+        overflow: "hidden",
+        color: "#e8edf7",
+        background: "#020407",
+        fontFamily: "'DM Sans', system-ui, sans-serif",
+      }}
+    >
+      <EquipmentPhoto name="board" />
+      <style>{`
+        .qc-sovereign-awakening:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(125,211,252,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(125,211,252,.025) 1px,transparent 1px);background-size:48px 48px;mask-image:radial-gradient(circle at 50% 48%,#000,transparent 72%)}
+        .qc-sovereign-awakening:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 42%,rgba(212,175,55,.12),transparent 20%),radial-gradient(circle at 50% 48%,rgba(14,116,144,.09) 0%,transparent 44%),linear-gradient(180deg,transparent,rgba(0,0,0,.42))}
+        .qc-seal-line{position:absolute;left:50%;top:50%;width:1px;height:42%;transform-origin:center top;background:linear-gradient(#d4af37,transparent);opacity:.15}
+        .qc-awaken-portrait{width:238px;height:238px;margin:0 auto 26px;position:relative;display:grid;place-items:center;isolation:isolate}
+        .qc-awaken-portrait:before{content:"";position:absolute;inset:-20px;border-radius:50%;background:radial-gradient(circle,rgba(0,220,250,.08),transparent 65%);filter:blur(14px);pointer-events:none}
+        .qc-awaken-holo-scan{position:absolute;z-index:6;left:16px;right:16px;height:1px;background:linear-gradient(90deg,transparent,rgba(125,211,252,.9),transparent);box-shadow:0 0 14px rgba(125,211,252,.5);mix-blend-mode:screen;pointer-events:none;animation:qc-awaken-holo-scan 3.8s ease-in-out infinite}
+        .qc-awaken-phase-chip{position:absolute;z-index:8;left:50%;bottom:-4px;transform:translateX(-50%);white-space:nowrap;border:1px solid rgba(212,175,55,.32);background:rgba(2,4,7,.82);backdrop-filter:blur(12px);padding:5px 9px;font:700 8px/1 'JetBrains Mono',monospace;letter-spacing:.18em;color:#d4af37;text-transform:uppercase}
+        @keyframes qc-awaken-holo-scan{0%,100%{top:18%;opacity:.12}50%{top:80%;opacity:.72}}
+        @media(max-width:760px){.qc-awaken-telemetry{display:none!important}.qc-awaken-status{grid-template-columns:1fr 1fr!important}.qc-awaken-card{width:min(90vw,26rem)!important}.qc-awaken-portrait{transform:scale(.86);margin-bottom:6px}.qc-awaken-card h1{font-size:clamp(2.35rem,13vw,3.7rem)!important}.qc-awaken-card button{margin-top:24px!important}}
+        @media(max-height:700px){.qc-awaken-status{display:none!important}.qc-awaken-portrait{transform:scale(.76);margin-top:-24px;margin-bottom:-18px}.qc-awaken-card button{margin-top:18px!important}}
+      `}</style>
+
+      {!replaying ? (
+        <div className="qc-classic">
+          <header className="qc-classic-rail">
+            <span>QC / SOVEREIGN COGNITIVE DEFENSE</span>
+            <nav aria-label="Queen Califia public experiences">
+              <a href={base + "?replay=1#califia"}>Evidence replay ↗</a>
+              <a href={base + "?classroom=1"}>Classroom ↗</a>
+              <a href={base + "?classroom=1#workshop"}>Workshops ↗</a>
+            </nav>
+          </header>
+          <div className="qc-classic-stage">
+            <motion.section className="qc-classic-awaken"
+              animate={phase === "entering" && !reduce ? { opacity:0, y:-18 } : { opacity:1, y:0 }}>
+              {portrait}
+              <p className="qc-classic-state" aria-live="polite">
+                {phase === "sealed" ? "Sovereign identity / Sentinel"
+                  : phase === "linking" ? "Intelligence lattice / Linking"
+                  : ready ? "Human authority / Acknowledged" : "Command field / Opening"}
+              </p>
+              <h1>Queen Califia</h1>
+              <p className="qc-classic-description">
+                Sovereign cybersecurity intelligence. Evidence for human decisions.
+              </p>
+              {command}
+            </motion.section>
+            <figure className="qc-classic-gallery" aria-label="Queen Califia artwork">
+              <div className="qc-classic-picture">
+                <ReplayArtwork file={classicArt[artIndex][0]} reduce={reduce}
+                  artFrames={classicArt} onDecoded={setDecodedArt} classic />
+              </div>
+              <figcaption>
+                <span aria-live="polite">{classicArt.find(([id]) => id === decodedArt)?.[1]} · AI concept</span>
+                <a href="https://heruahmose.github.io/trai-portfolio/studio/index.html#califia">View story ↗</a>
+              </figcaption>
+              <div className="qc-classic-film" role="group" aria-label="Artwork sequence">
+                <button type="button" aria-label="Previous artwork" onClick={() => cycleArt(-1)}>←</button>
+                <span>0{classicArt.findIndex(([id]) => id === decodedArt)+1} / 0{classicArt.length}</span>
+                <button type="button" aria-label="Next artwork" onClick={() => cycleArt(1)}>→</button>
+              </div>
+            </figure>
           </div>
+        </div>
+      ) : (
+      <div className="sovereign-page" data-step={step}>
+        <ReplayArtwork file={file} reduce={reduce} />
+        <header className="sovereign-rail">
+          <a href={base}>← Sovereign Awakening</a>
+          <span>QC <i>/</i> SOVEREIGN COGNITIVE DEFENSE</span>
+          <a href="?classroom=1">Train a model ↗</a><a href="?classroom=1#workshop">Workshops ↗</a>
+        </header>
+        <motion.section className="qc-awaken-card"
+          animate={phase === "entering" && !reduce ? { opacity:0, y:-18 } : {opacity:1, y:0}}>
+          {portrait}
+
+          <div className="sovereign-case" aria-live="polite" aria-atomic="true">
+            <p className="sovereign-mark">{step===0?"Local engine  /  Recorded replies":"Dispatch exercise  /  Synthetic inputs"}</p>
+            <h1>{step===0?<>Queen <em>Califia</em></>:title}</h1>
+            {step!==0 && <p>{body}</p>}
+          </div>
+          <Evidence step={step} choice={choice} setChoice={setChoice} />
+          {command}
           <a className="replay-link" href={"https://heruahmose.github.io/trai-portfolio/studio/index.html#"+sceneIds[step]}>
             Inspect scene artwork &nbsp; ↗
           </a>
@@ -312,6 +382,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
             </button>)}</div>
         </nav>
       </div>
+      )}
 
     </main>
   );
