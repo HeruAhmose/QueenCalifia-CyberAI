@@ -145,6 +145,9 @@ try {
   if (!legacyCredentialsCleared) throw new Error("legacy credentials remain in browser storage");
 
   const initial = await cdp.eval(`(() => ({
+    opening: document.querySelector('.qc-sovereign-awakening')?.dataset.qcOpening,
+    startingArt: document.querySelector('.qc-classic-picture [data-art-layer="current"]')?.dataset.artFile,
+    scanMotion: getComputedStyle(document.querySelector('.qc-awaken-holo-scan')).animationName,
     sound: document.querySelector('[data-qc-sound]')?.dataset.qcSound,
     pressed: document.querySelector('[data-qc-sound]')?.getAttribute('aria-pressed'),
     probe: window.__qcAudioProbe,
@@ -154,6 +157,9 @@ try {
     manifest: document.querySelector('link[rel="manifest"]')?.href || null
   }))()`);
   if (
+    initial.opening !== "classic" ||
+    initial.startingArt !== "crown" ||
+    initial.scanMotion !== "none" ||
     initial.sound !== "off" ||
     initial.pressed !== "false" ||
     initial.probe.contexts !== 0 ||
@@ -167,15 +173,6 @@ try {
   }
   if (!initial.scanTop) throw new Error("holographic scan line missing");
 
-  await sleep(500);
-  const scanTopAfter = await cdp.eval(
-    `getComputedStyle(document.querySelector('.qc-awaken-holo-scan')).top`,
-  );
-  if (scanTopAfter === initial.scanTop) {
-    throw new Error(
-      `holographic scan did not visibly move: ${initial.scanTop} -> ${scanTopAfter}`,
-    );
-  }
 
   await cdp.eval(
     `([...document.querySelectorAll('button')].find(button => button.textContent.includes('AWAKEN SOVEREIGN INTELLIGENCE')))?.click(); true`,
@@ -196,6 +193,15 @@ try {
       `awakening improperly changed audio consent ${JSON.stringify(afterAwaken)}`,
     );
   }
+
+  const scanTopDuring = await cdp.eval(
+    `getComputedStyle(document.querySelector('.qc-awaken-holo-scan')).top`,
+  );
+  await sleep(450);
+  const scanTopAfter = await cdp.eval(
+    `getComputedStyle(document.querySelector('.qc-awaken-holo-scan')).top`,
+  );
+  if (scanTopAfter === scanTopDuring) throw new Error("user-initiated awakening did not move");
 
   await cdp.eval(`document.querySelector('[data-qc-sound]')?.click(); true`);
   await sleep(350);
@@ -279,7 +285,7 @@ try {
   await cdp.send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-motion", value: "reduce" }],
   });
-  await cdp.send("Page.navigate", { url: BASE });
+  await cdp.send("Page.navigate", { url: BASE + "?replay=1#califia" });
   await sleep(1200);
   const reduced = await cdp.eval(`(() => ({
     media: matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -421,7 +427,7 @@ try {
 
   const report = {
     initial,
-    motion: { before: initial.scanTop, after: scanTopAfter },
+    motion: { before: scanTopDuring, after: scanTopAfter },
     afterAwaken,
     enabled,
     muted: { before: mutedBefore, after: mutedAfter },
