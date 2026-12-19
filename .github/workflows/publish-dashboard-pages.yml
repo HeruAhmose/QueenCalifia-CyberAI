@@ -42,6 +42,10 @@ jobs:
           grep -R -q 'HUMAN AUTHORITY' frontend/dist
           grep -Fq '/QueenCalifia-CyberAI/assets/' frontend/dist/index.html
           grep -Fq '/QueenCalifia-CyberAI/manifest.json' frontend/dist/index.html
+          grep -Fq '/QueenCalifia-CyberAI/trai-organism-v5.js' frontend/dist/index.html
+          test -s frontend/dist/trai-portal-sfx-v1.js
+          node --check frontend/dist/trai-organism-v5.js
+          node --check frontend/dist/trai-portal-sfx-v1.js
           grep -Fq '/QueenCalifia-CyberAI/qc-assets/branding/sigil/sigil_icon_32.png' frontend/dist/index.html
           grep -Fq '/QueenCalifia-CyberAI/qc-assets/branding/sigil/sigil_icon_512.png' frontend/dist/index.html
           grep -R -Fq '/QueenCalifia-CyberAI/qc-assets' frontend/dist/assets

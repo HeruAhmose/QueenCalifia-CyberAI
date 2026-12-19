@@ -20,9 +20,10 @@ const frames = [
    "A reviewer looks at the monitor beside a portrait of Califia.", "Review"],
 ];
 
-function ReplayArtwork({ file }) {
+function ReplayArtwork({ file, reduce }) {
   const [deck, setDeck] = useState({ current: file, previous: null });
   const pending = useRef(null);
+  const front = useRef(null);
 
   useLayoutEffect(() => {
     const img = pending.current;
@@ -35,7 +36,7 @@ function ReplayArtwork({ file }) {
         // Keep the previous frame if the current request cannot be decoded.
         return;
       }
-      if (!active) return;
+      if (!active || img !== pending.current || img.naturalWidth === 0) return;
       active = false;
       setDeck({ current: file, previous: deck.current });
     };
@@ -47,6 +48,19 @@ function ReplayArtwork({ file }) {
     };
   }, [deck.current, file]);
 
+  useLayoutEffect(() => {
+    const incoming = front.current;
+    if (reduce || !deck.previous || !incoming?.animate) return;
+    // Do not depend on two painted CSS states: even a cached image gets one
+    // finite, owned reveal, with the decoded previous frame below it.
+    const reveal = incoming.animate([
+      { opacity: 0, transform: "scale(1.025)", filter: "saturate(.88)" },
+      { opacity: .9, transform: "scale(1.005)", filter: "saturate(.98)", offset: .72 },
+      { opacity: 1, transform: "scale(1)", filter: "saturate(1)" },
+    ], { duration: 440, easing: "cubic-bezier(.22,.7,.2,1)" });
+    return () => reveal.cancel();
+  }, [deck.current, deck.previous, reduce]);
+
   const layers = [...new Set([deck.previous, file, deck.current])].filter(Boolean);
   return (
     <div className="sovereign-art">
@@ -56,7 +70,7 @@ function ReplayArtwork({ file }) {
         const alt = current && name === file ? frames.find(([id]) => id === name)?.[3] : "";
         const source = import.meta.env.BASE_URL + "studio/" + name;
         return (
-          <img key={name} ref={loading ? pending : null}
+          <img key={name} ref={loading ? pending : current ? front : null}
             data-studio="califia" data-art-file={name}
             data-art-layer={current ? "current" : loading ? "pending" : "previous"}
             width="3840" height="2160" src={source + ".webp"}
@@ -125,11 +139,6 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
   const { toggle, enabled, play } = useSound();
 
   useEffect(() => () => timerRef.current.forEach(clearTimeout), []);
-  useEffect(() => {
-    if (!reduce) return;
-    onAwaken?.();
-    onComplete?.();
-  }, [reduce, onAwaken, onComplete]);
 
   const awaken = useCallback(() => {
     if (phase === "sealed") {
@@ -137,18 +146,24 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
       // the dedicated sound control has been explicitly enabled.
       play("sovereign_awaken");
       onAwaken?.();
-      setPhase("linking");
-      timerRef.current.push(setTimeout(() => setPhase("authorized"), 1700));
+      if (reduce) {
+        setPhase("authorized");
+      } else {
+        setPhase("linking");
+        timerRef.current.push(setTimeout(() => setPhase("authorized"), 1700));
+      }
       return;
     }
     if (phase === "authorized") {
       play("button_click");
-      setPhase("entering");
-      timerRef.current.push(setTimeout(onComplete, 650));
+      if (reduce) {
+        onComplete?.();
+      } else {
+        setPhase("entering");
+        timerRef.current.push(setTimeout(onComplete, 650));
+      }
     }
-  }, [enabled, onAwaken, onComplete, phase, toggle]);
-
-  if (reduce) return null;
+  }, [onAwaken, onComplete, phase, play, reduce]);
 
   const ready = phase === "authorized";
   const active = phase !== "sealed";
@@ -184,23 +199,23 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
       `}</style>
 
       <div className="sovereign-page" data-step={step}>
-        <ReplayArtwork file={file} />
+        <ReplayArtwork file={file} reduce={reduce} />
         <header className="sovereign-rail">
           <span>QC <i>/</i> SOVEREIGN COGNITIVE DEFENSE</span>
           <a href="?classroom=1">Train a model ↗</a><a href="?classroom=1#workshop">Workshops ↗</a>
         </header>
         <motion.section className="qc-awaken-card"
-          animate={phase === "entering" ? { opacity:0, y:-18 } : {opacity:1, y:0}}>
+          animate={phase === "entering" && !reduce ? { opacity:0, y:-18 } : {opacity:1, y:0}}>
           <motion.div
             className="qc-awaken-portrait"
             data-qc-sovereign-portrait="active-awakening"
-            initial={{ opacity: 0, scale: 0.94 }}
+            initial={reduce ? false : { opacity: 0, scale: 0.94 }}
             animate={{
               opacity: 1,
-              scale: active ? [1, 1.012, 1] : 1,
-              y: active ? [0, -3, 0] : 0,
+              scale: active && !reduce ? [1, 1.012, 1] : 1,
+              y: active && !reduce ? [0, -3, 0] : 0,
             }}
-            transition={{
+            transition={reduce ? { duration: 0 } : {
               opacity: { duration: 0.65 },
               scale: active
                 ? { duration: 4.6, repeat: Infinity, ease: "easeInOut" }

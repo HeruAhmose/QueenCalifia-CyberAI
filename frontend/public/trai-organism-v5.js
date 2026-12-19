@@ -28,19 +28,7 @@
     (protocolSearch.get("trai_v") === "5" ||
       protocolSearch.get("trai_v") === "5.2") &&
     protocolSearch.get("trai_to") === SELF;
-  var pendingArrivalStyle = null;
-
-  if (pendingArrival) {
-    document.documentElement.classList.add("trai-v5-pending-arrival");
-    pendingArrivalStyle = document.createElement("style");
-    pendingArrivalStyle.id = "trai-v5-pending-arrival-style";
-    pendingArrivalStyle.textContent =
-      "html.trai-v5-pending-arrival body > *:not(.trai-v5-transition){" +
-      "visibility:hidden!important}" +
-      "html.trai-v5-pending-arrival .trai-v5-transition{" +
-      "visibility:visible!important}";
-    (document.head || document.documentElement).appendChild(pendingArrivalStyle);
-  }
+  var arrivalStarted = performance.now();
 
   var state = {
     manifest: null,
@@ -230,6 +218,24 @@
   color: white;
   background: rgba(255,255,255,.075);
 }
+
+.trai-v5-sound {
+  position: relative; z-index: 2;
+  display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .55rem;
+  padding: .3rem 1.25rem .65rem;
+}
+.trai-v5-sound[hidden], .trai-v5-sound button[hidden] { display: none !important; }
+.trai-v5-sound button {
+  appearance: none; min-height: 44px; padding: .45rem .66rem;
+  display: inline-flex; gap: .45rem; align-items: center; justify-content: center;
+  border: 1px solid rgba(243, 225, 193, .24); border-radius: .65rem; cursor: pointer;
+  background: rgba(245, 236, 219, .055); color: #f4e9d7; font: 650 .76rem/1.3 system-ui, sans-serif;
+}
+.trai-v5-sound__toggle span { color: #d9ceb9; }
+.trai-v5-sound__toggle[aria-pressed="true"] { border-color: #b59967; }
+.trai-v5-sound__toggle[aria-pressed="true"] span { color: #f8d78f; }
+.trai-v5-sound__status { color: #e9d9be; font: .74rem/1.35 system-ui, sans-serif; }
+.trai-v5-sound__status:empty { display: none; }
 .trai-v5-body {
   position: relative;
   z-index: 2;
@@ -1063,6 +1069,77 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
       .replaceAll("'", "&#039;");
   }
 
+  // Portal audio is page-local, optional and never part of route arrival.
+  function mountPortalSound(shell) {
+    var header = shell.querySelector(".trai-v5-head");
+    if (!header) return;
+    var strip = document.createElement("div");
+    strip.className = "trai-v5-sound";
+    strip.hidden = true;
+    strip.innerHTML =
+      '<button type="button" class="trai-v5-sound__toggle" aria-pressed="false">Portal sound <span aria-hidden="true">Off</span></button>' +
+      '<button type="button" class="trai-v5-sound__preview" hidden>Preview arrival</button>' +
+      '<span class="trai-v5-sound__status" role="status"></span>';
+    header.after(strip);
+    var toggle = strip.querySelector(".trai-v5-sound__toggle");
+    var preview = strip.querySelector(".trai-v5-sound__preview");
+    var status = strip.querySelector(".trai-v5-sound__status");
+    function sync() {
+      var enabled = Boolean(window.TRAIPortalSFX && window.TRAIPortalSFX.isEnabled());
+      toggle.setAttribute("aria-pressed", String(enabled));
+      toggle.querySelector("span").textContent = enabled ? "On" : "Off";
+      preview.hidden = !enabled;
+    }
+    toggle.addEventListener("click", function (event) {
+      var audio = window.TRAIPortalSFX;
+      if (!audio || !event.isTrusted) return;
+      status.textContent = "";
+      if (audio.isEnabled()) {
+        audio.mute();
+        sync();
+        return;
+      }
+      toggle.disabled = true;
+      audio.enable(event).then(function (enabled) {
+        if (!enabled) status.textContent = "Sound couldn’t start. Try again.";
+      }).finally(function () {
+        toggle.disabled = false;
+        sync();
+      });
+    });
+    preview.addEventListener("click", function (event) {
+      var audio = window.TRAIPortalSFX;
+      if (audio) audio.play(event, "arrival");
+    });
+    window.addEventListener("pageshow", sync);
+    window.addEventListener("pagehide", function () {
+      if (window.TRAIPortalSFX) window.TRAIPortalSFX.mute();
+      sync();
+    });
+
+    // The tiny, first-party cue module loads only when someone opens the portal.
+    shell.closest("dialog").addEventListener("trai:portal-open", function loadWhenOpened() {
+      if (!script.src) return;
+      if (!window.AudioContext && !window.webkitAudioContext) return;
+      var asset = new URL("trai-portal-sfx-v1.js", script.src);
+      if (asset.origin !== window.location.origin) return;
+      shell.closest("dialog").removeEventListener("trai:portal-open", loadWhenOpened);
+      if (window.TRAIPortalSFX) {
+        strip.hidden = false;
+        sync();
+        return;
+      }
+      var module = document.createElement("script");
+      module.src = asset.href;
+      module.addEventListener("load", function () {
+        if (!window.TRAIPortalSFX) return;
+        strip.hidden = false;
+        sync();
+      }, { once: true });
+      document.head.appendChild(module);
+    });
+  }
+
   function buildPortal() {
     var dialog = document.createElement("dialog");
     dialog.className = "trai-v5-dialog";
@@ -1085,6 +1162,7 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
       "</div>";
 
     dialog.appendChild(shell);
+    mountPortalSound(shell);
     document.body.appendChild(dialog);
 
     shell
@@ -1114,8 +1192,10 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
 
     state.dialog = dialog;
     var enter = shell.querySelector(".trai-v5-enter");
-    enter.addEventListener("click", function () {
-      if (!dialog.open) return;
+    enter.addEventListener("click", function (event) {
+      if (!dialog.open || !state.selected || state.selected.id === SELF || state.busy) return;
+      // Immediate reduced-motion navigation does not hold the page for a cue.
+      if (!reducedMotion && window.TRAIPortalSFX) window.TRAIPortalSFX.play(event, "departure");
       transitionToWorld(state.selected, enter);
     });
     var firstOtherWorld = state.manifest.worlds.find(function (world) {
@@ -1204,6 +1284,7 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
     if (!state.dialog.open) {
       document.body.style.overflow = "hidden";
       state.dialog.showModal();
+      state.dialog.dispatchEvent(new Event("trai:portal-open"));
       state.dialog.querySelector(".trai-v5-shell").scrollTop = 0;
     }
 
@@ -1322,6 +1403,8 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
     overlay.style.setProperty("--trai-v5-origin-x", origin.x.toFixed(2) + "%");
     overlay.style.setProperty("--trai-v5-origin-y", origin.y.toFixed(2) + "%");
 
+    overlay.style.opacity = "0";
+    if (phase === "arrival") overlay.style.pointerEvents = "none";
     overlay.setAttribute("aria-hidden", "true");
     overlay.innerHTML =
       '<div class="trai-v5-transition__veil" aria-hidden="true"></div>' +
@@ -1355,168 +1438,64 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
     }
   }
 
-  function nextPaint() {
-    return new Promise(function (resolve) {
-      window.requestAnimationFrame(function () {
-        window.requestAnimationFrame(resolve);
-      });
-    });
+  function cancelPortalBeat() {
+    if (state.transitionNode) state.transitionNode.remove();
+    state.transitionNode = null;
+    state.busy = false;
   }
 
-  async function playDeparture(overlay) {
-    if (!overlay) return;
-
-    var sourceField = overlay.querySelector(".trai-v5-transition__field--source");
-    var destinationField = overlay.querySelector(".trai-v5-transition__field--destination");
-    var copy = overlay.querySelector(".trai-v5-transition__copy");
-    var veil = overlay.querySelector(".trai-v5-transition__veil");
+  function playPortalBeat(overlay, arrival) {
+    var duration = arrival ? 880 : 540;
+    var ease = "cubic-bezier(.22,.7,.2,1)";
+    var source = overlay.querySelector(".trai-v5-transition__field--source");
+    var destination = overlay.querySelector(".trai-v5-transition__field--destination");
     var axis = overlay.querySelector(".trai-v5-transition__axis");
-    var ox = getComputedStyle(overlay).getPropertyValue("--trai-v5-origin-x").trim() || "50%";
-    var oy = getComputedStyle(overlay).getPropertyValue("--trai-v5-origin-y").trim() || "50%";
-
-    await nextPaint();
-
-    var animations = [
-      animateFinite(
-        overlay,
-        [
-          { opacity: 0, clipPath: "circle(0.1% at " + ox + " " + oy + ")", filter: "brightness(.82)" },
-          { opacity: 1, clipPath: "circle(44% at " + ox + " " + oy + ")", filter: "brightness(1.05)", offset: .42 },
-          { opacity: 1, clipPath: "circle(150% at " + ox + " " + oy + ")", filter: "brightness(1)" }
-        ],
-        { duration: 1420, easing: "cubic-bezier(.16,1,.3,1)", fill: "forwards" }
-      ),
-      animateFinite(
-        sourceField,
-        [
-          { opacity: .82, transform: "scale(1)", filter: "blur(0px) saturate(1)" },
-          { opacity: .52, transform: "scale(.94)", filter: "blur(2px) saturate(.85)", offset: .48 },
-          { opacity: 0, transform: "scale(.82)", filter: "blur(10px) saturate(.55)" }
-        ],
-        { duration: 1280, easing: "cubic-bezier(.22,.8,.24,1)", fill: "forwards" }
-      ),
-      animateFinite(
-        destinationField,
-        [
-          { opacity: 0, transform: "scale(1.24) rotate(.8deg)", filter: "blur(12px) saturate(.72)" },
-          { opacity: .18, transform: "scale(1.12) rotate(.2deg)", filter: "blur(7px) saturate(.88)", offset: .36 },
-          { opacity: .88, transform: "scale(1)", filter: "blur(0px) saturate(1.08)" }
-        ],
-        { duration: 1560, delay: 120, easing: "cubic-bezier(.16,1,.3,1)", fill: "forwards" }
-      ),
-      animateFinite(
-        copy,
-        [
-          { opacity: 0, transform: "translateY(24px) scale(.975)", filter: "blur(7px)" },
-          { opacity: 1, transform: "translateY(0) scale(1)", filter: "blur(0px)", offset: .58 },
-          { opacity: 1, transform: "translateY(-2px) scale(1)", filter: "blur(0px)" }
-        ],
-        { duration: 1320, delay: 180, easing: "cubic-bezier(.16,1,.3,1)", fill: "forwards" }
-      ),
-      animateFinite(
-        veil,
-        [
-          { opacity: .15, transform: "scale(.92) rotate(-6deg)" },
-          { opacity: .82, transform: "scale(1.08) rotate(2deg)", offset: .68 },
-          { opacity: .58, transform: "scale(1.14) rotate(4deg)" }
-        ],
-        { duration: 1580, easing: "cubic-bezier(.16,1,.3,1)", fill: "forwards" }
-      ),
-      animateFinite(
-        axis,
-        [
-          { opacity: 0, transform: "translate(-50%,-50%) scaleX(.12)" },
-          { opacity: .82, transform: "translate(-50%,-50%) scaleX(1)", offset: .62 },
-          { opacity: .38, transform: "translate(-50%,-50%) scaleX(1.08)" }
-        ],
-        { duration: 1380, delay: 120, easing: "cubic-bezier(.16,1,.3,1)", fill: "forwards" }
-      )
-    ];
-
-    await Promise.allSettled(animations);
-    await delay(180);
-  }
-
-  async function playArrival(overlay) {
-    if (!overlay) return;
-
-    var sourceField = overlay.querySelector(".trai-v5-transition__field--source");
-    var destinationField = overlay.querySelector(".trai-v5-transition__field--destination");
-    var copy = overlay.querySelector(".trai-v5-transition__copy");
     var veil = overlay.querySelector(".trai-v5-transition__veil");
-    var axis = overlay.querySelector(".trai-v5-transition__axis");
-
-    sourceField.style.opacity = ".34";
-    destinationField.style.opacity = ".92";
-    destinationField.style.transform = "scale(1)";
-    destinationField.style.filter = "blur(0px) saturate(1.06)";
-    overlay.style.opacity = "1";
-
-    await nextPaint();
-
-    document.documentElement.classList.remove("trai-v5-pending-arrival");
-    if (pendingArrivalStyle) {
-      pendingArrivalStyle.remove();
-      pendingArrivalStyle = null;
+    var point = "var(--trai-v5-origin-x) var(--trai-v5-origin-y)";
+    function track(node, frames) {
+      return animateFinite(node, frames, { duration: duration, easing: ease, fill: "both" });
     }
 
-    var animations = [
-      animateFinite(
-        destinationField,
-        [
-          { opacity: .96, transform: "scale(.98)", filter: "blur(0px) saturate(1.12)" },
-          { opacity: .72, transform: "scale(1.05)", filter: "blur(1px) saturate(1)", offset: .55 },
-          { opacity: 0, transform: "scale(1.18)", filter: "blur(10px) saturate(.72)" }
-        ],
-        { duration: 1680, easing: "cubic-bezier(.16,1,.3,1)", fill: "forwards" }
-      ),
-      animateFinite(
-        sourceField,
-        [
-          { opacity: .34, transform: "scale(.88)", filter: "blur(7px)" },
-          { opacity: 0, transform: "scale(.72)", filter: "blur(13px)" }
-        ],
-        { duration: 820, easing: "ease-out", fill: "forwards" }
-      ),
-      animateFinite(
-        copy,
-        [
-          { opacity: 1, transform: "translateY(0) scale(1)", filter: "blur(0px)" },
-          { opacity: .92, transform: "translateY(-4px) scale(1)", filter: "blur(0px)", offset: .52 },
-          { opacity: 0, transform: "translateY(-20px) scale(1.018)", filter: "blur(7px)" }
-        ],
-        { duration: 1420, delay: 120, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" }
-      ),
-      animateFinite(
-        axis,
-        [
-          { opacity: .7, transform: "translate(-50%,-50%) scaleX(1)" },
-          { opacity: 0, transform: "translate(-50%,-50%) scaleX(1.24)" }
-        ],
-        { duration: 1260, delay: 160, easing: "ease-out", fill: "forwards" }
-      ),
-      animateFinite(
-        veil,
-        [
-          { opacity: .68, transform: "scale(1.12) rotate(3deg)" },
-          { opacity: 0, transform: "scale(1.26) rotate(8deg)" }
-        ],
-        { duration: 1560, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" }
-      ),
-      animateFinite(
-        overlay,
-        [
-          { opacity: 1, clipPath: "circle(150% at 50% 50%)" },
-          { opacity: 1, clipPath: "circle(150% at 50% 50%)", offset: .36 },
-          { opacity: .72, clipPath: "circle(82% at 50% 50%)", offset: .7 },
-          { opacity: 0, clipPath: "circle(0% at 50% 50%)" }
-        ],
-        { duration: 1780, delay: 160, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" }
-      )
+    var cover = arrival ? [
+      { opacity: 0, clipPath: "circle(62% at 50% 50%)" },
+      { opacity: .76, clipPath: "circle(96% at 50% 50%)", offset: .19 },
+      { opacity: .38, clipPath: "circle(125% at 50% 50%)", offset: .55 },
+      { opacity: 0, clipPath: "circle(150% at 50% 50%)" },
+    ] : [
+      { opacity: 0, clipPath: "circle(0% at " + point + ")" },
+      { opacity: .88, clipPath: "circle(66% at " + point + ")", offset: .58 },
+      { opacity: .98, clipPath: "circle(150% at " + point + ")" },
     ];
 
-    await Promise.allSettled(animations);
+    var tracks = [
+      track(overlay, cover),
+      track(source, [{ opacity: arrival ? .22 : .78, transform: "scale(.95)" },
+        { opacity: 0, transform: "scale(.86)" }]),
+      track(destination, [{ opacity: 0, transform: "scale(1.10)" },
+        { opacity: .94, transform: "scale(1)", offset: arrival ? .2 : .72 },
+        { opacity: arrival ? .16 : 1, transform: arrival ? "scale(1.05)" : "scale(1)" }]),
+      track(veil, [{ opacity: .09 }, { opacity: .58, offset: .34 }, { opacity: .06 }]),
+      track(axis, [{ opacity: 0, transform: "translate(-50%,-50%) scaleX(.18)" },
+        { opacity: .72, transform: "translate(-50%,-50%) scaleX(.9)", offset: .32 },
+        { opacity: 0, transform: "translate(-50%,-50%) scaleX(1.08)" }]),
+    ];
+    var deadline;
+    return Promise.race([
+      Promise.allSettled(tracks),
+      new Promise(function (resolve) { deadline = window.setTimeout(resolve, duration + 150); }),
+    ]).finally(function () { window.clearTimeout(deadline); });
   }
+
+  function canPlayPortalBeat() {
+    return !reducedMotion && !document.hidden &&
+      typeof Element.prototype.animate === "function";
+  }
+
+  // A restored page must not retain the cover or a pending departure callback.
+  window.addEventListener("pagehide", cancelPortalBeat);
+  window.addEventListener("pageshow", function (event) {
+    if (event.persisted) cancelPortalBeat();
+  });
 
   function protocolUrl(world) {
     var url = new URL(world.url);
@@ -1529,25 +1508,22 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
 
   async function transitionToWorld(world, source) {
     if (!world || !world.url || world.id === SELF || state.busy) return;
-
     state.busy = true;
     closePortal();
+    var href = protocolUrl(world);
 
-    if (reducedMotion) {
-      await delay(90);
-      window.location.assign(protocolUrl(world));
+    if (!canPlayPortalBeat()) {
+      window.location.assign(href);
       return;
     }
 
     var overlay = transitionNode(world, "departure", state.current, source);
-
     try {
-      await playDeparture(overlay);
+      await playPortalBeat(overlay, false);
     } catch (error) {
-      console.error("[TRAI Organism v5.3] departure fallback", error);
-      await delay(980);
+      // Choreography is optional. A broken effect must not break navigation.
     }
-    window.location.assign(protocolUrl(world));
+    if (state.transitionNode === overlay) window.location.assign(href);
   }
 
   function cleanProtocolUrl(url) {
@@ -1565,11 +1541,6 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
     var url = new URL(window.location.href);
     var protocolVersion = url.searchParams.get("trai_v");
     if (protocolVersion !== "5" && protocolVersion !== "5.2") {
-      document.documentElement.classList.remove("trai-v5-pending-arrival");
-      if (pendingArrivalStyle) {
-        pendingArrivalStyle.remove();
-        pendingArrivalStyle = null;
-      }
       return;
     }
     if (url.searchParams.get("trai_to") !== SELF) return;
@@ -1578,27 +1549,15 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
     var fromWorld = state.worlds.get(fromId) || null;
     cleanProtocolUrl(url);
 
-    if (reducedMotion || !state.current) {
-      document.documentElement.classList.remove("trai-v5-pending-arrival");
-      if (pendingArrivalStyle) {
-        pendingArrivalStyle.remove();
-        pendingArrivalStyle = null;
-      }
-      return;
-    }
+    if (!canPlayPortalBeat() || !state.current || performance.now() - arrivalStarted > 1100) return;
 
     var overlay = transitionNode(state.current, "arrival", fromWorld, null);
 
     try {
-      await playArrival(overlay);
+      await playPortalBeat(overlay, true);
     } finally {
       if (overlay === state.transitionNode) state.transitionNode = null;
       overlay.remove();
-      document.documentElement.classList.remove("trai-v5-pending-arrival");
-      if (pendingArrivalStyle) {
-        pendingArrivalStyle.remove();
-        pendingArrivalStyle = null;
-      }
     }
   }
 

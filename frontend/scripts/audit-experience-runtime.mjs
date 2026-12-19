@@ -284,17 +284,21 @@ try {
   const reduced = await cdp.eval(`(() => ({
     media: matchMedia('(prefers-reduced-motion: reduce)').matches,
     awakening: document.querySelectorAll('.qc-sovereign-awakening').length,
-    scan: document.querySelectorAll('.qc-awaken-holo-scan').length,
+    scanMotion: getComputedStyle(document.querySelector('.qc-awaken-holo-scan')).animationName,
     command: document.querySelectorAll('[data-qc-command-frame="prestige-v1"]').length,
+    controls: document.querySelectorAll('.policy-line .steps button').length,
+    classroom: Boolean(document.querySelector('.sovereign-rail a[href="?classroom=1"]')),
     probe: window.__qcAudioProbe,
     transition: window.__qcLayoutProbe,
     overflow: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth)
   }))()`);
   if (
     !reduced.media ||
-    reduced.awakening !== 0 ||
-    reduced.scan !== 0 ||
-    reduced.command < 1 ||
+    reduced.awakening !== 1 ||
+    reduced.scanMotion !== "none" ||
+    reduced.command !== 0 ||
+    reduced.controls !== 5 ||
+    !reduced.classroom ||
     reduced.probe.contexts !== 0 ||
     reduced.probe.oscillators !== 0 ||
     reduced.overflow > 1 ||
@@ -303,9 +307,48 @@ try {
     reduced.transition.transformedShell
   ) {
     throw new Error(
-      `reduced-motion/audio contract failed ${JSON.stringify(reduced)}`,
+      `reduced-motion replay/audio contract failed ${JSON.stringify(reduced)}`,
     );
   }
+
+  // Reduced motion keeps all of the lesson. The awarded threshold is still
+  // an invitation to human review, not a permission to take the action.
+  await cdp.eval(`document.querySelector('[aria-label="Score"]')?.click(); true`);
+  await sleep(300);
+  await cdp.eval(`[...document.querySelectorAll('.qc-evidence button')]
+    .find(button => button.textContent === '0.92')?.click(); true`);
+  let retainedLesson = false;
+  for (let attempt = 0; attempt < 45; attempt++) {
+    retainedLesson = await cdp.eval(`(() => {
+      const art = document.querySelector('.sovereign-art img[data-art-layer="current"]');
+      return art?.dataset.artFile === 'califia' && art.naturalWidth > 0 &&
+        art.getAnimations().length === 0 &&
+        document.querySelector('h1')?.textContent === 'At the threshold' &&
+        document.body.innerText.includes('Reaching the threshold does not authorize action.');
+    })()`);
+    if (retainedLesson) break;
+    await sleep(100);
+  }
+  if (!retainedLesson) throw new Error("reduced motion removed or animated replay content");
+  await cdp.eval(`[...document.querySelectorAll('.sovereign-actions button')]
+    .find(button => button.textContent.includes('AWAKEN SOVEREIGN INTELLIGENCE'))?.click(); true`);
+  await sleep(180);
+  await cdp.eval(`[...document.querySelectorAll('.sovereign-actions button')]
+    .find(button => button.textContent.includes('ENTER COMMAND FIELD'))?.click(); true`);
+  let reducedCommand = false;
+  for (let attempt = 0; attempt < 80; attempt++) {
+    reducedCommand = await cdp.eval(`(() => {
+      const shell = document.querySelector('[data-qc-shell-motion="dashboard"]');
+      const probe = window.__qcAudioProbe;
+      return Boolean(shell?.querySelector('[data-qc-command-frame="prestige-v1"]')) &&
+        !window.__qcLayoutProbe.transformedShell && probe.contexts === 0 && probe.oscillators === 0;
+    })()`);
+    if (reducedCommand) break;
+    await sleep(100);
+  }
+  if (!reducedCommand) throw new Error("reduced motion did not allow manual, silent command entry");
+  reduced.retainedLesson = retainedLesson;
+  reduced.manualCommand = reducedCommand;
 
   // Hit-testing first prevents a click from silently scrolling a hidden action
   // into view and masking this regression.
