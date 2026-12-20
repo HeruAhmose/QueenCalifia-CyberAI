@@ -55,9 +55,18 @@ function FieldOpening({ label, chapters, onBegin, action }) {
 export default function PolicyClassroom() {
   const start = React.useRef(null);
   const request = React.useRef(null);
+  const workshop = React.useRef(null);
   React.useEffect(() => {
-    if (location.hash === "#workshop")
-      document.getElementById("workshop")?.scrollIntoView({ behavior: "instant" });
+    if (window.location.hash !== "#workshop") return;
+    // A direct fragment can arrive before the lazy Classroom mounts.
+    const frame = requestAnimationFrame(() => {
+      const target = workshop.current;
+      if (!target || window.location.hash !== "#workshop" ||
+          ![document.body, document.documentElement, target].includes(document.activeElement)) return;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ behavior: "instant", block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
   const [role, setRole] = useState("analyst");
   const [score, setScore] = useState(91);
@@ -182,7 +191,7 @@ export default function PolicyClassroom() {
           </details>
         </div>
       </section>
-      <section className="qc-field-workshop" id="workshop" aria-labelledby="workshop-title">
+      <section className="qc-field-workshop" id="workshop" ref={workshop} tabIndex={-1} aria-labelledby="workshop-title">
         <img
           alt=""
           loading="lazy"
