@@ -6,6 +6,10 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/dependency-audit.yml"
+      - "backend/requirements.txt"
+      - "scripts/bootstrap/requirements.txt"
+      - "frontend/package.json"
+      - "frontend/package-lock.json"
   workflow_dispatch:
 permissions:
   contents: read
