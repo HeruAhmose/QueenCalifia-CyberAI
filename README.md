@@ -221,6 +221,8 @@ Notes:
 
 ## Advanced training module (readiness)
 
+The [private operator learning policy](docs/PRIVATE_OPERATOR_LEARNING.md) separates reviewed backend learning from the public browser classroom. Production chat and identity learning are closed by default and do not support shared customer data.
+
 Before running batch adversarial drills (e.g. a `qc_training_accelerator.py`-style harness), **verify QC end-to-end**:
 
 | Endpoint | Auth | Purpose |
