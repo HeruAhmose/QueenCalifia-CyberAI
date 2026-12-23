@@ -23,6 +23,7 @@ def test_grafana_entrypoint_does_not_write_bearer_token(tmp_path: Path) -> None:
     env = os.environ.copy()
     env.update(
         {
+            "GF_SECURITY_ADMIN_PASSWORD": "synthetic-test-only-password-123",
             "QC_GRAFANA_PROVISIONING_SRC": str(src),
             "QC_GRAFANA_PROVISIONING_DST": str(dst),
             "QC_ALERT_WEBHOOK_URL": "http://example.invalid/webhook",

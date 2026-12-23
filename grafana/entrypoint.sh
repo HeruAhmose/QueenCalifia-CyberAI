@@ -1,6 +1,19 @@
 #!/bin/sh
 set -eu
 
+: "${GF_SECURITY_ADMIN_PASSWORD:=}"
+# Refuse missing or weak credentials before touching files or contacting a service.
+# Compose intentionally supplies an empty default so inactive profiles still parse.
+if [ "${#GF_SECURITY_ADMIN_PASSWORD}" -lt 20 ]; then
+  echo "GF_SECURITY_ADMIN_PASSWORD must be a unique password of at least 20 characters" >&2
+  exit 1
+fi
+case "${GF_SECURITY_ADMIN_PASSWORD}" in
+  *[![:space:]]*) ;;
+  *) echo "GF_SECURITY_ADMIN_PASSWORD must not be blank" >&2; exit 1 ;;
+esac
+
+
 SRC="${QC_GRAFANA_PROVISIONING_SRC:-/etc/grafana/provisioning-src}"
 DST="${QC_GRAFANA_PROVISIONING_DST:-/etc/grafana/provisioning}"
 
