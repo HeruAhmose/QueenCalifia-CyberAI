@@ -95,11 +95,73 @@ DANGEROUS_PAYLOADS: List[re.Pattern] = [
 SECRET_PATTERNS: List[re.Pattern] = [
     re.compile(r"(api[_-]?key|secret[_-]?key|access[_-]?token|bearer)\s*[=:]\s*\S{8,}", re.IGNORECASE),
     re.compile(r"(password|passwd|pwd)\s*[=:]\s*\S{4,}", re.IGNORECASE),
-    re.compile(r"-----BEGIN\s+(RSA\s+)?PRIVATE\s+KEY-----", re.IGNORECASE),
+    # Redact the full private envelope, including an incomplete envelope at
+    # the context limit. A marker alone never protects the body.
+    re.compile(
+        r"-----BEGIN\s+(?:[A-Z0-9]+[ \t]+)?PRIVATE\s+KEY-----.*?"
+        r"(?:-----END\s+(?:[A-Z0-9]+[ \t]+)?PRIVATE\s+KEY-----|\Z)",
+        re.IGNORECASE | re.DOTALL,
+    ),
     re.compile(r"ghp_[A-Za-z0-9]{36,}"),         # GitHub PAT
     re.compile(r"sk-[A-Za-z0-9]{32,}"),           # OpenAI-style key
     re.compile(r"AKIA[A-Z0-9]{16}"),              # AWS access key
 ]
+
+
+# Explicit credential-bearing keys in JSON-like context. Redact these
+# structurally before converting a nested value to text. This is a narrow
+# privacy control, not a guarantee that arbitrary free text is secret-free.
+_REDACTED = "[REDACTED:SECRET]"
+_SENSITIVE_FIELDS = frozenset({
+    "apikey", "secretkey", "accesstoken", "refreshtoken", "clientsecret",
+    "authorization", "bearer", "password", "passwd", "pwd", "privatekey",
+})
+
+
+def _is_sensitive_field(key: object) -> bool:
+    return isinstance(key, str) and re.sub(r"[_\-\s]", "", key).lower() in _SENSITIVE_FIELDS
+
+
+def _privacy_projection(value: object, *, depth: int = 0, budget: list[int]) -> object:
+    """Nonmutating, bounded projection for JSON-like values only."""
+    if depth >= 12 or budget[0] <= 0:
+        return "[OMITTED:CONTEXT_LIMIT]"
+    budget[0] -= 1
+    if value is None or type(value) in (str, int, float, bool):
+        return value
+    if type(value) is dict:
+        result = {}
+        for key, item in value.items():
+            if budget[0] <= 0:
+                break
+            budget[0] -= 1
+            if type(key) is not str:
+                continue
+            result[key] = (
+                _REDACTED if _is_sensitive_field(key)
+                else _privacy_projection(item, depth=depth + 1, budget=budget)
+            )
+        return result
+    if type(value) in (list, tuple):
+        result = []
+        for item in value:
+            if budget[0] <= 0:
+                break
+            result.append(_privacy_projection(item, depth=depth + 1, budget=budget))
+        return tuple(result) if type(value) is tuple else result
+    # Never stringify an unknown object: its implementation may reveal or
+    # raise with private state. Plain JSON scalars remain supported.
+    return "[OMITTED:UNSUPPORTED_CONTEXT_TYPE]"
+
+
+def _context_value(key: object, value: object) -> str:
+    if _is_sensitive_field(key):
+        return _REDACTED
+    projected = _privacy_projection(value, budget=[512])
+    try:
+        return "" if projected is None else str(projected)
+    except (ValueError, OverflowError):
+        return "[OMITTED:UNSUPPORTED_CONTEXT_VALUE]"
 
 
 # ─── Scan Result ─────────────────────────────────────────────────────────────
@@ -222,8 +284,7 @@ def build_safe_context(
     safe = {}
     total = 0
     for key, value in raw_fields.items():
-        if not isinstance(value, str):
-            value = str(value) if value is not None else ""
+        value = _context_value(key, value)
         sanitized = sanitize_untrusted_text(value, max_len=max_field_len, context_label=key)
         if total + len(sanitized) > max_total_len:
             safe[key] = sanitized[:max(0, max_total_len - total)]
@@ -422,8 +483,7 @@ def sanitize_telemetry(
     safe = {}
     total = 0
     for key, value in raw_telemetry.items():
-        if not isinstance(value, str):
-            value = str(value) if value is not None else ""
+        value = _context_value(key, value)
 
         # Strip invisible and normalize
         value, _ = strip_invisible_chars(value)
