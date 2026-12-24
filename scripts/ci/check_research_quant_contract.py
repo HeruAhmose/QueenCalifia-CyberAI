@@ -374,7 +374,12 @@ result['network_attempts']=len(network_attempts)
 assert not network_attempts
 result['summary']={k:sum(x['status']==k for x in result['checks']) for k in ('PASS','FAIL','GAP_REPRODUCED','GAP_NOT_REPRODUCED')}
 result['source_hashes']={p:hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for p in ['backend/modules/forecast/engine.py','backend/modules/forecast/routes.py','backend/modules/forecast/validation.py','backend/modules/market/engine.py','backend/modules/market/routes.py','backend/modules/quantum/worker.py','core/database.py','backend/core/database.py','frontend/src/QueenCalifia_Unified_Command_Dashboard.jsx','frontend/src/utils/researchForecast.mjs','frontend/src/utils/researchForecast.test.mjs','frontend/src/index.css']}
-print(json.dumps({'summary':result['summary'],'nonpassing':[x for x in result['checks'] if x['status']!='PASS'],'walk_forward':result['synthetic_walk_forward'],'network_attempts':result['network_attempts']},indent=2))
-if len(sys.argv)==3 and sys.argv[1]=="--receipt":
- pathlib.Path(sys.argv[2]).write_text(json.dumps(result,indent=2)+'\n')
+# Never write to a caller-supplied path. The optional flag selects a full
+# standard-output receipt; the caller controls any shell redirection.
+if sys.argv[1:] not in ([], ["--receipt"]):
+ raise SystemExit("usage: check_research_quant_contract.py [--receipt]")
+receipt = result if sys.argv[1:] == ["--receipt"] else {
+ "summary":result["summary"], "nonpassing":[x for x in result["checks"] if x["status"]!="PASS"],
+ "walk_forward":result["synthetic_walk_forward"], "network_attempts":result["network_attempts"]}
+print(json.dumps(receipt,indent=2))
 assert result["summary"]["FAIL"]==0 and result["summary"]["GAP_NOT_REPRODUCED"]==0 and result["summary"]["PASS"]==50, result["summary"]
