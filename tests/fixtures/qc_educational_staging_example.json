@@ -1,0 +1,57 @@
+{
+  "schema": "qc.educational-evidence-staging.v1",
+  "scope": "educational_staging_only",
+  "source_register": [
+    {
+      "source_id": "fake-catalog",
+      "source_url": "https://example.invalid/fictional",
+      "observed_at": "2026-01-01T00:00:00Z",
+      "excerpt": "Fictional educational fixture, not an actual observation.",
+      "excerpt_sha256": "dd742020d7894e1c50e9946950f995fc2a7e485026d37d65e4d1302926bbfdb9"
+    }
+  ],
+  "events": [
+    {
+      "kind": "record",
+      "payload": {
+        "confidence": null,
+        "issued_at": "2026-01-01T00:00:00Z",
+        "jurisdiction": "fictional-zone",
+        "kind": "fact",
+        "predicate": "single_count",
+        "record_id": "A",
+        "source_id": "fake-catalog",
+        "source_sha256": "dd742020d7894e1c50e9946950f995fc2a7e485026d37d65e4d1302926bbfdb9",
+        "subject": "fictional-object",
+        "supersedes_id": null,
+        "supersedes_sha256": null,
+        "valid_from": "2026-01-01T00:00:00Z",
+        "valid_until": null,
+        "value": 4
+      },
+      "previous": "0000000000000000000000000000000000000000000000000000000000000000",
+      "seq": 1
+    },
+    {
+      "kind": "review",
+      "payload": {
+        "record_id": "A",
+        "record_sha256": "a7aabf48d043a0f645bfd9b2fe328e24f3f2fd88dbdc3542fc763c02da9a5de2",
+        "reviewed_at": "2026-01-01T00:00:00Z",
+        "reviewer_id": "fictional-staging-review",
+        "verification_state": "fixture_verified"
+      },
+      "previous": "5fc482d454f88f37fdf1b7f5fe01cf50d98fd97dbcb013fdc5959d4ca728860f",
+      "seq": 2
+    }
+  ],
+  "ledger_head_sha256": "c3bf2595d1b5d075b143753ddc17a032337298df378637c2875b4013489be8d5",
+  "revocations": [],
+  "claim": {
+    "subject": "fictional-object",
+    "jurisdiction": "fictional-zone",
+    "predicate": "single_count",
+    "expected": 4,
+    "as_of": "2026-03-01T00:00:00Z"
+  }
+}
