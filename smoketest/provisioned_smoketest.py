@@ -409,7 +409,9 @@ def main() -> None:
         "grafana",
     )
     user = _env("GRAFANA_USER", "admin")
-    password = _env("GRAFANA_PASS", "admin")
+    password = _env("GRAFANA_PASS", required=True)
+    if len(password) < 20 or not password.strip():
+        raise SystemExit("GRAFANA_PASS must be a unique password of at least 20 characters")
     bearer = _env("QC_ALERT_WEBHOOK_BEARER_TOKEN", required=True)
     expected_url = _canonical_internal_url(
         _env("QC_ALERT_WEBHOOK_URL", required=True),

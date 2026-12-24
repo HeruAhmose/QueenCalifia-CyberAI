@@ -10,6 +10,12 @@ This compose profile validates the *provisioned* `qc-webhook` contact point end-
 
 ## Run
 
+Configure a unique, randomly generated Grafana administrator password of at least 20
+characters in your local, untracked `.env` or through your approved secret injection
+mechanism. No default password is provided. For an existing Grafana volume, rotate
+its administrator credential separately using Grafana’s supported procedure; this
+setting does not reset a persisted credential.
+
 ```bash
 export QC_ALERT_WEBHOOK_BEARER_TOKEN="smoke-token"
 # Optional override; defaults to the local webhook receiver URL
