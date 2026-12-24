@@ -18,6 +18,7 @@ _MODULE = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_MODULE)
 
 _EXPORTS = (
+    "DatabaseBootReceipt",
     "DatabaseConnection",
     "DatabaseCursor",
     "SQLITE_SCHEMA",

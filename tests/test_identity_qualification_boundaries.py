@@ -61,24 +61,54 @@ def test_global_learning_uses_aggregate_not_personal_text(local_db):
     with get_db(local_db) as db:
         assert db.execute("SELECT COUNT(*) AS n FROM memories").fetchone()["n"]==0
 
-def fake_app(paths):
-    return SimpleNamespace(config={"qc_mount_debug":{"errors":[]}},url_map=SimpleNamespace(iter_rules=lambda:[SimpleNamespace(rule=x) for x in paths]))
+def fake_app(paths, receipt=None):
+    return SimpleNamespace(config={"qc_mount_debug":{"errors":[]}, "qc_database_boot_receipt":receipt},url_map=SimpleNamespace(iter_rules=lambda:[SimpleNamespace(rule=x) for x in paths]))
 ROUTES=["/api/chat/","/api/vulns/scan","/api/market/sources","/api/identity/state","/healthz","/readyz","/api/forecast/run","/api/v1/telemetry/summary","/api/v1/predictor/status","/api/v1/evolution/status","/api/v1/quantum/readiness","/api/mesh/status","/api/incidents","/api/iocs"]
 def test_route_metadata_and_valid_sqlite_only_preflight(tmp_path,monkeypatch):
     monkeypatch.setenv("QC_REDIS_URL","offline-fixture")
-    p=tmp_path/"header-and-schema.db"
-    with sqlite3.connect(p) as conn:
-        for table in ("sessions","turns","memories","audit_log"):
-            conn.execute("CREATE TABLE "+table+" (id integer)")
-    good=readiness.run_readiness_checks(fake_app(ROUTES),p)
+    receipt=init_db(tmp_path/"boot.db")
+    good=readiness.run_readiness_checks(fake_app(ROUTES, receipt))
     assert good["preflight_checks_passed"] and not good["ready_for_advanced_training"]
-    bad=readiness.run_readiness_checks(fake_app(["/api/chat-impostor"]+ROUTES[1:]),p)
+    bad=readiness.run_readiness_checks(fake_app(["/api/chat-impostor"]+ROUTES[1:],receipt))
     assert not bad["preflight_checks_passed"] and not bad["ready_for_advanced_training"]
-    missing=readiness.run_readiness_checks(fake_app(ROUTES[:6]),p)
+    missing=readiness.run_readiness_checks(fake_app(ROUTES[:6],receipt))
     assert not missing["preflight_checks_passed"]
+    for invalid in (None, "arbitrary/path", {"required_schema_present":True}, receipt._replace(required_schema_present=False), receipt._replace(monotonic_at=float("nan")), receipt._replace(monotonic_at=receipt.monotonic_at+100000), receipt._replace(monotonic_at=receipt.monotonic_at-301)):
+        result=readiness.run_readiness_checks(fake_app(ROUTES,invalid))
+        assert not result["preflight_checks_passed"] and not result["ready_for_advanced_training"]
+    monkeypatch.setenv("QC_DATABASE_URL","postgresql://offline-fixture/never-connected")
+    assert not readiness.run_readiness_checks(fake_app(ROUTES,receipt))["preflight_checks_passed"]
+
+def test_invalid_boot_database_cannot_issue_receipt(tmp_path,monkeypatch):
+    from core import database
     badfile=tmp_path/"bad.db";badfile.write_text("not sqlite")
-    invalid=readiness.run_readiness_checks(fake_app(ROUTES),badfile)
-    assert not invalid["preflight_checks_passed"] and not invalid["ready_for_advanced_training"]
+    monkeypatch.setattr(database,"_resolve_sqlite_path",lambda path:badfile)
+    with pytest.raises(sqlite3.DatabaseError):init_db("data/qc_os.db")
+    assert badfile.read_text()=="not sqlite"
+    assert not readiness.run_readiness_checks(fake_app(ROUTES))["preflight_checks_passed"]
+
+def test_request_cannot_cause_filesystem_or_database_lookup(tmp_path,monkeypatch):
+    from flask import Flask
+    from pathlib import Path
+    from core import database
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]/"backend"))
+    from modules.training.routes import training_bp
+    monkeypatch.setenv("QC_NO_AUTH","1")
+    monkeypatch.setenv("QC_PRODUCTION","0")
+    app=Flask(__name__);app.testing=True;app.register_blueprint(training_bp,url_prefix="/api/training")
+    app.config["qc_database_boot_receipt"]=init_db(tmp_path/"boot.db")
+    def forbidden(*a,**k):raise AssertionError("no request-time DB or file lookup")
+    client=app.test_client()
+    with monkeypatch.context() as guard:
+        guard.setattr(database,"get_db",forbidden)
+        guard.setattr(database,"_resolve_sqlite_path",forbidden)
+        guard.setattr(sqlite3,"connect",forbidden)
+        guard.setattr(Path,"open",forbidden)
+        plain=client.get("/api/training/readiness")
+        forged=client.get("/api/training/readiness",query_string={"db_path":"../../synthetic-private.db","path":"/synthetic-private.db"})
+        assert plain.status_code==forged.status_code==200
+        assert plain.get_json()==forged.get_json()
+        assert any(c["id"]=="conversation_database" and c["ok"] for c in plain.get_json()["checks"])
 
 
 def seed_cycle(db):

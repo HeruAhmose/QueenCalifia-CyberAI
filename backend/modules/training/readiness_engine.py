@@ -5,20 +5,34 @@ Used by external training harnesses / UIs to verify all Queen Califia surfaces b
 from __future__ import annotations
 
 import os
-from pathlib import Path
+import math
+import time
 from typing import Any
-from core.database import sqlite_readiness_metadata
+from core.database import DatabaseBootReceipt
 
 
 def _env_nonempty(name: str) -> bool:
     return bool((os.environ.get(name) or "").strip())
 
 
-def _path_ok(p: str | None) -> tuple[bool, str]:
-    if not p or not str(p).strip():
-        return False, "not configured"
-    return sqlite_readiness_metadata(Path(p).expanduser())
+# Boot receipts are only recent startup evidence, never current DB health.
+_DATABASE_BOOT_MAX_AGE_SECONDS = 300
 
+
+def _database_boot_preflight(app) -> tuple[bool, str]:
+    receipt = app.config.get("qc_database_boot_receipt")
+    if _env_nonempty("QC_DATABASE_URL") or _env_nonempty("DATABASE_URL"):
+        return False, "external database requires separate authorized validation"
+    if not isinstance(receipt, DatabaseBootReceipt):
+        return False, "database bootstrap evidence absent"
+    if receipt.dialect != "sqlite" or receipt.required_schema_present is not True:
+        return False, "SQLite bootstrap schema not confirmed"
+    if not isinstance(receipt.monotonic_at, (int, float)) or isinstance(receipt.monotonic_at, bool):
+        return False, "database bootstrap evidence invalid"
+    age = time.monotonic() - receipt.monotonic_at
+    if not math.isfinite(age) or not 0 <= age <= _DATABASE_BOOT_MAX_AGE_SECONDS:
+        return False, "database bootstrap evidence expired or invalid; runtime not checked"
+    return True, "recent SQLite bootstrap schema confirmed; current runtime not checked"
 
 
 def build_capabilities_catalog() -> list[dict[str, Any]]:
@@ -142,7 +156,7 @@ def collect_route_hits(app) -> dict[str, bool]:
     return keys
 
 
-def run_readiness_checks(app, settings_db_path: Path | None) -> dict[str, Any]:
+def run_readiness_checks(app) -> dict[str, Any]:
     """
     Non-destructive checks. Does not call external LLM APIs (no extra cost).
     """
@@ -230,18 +244,14 @@ def run_readiness_checks(app, settings_db_path: Path | None) -> dict[str, Any]:
         "hints": ["Set QC_LLM_URL (e.g. https://api.anthropic.com/v1/messages)", "Set QC_LLM_API_KEY", "Set QC_LLM_MODEL to a Claude model id"],
     })
 
-    # DB
-    db_path = settings_db_path or Path(os.environ.get("QC_DB_PATH", "data/qc_os.db"))
-    if _env_nonempty("QC_DATABASE_URL") or _env_nonempty("DATABASE_URL"):
-        db_ok, db_msg = False, "external database requires separate authorized validation"
-    else:
-        db_ok, db_msg = _path_ok(str(db_path))
+    # Only process-issued bootstrap metadata; no path handling on an HTTP request.
+    db_ok, db_msg = _database_boot_preflight(app)
     checks.append({
         "id": "conversation_database",
         "ok": db_ok,
         "severity": "critical",
         "detail": db_msg,
-        "path_configured": bool(db_path),
+        "evidence_scope": "recent bootstrap only; no current filesystem or database access",
     })
 
     # Async scans
@@ -289,7 +299,7 @@ def run_readiness_checks(app, settings_db_path: Path | None) -> dict[str, Any]:
         "schema_version": 1,
         "ready_for_advanced_training": False,
         "preflight_checks_passed": bool(critical_ok and high_ok),
-        "qualification_scope": "route/config/storage preflight only; capability behavior and production authorization not established",
+        "qualification_scope": "route/config/recent-bootstrap preflight only; capability behavior and production authorization not established",
         "ready_summary": {
             "critical_ok": critical_ok,
             "high_ok": high_ok,

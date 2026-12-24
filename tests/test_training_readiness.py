@@ -1,7 +1,6 @@
 """Tests for advanced training readiness engine and catalog."""
 from __future__ import annotations
 
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -51,7 +50,7 @@ def test_run_readiness_with_mount_errors_not_ready():
     app = MagicMock()
     app.url_map.iter_rules.return_value = [_fake_rule("/api/chat/")]
     app.config = {"qc_mount_debug": {"errors": ["import failed"]}}
-    out = run_readiness_checks(app, Path("data/qc_os.db"))
+    out = run_readiness_checks(app)
     assert out["ready_for_advanced_training"] is False
     assert any(c["id"] == "dashboard_blueprints" and not c["ok"] for c in out["checks"])
 
@@ -70,7 +69,7 @@ def test_run_readiness_structure():
         _fake_rule("/api/v1/evolution/status"),
     ]
     app.config = {"qc_mount_debug": {"errors": []}}
-    out = run_readiness_checks(app, Path("data/qc_os.db"))
+    out = run_readiness_checks(app)
     assert "checks" in out
     assert "capabilities_catalog" in out
     assert out["schema_version"] == 1
