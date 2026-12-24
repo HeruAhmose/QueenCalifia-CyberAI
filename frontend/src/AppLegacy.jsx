@@ -1229,7 +1229,7 @@ const submitEvidence = useCallback(async () => {
             Queen Califia SOC
           </div>
           <div style={{ fontFamily: FONT_MONO, color: T.textDim, fontSize: 12 }}>
-            Request-ID correlation · Tail-sampled traces · Defense-grade audit
+            Request-ID correlation · Tail-sampled traces · Evidence-linked audit
           </div>
         </div>
 

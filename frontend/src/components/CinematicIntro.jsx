@@ -452,7 +452,7 @@ export default function CinematicIntro({ onComplete, onAwaken }) {
                   ENTER COMMAND
                 </button>
                 <div style={{ textAlign: "center", marginTop: 8, fontSize: 9, color: "#4a6080", letterSpacing: "0.15em", fontFamily: "'JetBrains Mono', monospace" }}>
-                  DEFENSE-GRADE CYBERSECURITY INTELLIGENCE
+                  DEFENSIVE CYBERSECURITY RESEARCH
                 </div>
               </motion.div>
             )}

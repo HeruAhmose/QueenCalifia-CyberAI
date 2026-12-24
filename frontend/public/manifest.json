@@ -1,7 +1,7 @@
 {
   "name": "Queen Califia CyberAI",
   "short_name": "QC CyberAI",
-  "description": "Defense Grade Security Intelligence Platform",
+  "description": "Educational cybersecurity intelligence and research preview",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#04020A",
