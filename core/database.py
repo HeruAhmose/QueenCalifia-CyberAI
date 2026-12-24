@@ -278,19 +278,99 @@ def log_event(db_path: Path | str, category: str, kind: str, subject: str, paylo
         )
 
 
-def save_market_snapshot(db_path: Path | str, asset_type: str, symbol: str, source: str, price: float | None, quote_ccy: str | None, payload: dict) -> None:
+def _utc_snapshot_time(value: str) -> str:
+    """Canonical, seconds-precision UTC timestamp for ingestion and as-of cutoffs."""
+    if not isinstance(value, str):
+        raise ValueError("snapshot timestamp must be an ISO-8601 UTC time")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("snapshot timestamp must be an ISO-8601 UTC time") from exc
+    if parsed.tzinfo is None:
+        raise ValueError("snapshot timestamp requires a UTC offset")
+    try:
+        return parsed.astimezone(timezone.utc).replace(microsecond=0).isoformat()
+    except (OverflowError, ValueError) as exc:
+        raise ValueError("snapshot timestamp outside supported UTC range") from exc
+
+
+def save_market_snapshot(db_path: Path | str, asset_type: str, symbol: str, source: str, price: float | None, quote_ccy: str | None, payload: dict, *, recorded_at: str | None = None) -> None:
+    # A cached result retains the original ingestion timestamp. Serialize the
+    # check/insert so two calls cannot make the same observation look newer.
+    encoded = json_dumps(payload)
+    timestamp = _utc_snapshot_time(recorded_at) if recorded_at is not None else utc_now()
     with get_db(db_path) as c:
+        if recorded_at is not None:
+            c.execute("BEGIN IMMEDIATE")
+            existing = c.execute(
+                "SELECT id FROM market_snapshots WHERE asset_type=? AND symbol=? AND source=? AND created_at=? AND payload_json=? LIMIT 1",
+                (asset_type, symbol, source, timestamp, encoded),
+            ).fetchone()
+            if existing:
+                return
+            # Refreshing an unchanged provider reference must not manufacture
+            # another observation. A revised raw value is a distinct receipt.
+            observation_id = payload.get("source_observation_id") if asset_type == "forex" and source == "ecb" else None
+            if isinstance(observation_id, str) and re.fullmatch(r"[0-9a-f]{64}", observation_id):
+                marker = f'%"source_observation_id": "{observation_id}"%'
+                matches = c.execute(
+                    "SELECT payload_json FROM market_snapshots WHERE asset_type=? AND symbol=? AND source=? AND payload_json LIKE ?",
+                    (asset_type, symbol, source, marker),
+                ).fetchall()
+                for item in matches:
+                    try:
+                        previous = json.loads(item["payload_json"])
+                    except (ValueError, TypeError):
+                        continue
+                    if isinstance(previous, dict) and previous.get("source_observation_id") == observation_id and previous.get("quote_convention") == MARKET_FX_QUOTE_CONVENTION:
+                        return
         c.execute(
             "INSERT INTO market_snapshots (asset_type,symbol,source,price,quote_ccy,payload_json,created_at) VALUES (?,?,?,?,?,?,?)",
-            (asset_type, symbol, source, price, quote_ccy, json_dumps(payload), utc_now()),
+            (asset_type, symbol, source, price, quote_ccy, encoded, timestamp),
         )
 
 
-def get_market_history(db_path: Path | str, asset_type: str, symbol: str, limit: int = 24) -> list[dict]:
+MARKET_FX_QUOTE_CONVENTION = "ecb_quote_per_base_v2"
+
+
+def get_market_history(db_path: Path | str, asset_type: str, symbol: str, limit: int = 24, *, as_of: str | None = None) -> list[dict]:
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 5000:
+        raise ValueError("history limit outside supported range")
+    now = utc_now()
+    cutoff = _utc_snapshot_time(as_of) if as_of is not None else now
+    if cutoff > now:
+        raise ValueError("history cutoff cannot be in the future")
     with get_db(db_path) as c:
+        if asset_type == "forex":
+            # Legacy ECB observations may carry inverted units. Preserve them
+            # for audit, but require explicit reviewed convention before use.
+            if not re.fullmatch(r"[A-Z]{3}/[A-Z]{3}", symbol):
+                return []
+            base, quote = symbol.split("/")
+            if (base == "EUR") == (quote == "EUR"):
+                return []
+            marker = f'%"quote_convention": "{MARKET_FX_QUOTE_CONVENTION}"%'
+            rows = c.execute(
+                "SELECT price,quote_ccy,source,created_at,payload_json FROM market_snapshots "
+                "WHERE asset_type=? AND symbol=? AND source='ecb' AND quote_ccy=? AND created_at<=? AND payload_json LIKE ? "
+                "ORDER BY created_at DESC,id DESC LIMIT ?",
+                (asset_type, symbol, quote, cutoff, marker, 5000),
+            ).fetchall()
+            verified = []
+            for r in rows:
+                try:
+                    payload = json.loads(r["payload_json"])
+                except (ValueError, TypeError):
+                    continue
+                if not isinstance(payload, dict) or payload.get("quote_convention") != MARKET_FX_QUOTE_CONVENTION or payload.get("base_ccy") != base or payload.get("quote_ccy") != quote or payload.get("symbol") != symbol:
+                    continue
+                verified.append({k: r[k] for k in ("price", "quote_ccy", "source", "created_at")})
+                if len(verified) == limit:
+                    break
+            return list(reversed(verified))
         rows = c.execute(
             "SELECT price,quote_ccy,source,created_at FROM market_snapshots "
-            "WHERE asset_type=? AND symbol=? ORDER BY id DESC LIMIT ?",
-            (asset_type, symbol, limit),
+            "WHERE asset_type=? AND symbol=? AND created_at<=? ORDER BY created_at DESC,id DESC LIMIT ?",
+            (asset_type, symbol, cutoff, limit),
         ).fetchall()
     return [dict(r) for r in reversed(rows)]

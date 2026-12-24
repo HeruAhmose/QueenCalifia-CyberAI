@@ -56,6 +56,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r ../scripts/bootstrap/requirements.txt pytest
 
+      - name: Isolated market and quant research contracts
+        run: python scripts/ci/check_research_quant_contract.py
+
       - name: PostgreSQL runtime-state and cutover evidence contracts
         env:
           QC_TEST_POSTGRES_URL: postgresql://queen:queen-ci@127.0.0.1:5432/queen_ci

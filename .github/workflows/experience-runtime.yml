@@ -37,7 +37,7 @@ jobs:
         run: |
           npm ci
           npm audit --audit-level=high
-          node --test src/utils/qcMetrics.test.mjs scripts/sovereign-twelve.test.mjs
+          node --test src/utils/qcMetrics.test.mjs scripts/sovereign-twelve.test.mjs src/utils/researchForecast.test.mjs
 
       - name: Build canonical Pages topology
         working-directory: frontend
