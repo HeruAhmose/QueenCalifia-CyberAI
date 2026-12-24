@@ -180,3 +180,70 @@ def test_postgresql_migration_identity_and_concurrent_writes(monkeypatch, tmp_pa
         results = list(pool.map(acquire, ("postgres-owner-a", "postgres-owner-b")))
 
     assert sorted(results) == [False, True]
+
+@pytest.mark.skipif(not _postgres_url(), reason="isolated CI PostgreSQL fixture not configured")
+def test_postgres_identity_cycle_atomic_retry_in_disposable_schema(monkeypatch, tmp_path):
+    """Exercise the existing CI loopback fixture, never an external/production DB."""
+    from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
+    import psycopg
+    from psycopg import sql
+    from backend.modules.identity import engine as identity
+    from core.database import DatabaseConnection
+
+    raw = _postgres_url()
+    u = urlsplit(raw)
+    if u.hostname not in {"127.0.0.1", "localhost", "::1"} or u.path != "/queen_ci":
+        pytest.skip("Only the established disposable loopback queen_ci database is permitted")
+    schema = "qc_identity_txn_" + uuid.uuid4().hex
+    with psycopg.connect(raw) as conn:
+        conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+    params = dict(parse_qsl(u.query))
+    params["options"] = "-csearch_path=" + schema
+    scoped = urlunsplit((u.scheme,u.netloc,u.path,urlencode(params),u.fragment))
+    monkeypatch.setenv("QC_DATABASE_URL", scoped)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("QC_AUTO_LEARNING_ENABLED", "1")
+    monkeypatch.setenv("QC_AUTO_LEARNING_INTERVAL_MINUTES", "180")
+    p = tmp_path / "ignored.db"
+    with database.get_db(p) as c:
+        assert c.execute("SELECT current_schema() AS name").fetchone()["name"] == schema
+    database.init_db(p)
+    with database.get_db(p) as c:
+        c.execute("INSERT INTO sessions(id,user_id,mode,created_at,updated_at) VALUES (?,?,?,?,?)",
+                  ("synthetic-pg","subject","research","2001","2001"))
+        for i in range(10):
+            c.execute("INSERT INTO turns(session_id,role,content,created_at) VALUES (?,?,?,?)",
+                      ("synthetic-pg","user","synthetic private marker","2001"))
+    marker=identity.create_proposal(p,"personal","fixture","approved sentinel")["id"]
+    identity.approve_proposal(p,marker)
+    tables=("identity_proposals","identity_reflections","identity_persona_rules","identity_self_notes","memories","audit_log","telemetry_events")
+    def counts():
+        with database.get_db(p) as c:
+            assert c.execute("SELECT current_schema() AS name").fetchone()["name"] == schema
+            return {table:c.execute("SELECT COUNT(*) AS n FROM "+table).fetchone()["n"] for table in tables}
+    before=counts()
+    orig=DatabaseConnection.execute
+    def interrupted(c,statement,params=()):
+        result=orig(c,statement,params)
+        if "INSERT INTO identity_self_notes" in statement:
+            raise RuntimeError("synthetic interruption after note")
+        return result
+    with monkeypatch.context() as ctx:
+        ctx.setattr(DatabaseConnection,"execute",interrupted)
+        with pytest.raises(RuntimeError,match="synthetic interruption"):
+            identity.run_learning_cycle_if_due(p)
+    assert counts()==before
+    with database.get_db(p) as c:
+        gate=c.execute("SELECT to_regclass('identity_cycle_gate') AS rel").fetchone()["rel"]
+        assert gate is None or c.execute("SELECT COUNT(*) AS n FROM identity_cycle_gate").fetchone()["n"]==0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        results=list(pool.map(lambda _:identity.run_learning_cycle_if_due(p),range(6)))
+    assert sum(not x.get("skipped",False) for x in results)==1
+    assert sum(x.get("reason")=="interval_not_elapsed" for x in results)==5
+    after=counts()
+    assert after["identity_self_notes"]==before["identity_self_notes"]+1
+    assert after["identity_proposals"]==before["identity_proposals"]+1
+    assert after["memories"]==before["memories"]
+    assert identity.run_learning_cycle_if_due(p)["reason"]=="interval_not_elapsed"
+    # The CI service container is destroyed by the workflow. Do not drop or
+    # mutate any other schema or database.

@@ -10,7 +10,7 @@ import { useState, useEffect, useRef } from "react";
      results from qc_sovereign_training.py (the Python service
      that hits the real QC backend on Render).
      
-   The Python script → QC Backend (Render) → All API routes
+   The Python script → Historical QC backend (Render) → All API routes
    This console → Reads TRAINING_REPORT.json → Visualizes
    ═══════════════════════════════════════════════════════════ */
 
@@ -33,8 +33,8 @@ const ARCH_LAYERS = [
     components: ["Python CLI", "HTTP Client", "Result Collector", "Report Generator"],
   },
   {
-    name: "QC Backend (Render)",
-    desc: "Flask API — the real system under test",
+    name: "Historical QC backend (Render)",
+    desc: "Historical Flask architecture — not current operational proof",
     color: C.gold,
     components: [
       "/api/chat/",
@@ -53,7 +53,7 @@ const ARCH_LAYERS = [
   },
   {
     name: "Intelligence Modules",
-    desc: "Market data from trusted sources only — no random web browsing",
+    desc: "Configured market source catalogue; provenance and live availability require evaluation",
     color: C.cyan,
     components: ["SEC EDGAR", "FRED API", "ECB Data", "Coinbase", "Kraken", "Nasdaq"],
   },
@@ -187,9 +187,7 @@ function ArchitectureTab() {
   return (
     <div>
       <p style={{ color: C.dim, fontSize: 12.5, lineHeight: 1.7, marginBottom: 20 }}>
-        How the training service connects to the real QC platform. No browser→Anthropic
-        calls. The Python script hits QC's Render backend, which holds the API key and
-        runs the real conversation engine, memory system, and tool routing.
+        Historical training architecture. The public viewer never proves a live backend, model connection, or operational authorization. Only separately authorized and scoped test evidence qualifies a feature.
       </p>
 
       {/* Architecture Stack */}
@@ -316,16 +314,16 @@ function RunTab() {
   return (
     <div>
       <div style={{ color: C.gold, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.1em", fontWeight: 700, marginBottom: 16 }}>
-        Initiation Sequence
+        Historical reference only — actual test authorization required
       </div>
 
       {[
         {
           step: "01", title: "Set Environment",
-          code: `export QC_BASE_URL=https://queencalifia-cyberai.onrender.com
+          code: `export QC_BASE_URL=https://example.invalid
 export QC_API_KEY=your-api-key-here
 export QC_ADMIN_KEY=your-admin-key-here`,
-          note: "No pip install required — stdlib only. QC_API_KEY is sent as the X-QC-API-Key header (same as the dashboard). Your Anthropic key never leaves the server.",
+          note: "Placeholder only. Do not run against any historical or production URL. Use only a separately qualified isolated environment and owner-approved secret handling.",
         },
         {
           step: "02", title: "Quick Health Check",
@@ -609,7 +607,7 @@ export default function QCTrainingConsole() {
               QC Training Command Center
             </h1>
             <div style={{ color: C.dim, fontSize: 10, letterSpacing: "0.1em", textTransform: "uppercase", marginTop: 1 }}>
-              v3 · Production Training Service · {PHASES.reduce((a, p) => a + p.tests, 0)} checks · 7 phases
+              v3 · Training review · planned {PHASES.reduce((a, p) => a + p.tests, 0)} checks · 7 phases
             </div>
           </div>
         </div>
@@ -620,10 +618,10 @@ export default function QCTrainingConsole() {
           fontSize: 10,
         }}>
           {[
-            { label: "Backend", value: "Render (Flask)", color: C.gold },
-            { label: "Frontend", value: "GCS static (legacy: Firebase)", color: C.cyan },
+            { label: "Historical backend", value: "Render (Flask) — not live evidence", color: C.gold },
+            { label: "Historical frontend", value: "GCS / Firebase", color: C.cyan },
             { label: "Personas", value: "Cyber · Research · Lab", color: C.purple },
-            { label: "Sources", value: "6 Trusted", color: C.green },
+            { label: "Catalog sources", value: "6 listed — not live verified", color: C.green },
           ].map((s, i) => (
             <div key={i}>
               <span style={{ color: C.dim }}>{s.label}: </span>
