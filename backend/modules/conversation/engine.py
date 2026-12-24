@@ -24,6 +24,7 @@ import time
 from urllib.parse import urlsplit
 
 from core.database import get_db, utc_now, audit, log_event
+from .memory_view import load_active_memories
 
 logger = logging.getLogger("queencalifia.conversation")
 
@@ -138,11 +139,10 @@ def save_memory(db_path, user_id, key, value, confidence=0.82):
 
 
 def _load_memories(db_path, user_id, limit=10):
-    with get_db(db_path) as c:
-        return [dict(r) for r in c.execute(
-            "SELECT key,value,confidence FROM memories WHERE user_id=? ORDER BY id DESC LIMIT ?",
-            (user_id, limit),
-        ).fetchall()]
+    return [
+        {field: row[field] for field in ("key", "value", "confidence")}
+        for row in load_active_memories(db_path, user_id, limit)
+    ]
 
 
 def _mem_snippet(memories):
