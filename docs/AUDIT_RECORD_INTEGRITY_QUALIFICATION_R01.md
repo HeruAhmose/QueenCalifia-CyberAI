@@ -1,0 +1,11 @@
+# Audit record integrity — isolated qualification R01
+
+**Baseline:** `53c510e3be9431230e2605c2d0901a6527b53b56`. This bounded qualification covers the evidence log, not execution, scanning, authorization, remediation, external services or production readiness.
+
+A caller can now mutate its own object or an exported receipt without changing the stored canonical record. An ordinary nested JSON record is snapshotted using the pre-existing canonical serialization. Append, get, export and callback interfaces return detached values. Persistence must succeed before the local in-memory head advances; a fail-closed persistence exception is not an acknowledged receipt. SQLite uses an immediate transaction, compares the durable sequence and predecessor, and inserts without replacing a historical row. A stale second local instance must reopen the store rather than overwrite an acknowledged record. PostgreSQL's existing advisory-lock append serialization remains intact.
+
+Verification compares sequence/position and chain predecessor, record hash, chain hash and in-memory head. Unknown stored hash algorithms fail verification. The existing canonical hash format and valid previously produced hashes are preserved; no storage schema or historical evidence is rewritten. This format is not an independently signed ledger: the timestamp is not separately bound to the legacy record hash, no external anchor proves completeness, and a party with complete write authority can still rewrite a history. Callback durability depends on the configured implementation fulfilling its own contract. These are distinct qualification boundaries.
+
+## Reproduction
+
+`python -m unittest discover -s tests -p test_audit_chain_integrity.py -v` runs 13 deterministic fictional-record cases, including nested alias mutation, callback failure and retry, sequence/predecessor/head checks, historical hash compatibility and restart, and two competing local writers. The baseline failed or errored in 11 of 13 cases; the candidate passed all 13 locally. Standard protected PostgreSQL fixture and existing audit-related regression checks remain required. No real evidence, credentials, model, production endpoint or operational action is used.
