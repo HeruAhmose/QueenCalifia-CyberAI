@@ -2522,18 +2522,31 @@ function QCConsoleTab() {
   const [err,setErr] = useState("");
   const [memories,setMems] = useState([]);
   const [config,setConfig] = useState(null);
+  const [configPending,setConfigPending] = useState(true);
+  const [configError,setConfigError] = useState("");
   const [sessionId] = useState(() => `ses-${globalThis.crypto.randomUUID()}`);
   const [userId] = useState(() => `usr-${globalThis.crypto.randomUUID()}`);
   const streamRef = useRef(null);
 
   useEffect(()=>{
+    let active = true;
     (async()=>{
       try{
         const c=await qcGet("/api/config");
+        if (!active) return;
         setConfig(c);
-        setMsgs([{id:"w",role:"assistant",text:c.welcome_message}]);
-      }catch(e){setErr(e.message);setMsgs([{id:"e",role:"assistant",text:"Backend unreachable. Render may be cold-starting — retry in 30s."}]);}
+        const welcome = typeof c?.welcome_message === "string" ? c.welcome_message.trim() : "";
+        // A late configuration reply must not overwrite a conversation
+        // the visitor has already started.
+        if (welcome) setMsgs(current => current.length ? current : [{id:"w",role:"assistant",text:welcome}]);
+      }catch{
+        if (!active) return;
+        setConfigError("Configuration unavailable. You may still try sending a message.");
+      }finally{
+        if (active) setConfigPending(false);
+      }
     })();
+    return () => { active = false; };
   },[]);
 
   useEffect(()=>{streamRef.current?.scrollTo({top:streamRef.current.scrollHeight,behavior:"smooth"});},[messages]);
@@ -2573,20 +2586,20 @@ function QCConsoleTab() {
       >
         <div style={{display:"flex",gap:6,marginBottom:12}}>
           {Object.entries(QC_MODES).map(([k,v])=>(
-            <button key={k} onClick={()=>setMode(k)} style={{
+            <button key={k} aria-pressed={mode===k} onClick={()=>setMode(k)} style={{
               padding:"8px 16px",borderRadius:6,border:`1px solid ${mode===k?v.color+"50":C.border}`,
               background:mode===k?`${v.color}12`:"transparent",color:mode===k?v.color:C.textSoft,
               fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:FONT,
             }}>{v.label}</button>
           ))}
           <div style={{marginLeft:"auto",display:"flex",alignItems:"center",gap:6}}>
-            <PulseDot color={busy?C.amber:C.green} size={6}/>
-            <span style={{fontSize:10,fontFamily:MONO,color:busy?C.amber:C.green}}>{busy?"Thinking…":"Ready"}</span>
+            <PulseDot color={busy||configPending?C.amber:config?C.green:C.textDim} size={6}/>
+            <span role="status" style={{fontSize:10,fontFamily:MONO,color:busy||configPending?C.amber:config?C.green:C.textDim}}>{busy?"Thinking…":configPending?"Connecting…":config?"Config loaded":"Configuration unavailable"}</span>
           </div>
         </div>
 
         {/* Chat stream */}
-        <div ref={streamRef} style={{maxHeight:360,overflowY:"auto",display:"flex",flexDirection:"column",gap:8,marginBottom:12,padding:"8px 0"}}>
+        <div ref={streamRef} role="log" aria-label="Conversation" aria-live="polite" style={{maxHeight:360,overflowY:"auto",display:"flex",flexDirection:"column",gap:8,marginBottom:12,padding:"8px 0"}}>
           {messages.map(msg=>(
             <div key={msg.id} style={{
               maxWidth:"85%",padding:"10px 14px",borderRadius:8,
@@ -2607,20 +2620,21 @@ function QCConsoleTab() {
 
         {/* Input */}
         <div style={{display:"flex",gap:8}}>
-          <textarea value={input} onChange={e=>setInput(e.target.value)}
+          <textarea aria-label="Message Queen Califia" value={input} onChange={e=>setInput(e.target.value)}
             onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}}
             placeholder={mode==="cyber"?"Ask about threats, vulnerabilities, architecture…":mode==="research"?"Query market data, economic indicators…":"Design experiments, run scenarios…"}
             rows={2} disabled={busy}
             style={{flex:1,padding:"10px 12px",background:C.surface,border:`1px solid ${C.border}`,borderRadius:6,color:C.text,fontFamily:FONT,fontSize:12,resize:"none",outline:"none",lineHeight:1.5}}
           />
-          <button onClick={send} disabled={busy||!input.trim()} style={{
+          <button aria-label="Send message" onClick={send} disabled={busy||!input.trim()} style={{
             width:42,height:42,borderRadius:8,border:"none",
             background:busy||!input.trim()?C.textDim:`linear-gradient(135deg,${modeInfo.color},${C.accent})`,
             color:"#fff",fontSize:16,fontWeight:700,cursor:busy?"wait":"pointer",
             display:"flex",alignItems:"center",justifyContent:"center",
           }}>→</button>
         </div>
-        {err&&<div style={{marginTop:6,fontSize:10,color:C.red,fontFamily:MONO}}>{err}</div>}
+        {err&&<div role="alert" style={{marginTop:6,fontSize:10,color:C.red,fontFamily:MONO}}>{err}</div>}
+        {configError&&<div role="status" style={{marginTop:6,fontSize:10,color:C.textDim,fontFamily:MONO}}>{configError}</div>}
       </Panel>
 
       {/* Memory sidebar */}
@@ -2636,7 +2650,7 @@ function QCConsoleTab() {
         </Panel>
         <Panel title="Engine Status" icon="⚡" accent={C.green}>
           <div style={{display:"flex",flexDirection:"column",gap:4}}>
-            <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Backend</span><code style={{fontFamily:MONO,fontSize:10,color:config?C.green:C.red}}>{config?"CONNECTED":"OFFLINE"}</code></div>
+            <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Backend config</span><code style={{fontFamily:MONO,fontSize:10,color:config?C.green:configPending?C.amber:C.textDim}}>{config?"LOADED":configPending?"CHECKING":"UNAVAILABLE"}</code></div>
             <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Mode</span><code style={{fontFamily:MONO,fontSize:10,color:modeInfo.color}}>{modeInfo.label}</code></div>
             <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Session</span><code style={{fontFamily:MONO,fontSize:10,color:C.textDim}}>{sessionId.slice(0,12)}</code></div>
             <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Persona</span><code style={{fontFamily:MONO,fontSize:10,color:C.textSoft}}>{config?.persona?.slice(0,50)||"—"}</code></div>
