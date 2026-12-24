@@ -4,6 +4,7 @@ import uuid
 from flask import Blueprint, jsonify, request, current_app
 from core.auth import require_api_key
 from modules.conversation.hardening import process_message
+from .memory_view import load_active_memories
 
 conversation_bp = Blueprint("conversation", __name__)
 
@@ -35,10 +36,4 @@ def chat():
 def get_memories():
     user_id = request.args.get("user_id", "anonymous")
     s = current_app.config["settings"]
-    from core.database import get_db
-    with get_db(s.db_path) as c:
-        rows = c.execute(
-            "SELECT key,value,confidence,source,created_at FROM memories "
-            "WHERE user_id=? ORDER BY id DESC LIMIT 20", (user_id,)
-        ).fetchall()
-    return jsonify({"memories": [dict(r) for r in rows]})
+    return jsonify({"memories": load_active_memories(s.db_path, user_id, 20)})

@@ -21,6 +21,7 @@ from typing import Iterable
 
 from core.database import get_db
 from . import engine as _engine
+from .memory_view import load_active_memories
 from sovereignty.prompt_guard import sanitize_untrusted_text, scan_for_injection
 
 
@@ -69,16 +70,10 @@ def _explicit_memories(message: str) -> list[tuple[str, str]]:
 
 
 def _load_memory_map(db_path: str, user_id: str) -> dict[str, str]:
-    with get_db(db_path) as connection:
-        rows = connection.execute(
-            "SELECT key,value FROM memories WHERE user_id=? ORDER BY id DESC LIMIT 30",
-            (user_id,),
-        ).fetchall()
-    out: dict[str, str] = {}
-    for row in rows:
-        key = str(row["key"])
-        out.setdefault(key, str(row["value"]))
-    return out
+    return {
+        str(row["key"]): str(row["value"])
+        for row in load_active_memories(db_path, user_id, 30)
+    }
 
 
 def _recent_user_facts(db_path: str, session_id: str, current_message: str) -> list[str]:
