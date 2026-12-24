@@ -31,7 +31,7 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          node --test src/utils/qcMetrics.test.mjs scripts/sovereign-twelve.test.mjs
+          node --test src/utils/qcMetrics.test.mjs scripts/sovereign-twelve.test.mjs src/utils/researchForecast.test.mjs
           npm run build -- --base /QueenCalifia-CyberAI/
           printf '%s\n' "$GITHUB_SHA" > dist/deploy-commit.txt
       - name: Assert canonical backend, sovereign identity, prestige surface, and Pages asset base

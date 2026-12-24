@@ -1,3 +1,4 @@
+import { buildForecastInput, forecastSampleText, formatResearchPercent } from "./utils/researchForecast.mjs";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Cell, PieChart, Pie } from "recharts";
@@ -2502,14 +2503,12 @@ const adaptTelemetry = ({ status, beacons, riskMap, graph, feedback, health }) =
 
 const QC_MODES = {cyber:{label:"Cyber Guardian",color:C.green},research:{label:"Research Companion",color:C.amber},lab:{label:"Quant Lab",color:C.purple}};
 const SAMPLE_HOLDINGS = [
-  {symbol:"BTC-USD",asset_type:"crypto",units:0.25,latest_price:65000},
-  {symbol:"ETH-USD",asset_type:"crypto",units:2,latest_price:3500},
-  {symbol:"AAPL",asset_type:"stock",units:10,latest_price:220},
+  {symbol:"FIX-A",asset_type:"fictional",units:2,latest_price:15,cost_basis:10},
+  {symbol:"FIX-B",asset_type:"fictional",units:1,latest_price:20,cost_basis:25},
 ];
 const SAMPLE_QUANT = {risk_aversion:0.5,candidates:[
-  {symbol:"BTC-USD",expected_return:0.18,risk:0.32},
-  {symbol:"ETH-USD",expected_return:0.15,risk:0.28},
-  {symbol:"AAPL",expected_return:0.08,risk:0.14},
+  {symbol:"FIX-A",expected_return:0.10,risk:0.20},
+  {symbol:"FIX-B",expected_return:0.08,risk:0.10},
 ]};
 const FORECAST_TYPES = ["regime_detection","telemetry_forecast","scenario","signal_ensemble","risk_budget"];
 
@@ -2665,10 +2664,12 @@ function ResearchLabTab() {
   const [symbol,setSymbol] = useState("BTC-USD");
   const [snapshot,setSnapshot] = useState(null);
   const [sources,setSources] = useState([]);
+  const [sourcesStatus,setSourcesStatus] = useState("loading");
 
   // Forecast
   const [fcType,setFcType] = useState("telemetry_forecast");
   const [fcResult,setFcResult] = useState(null);
+  const [fcText,setFcText] = useState(forecastSampleText("telemetry_forecast"));
 
   // Portfolio
   const [holdingsText,setHoldingsText] = useState(JSON.stringify(SAMPLE_HOLDINGS,null,2));
@@ -2678,23 +2679,22 @@ function ResearchLabTab() {
   const [quantText,setQuantText] = useState(JSON.stringify(SAMPLE_QUANT,null,2));
   const [quantResult,setQuantResult] = useState(null);
 
-  useEffect(()=>{(async()=>{try{const d=await qcGet("/api/market/sources");setSources(d.sources||[]);}catch{}})();},[]);
-  useEffect(()=>{setSymbol(DEFAULT_MARKET_SYMBOLS[assetType] || "BTC-USD");},[assetType]);
+  useEffect(()=>{(async()=>{try{const d=await qcGet("/api/market/sources");setSources(d.sources||[]);setSourcesStatus("loaded");}catch{setSourcesStatus("unavailable");}})();},[]);
+  useEffect(()=>{setSymbol(DEFAULT_MARKET_SYMBOLS[assetType] || "BTC-USD");setSnapshot(null);},[assetType]);
 
   const loadSnap = async()=>{
     setErr("");setSnapshot(null);setBusy(true);
-    try{setSnapshot(await qcGet(`/api/market/snapshot?asset_type=${assetType}&symbol=${symbol}`));}
+    try{setSnapshot(await qcGet(`/api/market/snapshot?asset_type=${encodeURIComponent(assetType)}&symbol=${encodeURIComponent(symbol)}`));}
     catch(e){setErr(e.message);}finally{setBusy(false);}
   };
 
   const runForecast = async()=>{
     setErr("");setFcResult(null);setBusy(true);
     try{
-      const input = fcType==="telemetry_forecast"&&snapshot
-        ?{asset_type:snapshot.asset_type,symbol:snapshot.symbol,horizon:"short"}
-        :fcType==="risk_budget"?{holdings:{"BTC-USD":16250,"ETH-USD":7000,"AAPL":2200},max_drawdown:0.15}
-        :{};
-      setFcResult(await qcPost("/api/forecast/run",{user_id:"analyst",run_type:fcType,input}));
+      const input = buildForecastInput(fcType,snapshot,fcText);
+      const result = await qcPost("/api/forecast/run",{user_id:"analyst",run_type:fcType,input});
+      if(result?.status!=="completed" || result.output == null) throw new Error("No completed research output. This is not a valid result.");
+      setFcResult(result);
     }catch(e){setErr(e.message);}finally{setBusy(false);}
   };
 
@@ -2718,8 +2718,8 @@ function ResearchLabTab() {
   const SUBS = [{id:"market",label:"Market Intel",icon:"🌐"},{id:"forecast",label:"Forecast Lab",icon:"🔬"},{id:"portfolio",label:"Portfolio Lab",icon:"💼"},{id:"quant",label:"Quant Lab",icon:"⚛"}];
 
   return (
-    <div style={{display:"grid",gap:16}}>
-      <Panel title="Research & Quant — Live Data Engines" icon="📊" accent={C.amber} glow>
+    <div className="qc-research-lab" style={{display:"grid",gap:16}}>
+      <Panel title="Research & Quant — Research-only Data Tools" icon="📊" accent={C.amber} glow>
         <div style={{display:"flex",gap:2,flexWrap:"wrap",marginBottom:8}}>
           {SUBS.map(s=>(
             <button key={s.id} onClick={()=>setSub(s.id)} style={{
@@ -2731,7 +2731,7 @@ function ResearchLabTab() {
           ))}
           {sub==="quant"&&<div style={{marginLeft:"auto",display:"flex",gap:6,alignItems:"center"}}>
             <span style={{fontSize:10,color:C.textSoft}}>Admin</span>
-            <input type="password" value={adminKey} onChange={e=>setAdminKey(e.target.value)} placeholder="X-QC-Admin-Key (optional if QC_NO_AUTH=1)" style={{...inp,width:240}}/>
+            <input type="password" value={adminKey} onChange={e=>setAdminKey(e.target.value)} placeholder="X-QC-Admin-Key" style={{...inp,width:240}}/>
           </div>}
         </div>
         {err&&<div style={{padding:"6px 10px",borderRadius:6,background:C.redDim,border:`1px solid ${C.red}30`,color:C.red,fontSize:11,fontFamily:MONO}}>{err}</div>}
@@ -2739,25 +2739,25 @@ function ResearchLabTab() {
 
       {/* ── Market Intel ── */}
       {sub==="market"&&(
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:16}}>
+        <div className="qc-research-market-grid" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:16}}>
           <Panel title="Market Snapshot" icon="🌐" accent={C.cyan}>
             <div style={{display:"flex",gap:6,marginBottom:10,flexWrap:"wrap",alignItems:"center"}}>
-              <select value={assetType} onChange={e=>setAssetType(e.target.value)} style={{...inp,width:100,flex:"none"}}>
+              <select value={assetType} disabled={busy} onChange={e=>setAssetType(e.target.value)} style={{...inp,width:100,flex:"none"}}>
                 <option value="crypto">Crypto</option><option value="forex">Forex</option>
                 <option value="stock">Stock</option><option value="macro">Macro</option>
               </select>
-              <input value={symbol} onChange={e=>setSymbol(e.target.value.toUpperCase())} placeholder="BTC-USD" style={{...inp,flex:1,minWidth:100}}/>
+              <input value={symbol} disabled={busy} onChange={e=>{setSymbol(e.target.value.toUpperCase());setSnapshot(null);}} placeholder="BTC-USD" style={{...inp,flex:1,minWidth:100}}/>
               <button onClick={loadSnap} disabled={busy} style={abtn(C.cyan,busy)}>Load</button>
             </div>
             {snapshot&&jsonPre(snapshot)}
           </Panel>
           <Panel title="Trusted Sources" icon="🔒" accent={C.green}>
-            {sources.length===0?<span style={{fontSize:11,color:C.textDim}}>Loading…</span>
+            {sources.length===0?<span style={{fontSize:11,color:C.textDim}}>{sourcesStatus==="loading"?"Loading…":"Source availability not verified."}</span>
             :sources.map(s=>(
               <div key={s.id} style={{display:"flex",alignItems:"center",gap:8,padding:"5px 0",borderBottom:`1px solid ${C.border}`,fontSize:11}}>
-                <PulseDot color={s.enabled?C.green:C.textDim} size={5}/>
+                <PulseDot color={s.enabled&&s.configured?C.green:C.textDim} size={5}/>
                 <span style={{flex:1,color:C.text}}>{s.name}</span>
-                <span style={{fontFamily:MONO,fontSize:10,color:C.textSoft}}>{(s.confidence_score*100).toFixed(0)}%</span>
+                <span style={{fontFamily:MONO,fontSize:10,color:C.textSoft}}>{s.configured?"Configured":"Not configured"}</span>
               </div>
             ))}
           </Panel>
@@ -2768,14 +2768,17 @@ function ResearchLabTab() {
       {sub==="forecast"&&(
         <Panel title="Forecast Lab" icon="🔬" accent={C.accentBright}>
           <div style={{display:"flex",gap:6,marginBottom:10,flexWrap:"wrap",alignItems:"center"}}>
-            <select value={fcType} onChange={e=>setFcType(e.target.value)} style={{...inp,width:200,flex:"none"}}>
+            <select value={fcType} onChange={e=>{setFcType(e.target.value);setFcText(forecastSampleText(e.target.value));setFcResult(null);}} style={{...inp,width:200,flex:"none"}}>
               {FORECAST_TYPES.map(t=><option key={t} value={t}>{t.replace(/_/g," ")}</option>)}
             </select>
-            <button onClick={runForecast} disabled={busy} style={abtn(C.accentBright,busy)}>Run Forecast</button>
+            <button onClick={runForecast} disabled={busy||fcType==="telemetry_forecast"&&!snapshot} style={abtn(C.accentBright,busy||fcType==="telemetry_forecast"&&!snapshot)}>Run Research</button>
             {!snapshot&&fcType==="telemetry_forecast"&&<span style={{fontSize:10,color:C.amber}}>Load a market snapshot first for telemetry forecast</span>}
           </div>
+          {fcType!=="telemetry_forecast"&&<label style={{display:"block",fontSize:11,color:C.textSoft}}>Fictional research input (editable JSON)
+            <textarea aria-label="Research input JSON" value={fcText} onChange={e=>setFcText(e.target.value)} rows={8} style={{...inp,resize:"vertical"}}/>
+          </label>}
           <div style={{fontSize:10,color:C.textSoft,marginBottom:8}}>
-            Dispatches to regime detection, telemetry forecast, scenario analysis, signal ensemble, or risk budget engine.
+            Descriptive regime, observation, hypothetical scenario, ensemble, and risk examples. No verified future forecast or calibrated confidence. Sampling must be established before annualization; no trading recommendations.
           </div>
           {fcResult&&jsonPre(fcResult)}
         </Panel>
@@ -2785,7 +2788,7 @@ function ResearchLabTab() {
       {sub==="portfolio"&&(
         <Panel title="Portfolio Lab" icon="💼" accent={C.green}>
           <div style={{fontSize:10,color:C.textSoft,marginBottom:8}}>
-            Paste holdings JSON → get PnL, allocation, concentration risk, cost-basis analysis. Uses live cached market prices.
+            Fictional sample holdings. Provide validated quotes in one common unit; absent quotes are rejected. Stored observations are not certified live prices.
           </div>
           <textarea value={holdingsText} onChange={e=>setHoldingsText(e.target.value)} rows={8}
             style={{...inp,fontFamily:MONO,fontSize:10,resize:"vertical",lineHeight:1.5,marginBottom:8}}/>
@@ -2793,19 +2796,19 @@ function ResearchLabTab() {
           {portfolioResult&&(
             <div style={{marginTop:12}}>
               <div style={{display:"flex",gap:12,flexWrap:"wrap",marginBottom:12}}>
-                <Stat label="Portfolio Value" value={`$${portfolioResult.portfolio_value?.toLocaleString()}`} color={C.green} small/>
+                <Stat label="Value (common units)" value={portfolioResult.portfolio_value?.toLocaleString() ?? "Unavailable"} color={C.green} small/>
                 <Stat label="Top Holding" value={portfolioResult.top_holding?.symbol||"—"} color={C.amber} small/>
                 <Stat label="Conc. Risk" value={portfolioResult.flags?.concentration_risk?"YES":"NO"} color={portfolioResult.flags?.concentration_risk?C.red:C.green} small/>
               </div>
               {portfolioResult.holdings&&(
                 <div style={{display:"flex",flexDirection:"column",gap:2}}>
                   {portfolioResult.holdings.map(h=>(
-                    <div key={h.symbol} style={{display:"flex",justifyContent:"space-between",padding:"5px 8px",background:C.surface,borderRadius:4,fontSize:11}}>
+                    <div key={h.symbol} className="qc-research-result-row" style={{display:"flex",justifyContent:"space-between",padding:"5px 8px",background:C.surface,borderRadius:4,fontSize:11}}>
                       <span style={{color:C.text,fontFamily:MONO}}>{h.symbol}</span>
-                      <span style={{color:C.textSoft}}>{h.units} @ ${h.latest_price}</span>
-                      <span style={{color:C.textSoft}}>${h.market_value?.toLocaleString()}</span>
+                      <span style={{color:C.textSoft}}>{h.units} @ {h.latest_price}</span>
+                      <span style={{color:C.textSoft}}>{h.market_value?.toLocaleString()}</span>
                       <span style={{fontFamily:MONO,color:h.weight>=0.35?C.red:C.green}}>{(h.weight*100).toFixed(1)}%</span>
-                      {h.pnl!=null&&<span style={{fontFamily:MONO,color:h.pnl>=0?C.green:C.red}}>{h.pnl>=0?"+":""}${h.pnl.toLocaleString()}</span>}
+                      {h.pnl!=null&&<span style={{fontFamily:MONO,color:h.pnl>=0?C.green:C.red}}>{h.pnl>=0?"+":""}{h.pnl.toLocaleString()}</span>}
                     </div>
                   ))}
                 </div>
@@ -2824,25 +2827,25 @@ function ResearchLabTab() {
 
       {/* ── Quant Lab ── */}
       {sub==="quant"&&(
-        <Panel title="Quant Lab — Admin Research Optimizer" icon="⚛" accent={C.magenta} glow>
+        <Panel title="Quant Lab — Admin Research Illustration" icon="⚛" accent={C.magenta} glow>
           <div style={{fontSize:10,color:C.textSoft,marginBottom:8}}>
-            Classical mean-variance fallback or Qiskit QAOA-inspired quantum optimization. Admin key required. Paper trading only.
+            Fictional score-weight illustration based on supplied assumptions, not a verified optimizer. Optional quantum results are unqualified and not executed here. Admin gate remains required.
           </div>
           <textarea value={quantText} onChange={e=>setQuantText(e.target.value)} rows={8}
             style={{...inp,fontFamily:MONO,fontSize:10,resize:"vertical",lineHeight:1.5,marginBottom:8}}/>
-          <button onClick={runQuant} disabled={busy} style={abtn(C.magenta,busy)}>Run Optimizer</button>
+          <button onClick={runQuant} disabled={busy} style={abtn(C.magenta,busy)}>Run Research Illustration</button>
           {quantResult&&(
             <div style={{marginTop:12}}>
               <div style={{display:"flex",gap:12,flexWrap:"wrap",marginBottom:12}}>
-                <Stat label="Engine" value={quantResult.engine_mode||"—"} color={C.cyan} small/>
-                <Stat label="Quantum" value={quantResult.quantum_ready?"YES":"NO"} color={quantResult.quantum_ready?C.purple:C.textDim} small/>
-                <Stat label="Expected Return" value={`${((quantResult.portfolio_expected_return||0)*100).toFixed(2)}%`} color={C.green} small/>
-                <Stat label="Risk Score" value={((quantResult.portfolio_risk_score||0)*100).toFixed(2)+"%"} color={C.amber} small/>
+                <Stat label="Engine" value={quantResult.engine_mode==="classical_fallback"?"Classical":"Unverified"} color={C.cyan} small/>
+                <Stat label="Quantum" value={quantResult.quantum_ready?"Qualification required":"Not qualified"} color={quantResult.quantum_ready?C.purple:C.textDim} small/>
+                <Stat label="Assumed return" value={formatResearchPercent(quantResult.portfolio_expected_return)} color={C.green} small/>
+                <Stat label="Input risk" value={formatResearchPercent(quantResult.portfolio_risk_score)} color={C.amber} small/>
               </div>
               {quantResult.allocation&&(
                 <div style={{display:"flex",flexDirection:"column",gap:2}}>
                   {quantResult.allocation.map(a=>(
-                    <div key={a.symbol} style={{display:"flex",justifyContent:"space-between",padding:"5px 8px",background:C.surface,borderRadius:4,fontSize:11}}>
+                    <div key={a.symbol} className="qc-research-result-row" style={{display:"flex",justifyContent:"space-between",padding:"5px 8px",background:C.surface,borderRadius:4,fontSize:11}}>
                       <span style={{fontFamily:MONO,color:C.text}}>{a.symbol}</span>
                       <span style={{color:C.textSoft}}>ER: {(a.expected_return*100).toFixed(1)}%</span>
                       <span style={{color:C.amber}}>Risk: {(a.risk*100).toFixed(1)}%</span>
@@ -2938,7 +2941,7 @@ function IdentityTab() {
       <Panel title="Identity Core — QC OS v4.2.1" icon="♛" accent={C.purple} glow>
         <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:12}}>
           <span style={{fontSize:10,color:C.textSoft,whiteSpace:"nowrap"}}>Admin Key</span>
-          <input type="password" value={adminKey} onChange={e=>setAdminKey(e.target.value)} placeholder="X-QC-Admin-Key (optional if QC_NO_AUTH=1)" style={{...inp,flex:1,maxWidth:320}} />
+          <input type="password" value={adminKey} onChange={e=>setAdminKey(e.target.value)} placeholder="X-QC-Admin-Key" style={{...inp,flex:1,maxWidth:320}} />
           <PulseDot color={adminKey?C.green:C.cyan} size={6}/>
         </div>
         <div style={{display:"flex",gap:2,flexWrap:"wrap"}}>
