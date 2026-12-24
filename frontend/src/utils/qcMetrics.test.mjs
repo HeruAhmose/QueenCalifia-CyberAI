@@ -14,3 +14,6 @@ test("boundedPercent returns a finite percentage within display bounds", () => {
   assert.equal(boundedPercent(-1, 4), 0);
   assert.equal(Number.isFinite(boundedPercent(0, 0)), true);
 });
+
+// This shared CI frontend test entrypoint also qualifies local imported report metrics.
+import "../panels/trainingReport.test.mjs";

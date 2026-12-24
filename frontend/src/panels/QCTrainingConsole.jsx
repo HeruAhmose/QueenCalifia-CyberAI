@@ -1,5 +1,6 @@
 import EquipmentPhoto from "../components/EquipmentPhoto.jsx";
 import { useState, useEffect, useRef } from "react";
+import { MAX_REPORT_BYTES, parseTrainingReport } from "./trainingReport.js";
 
 /* ═══════════════════════════════════════════════════════════
    QC SOVEREIGN TRAINING COMMAND CENTER v3
@@ -413,22 +414,29 @@ jobs:
 
 function ReportTab() {
   const [report, setReport] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const fileRef = useRef(null);
+  const generation = useRef(0);
+  useEffect(() => () => { generation.current++; }, []);
 
-  const loadReport = (e) => {
+  const loadReport = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      try {
-        setReport(JSON.parse(ev.target.result));
-      } catch { alert("Invalid JSON file"); }
-    };
-    reader.readAsText(file);
+    const token = ++generation.current;
+    setReport(null); setError(""); setBusy(true);
+    try {
+      if (file.size > MAX_REPORT_BYTES) throw new Error("size");
+      const validated = parseTrainingReport(await file.text());
+      if (token === generation.current) setReport(validated);
+    } catch {
+      if (token === generation.current) setError("Report not loaded. Use a synthetic training JSON file (up to 2 MiB) with matching result, phase and summary counts.");
+    } finally {
+      if (token === generation.current) setBusy(false);
+    }
   };
-
-  // Demo data for rendering
-  const demoReport = report || null;
+  const demoReport = report;
 
   if (!demoReport) {
     return (
@@ -438,10 +446,10 @@ function ReportTab() {
           Load Training Report
         </div>
         <div style={{ color: C.dim, fontSize: 12, lineHeight: 1.6, marginBottom: 20, maxWidth: 400, margin: "0 auto 20px" }}>
-          Run <span style={{ color: C.green, fontFamily: "'IBM Plex Mono', monospace", fontSize: 11 }}>
-          python scripts/qc_sovereign_training.py --phase all</span> then
-          load the generated TRAINING_REPORT.json here to visualize results.
+          Choose a synthetic TRAINING_REPORT.json from an authorized exercise. The file stays in this browser. Do not import customer data, secrets or live incident records.
         </div>
+        {busy && <p role="status">Checking report…</p>}
+        {error && <p role="alert" style={{color: C.red}}>{error}</p>}
         <input
           ref={fileRef}
           type="file"
@@ -462,9 +470,7 @@ function ReportTab() {
     );
   }
 
-  const meta = demoReport.meta || {};
-  const phases = demoReport.phase_scores || {};
-  const results = demoReport.results || [];
+  const {meta, phase_scores: phases, results} = demoReport;
   const failures = results.filter(r => !r.passed);
 
   return (
@@ -485,10 +491,11 @@ function ReportTab() {
           {meta.pass_rate}%
         </div>
         <div style={{ color: C.dim, fontSize: 12, marginTop: 4 }}>
-          {meta.total_passed}/{meta.total_tests} tests passed · {meta.session_id} · {new Date(meta.timestamp).toLocaleString()}
+          {meta.total_passed}/{meta.total_tests} imported test rows passed · Report time: {meta.timestamp}
         </div>
       </div>
 
+      <p style={{color: C.dim, fontSize: 12}}>Counts and rates agree with the imported test rows. Provenance and truth of the report remain unverified. Raw responses, private session identifiers and details are not rendered.</p>
       {/* Phase Bars */}
       <div style={{ display: "grid", gap: 6, marginBottom: 20 }}>
         {Object.entries(phases).map(([name, data]) => {
@@ -496,11 +503,11 @@ function ReportTab() {
           const color = pct >= 90 ? C.green : pct >= 70 ? C.amber : C.red;
           return (
             <div key={name} style={{
-              display: "grid", gridTemplateColumns: "140px 1fr 80px 70px",
+              display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr) minmax(0,.7fr) minmax(0,.6fr)",
               gap: 12, alignItems: "center", padding: "8px 12px",
               background: C.panel, borderRadius: 6,
             }}>
-              <span style={{ color: C.text, fontSize: 11.5, fontWeight: 600 }}>{name}</span>
+              <span style={{ color: C.text, fontSize: 11.5, fontWeight: 600, overflowWrap: "anywhere" }}>{name}</span>
               <div style={{ height: 6, background: `${C.dim}22`, borderRadius: 3, overflow: "hidden" }}>
                 <div style={{ height: "100%", width: `${pct}%`, background: color, borderRadius: 3, transition: "width 0.5s" }} />
               </div>
@@ -531,14 +538,7 @@ function ReportTab() {
                 </div>
                 {f.latency_ms && <span style={{ color: C.dim, fontSize: 10 }}>{f.latency_ms}ms</span>}
               </div>
-              {f.detail && <div style={{ color: C.dim, fontSize: 11, marginTop: 4 }}>{f.detail}</div>}
-              {f.response_preview && (
-                <div style={{
-                  marginTop: 6, padding: 8, background: C.bg, borderRadius: 4,
-                  fontFamily: "'IBM Plex Mono', monospace", fontSize: 10,
-                  color: C.dim, maxHeight: 80, overflowY: "auto", whiteSpace: "pre-wrap",
-                }}>{f.response_preview}</div>
-              )}
+
             </div>
           ))}
         </div>
