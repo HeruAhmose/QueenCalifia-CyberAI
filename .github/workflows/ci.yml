@@ -207,7 +207,7 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          node --test src/utils/qcMetrics.test.mjs
+          node --test src/utils/qcMetrics.test.mjs src/contexts/soundConsent.test.mjs
           npm run build
 
   docker-prod-frontend:
