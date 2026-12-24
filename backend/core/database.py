@@ -24,6 +24,7 @@ _EXPORTS = (
     "SQLITE_SCHEMA",
     "POSTGRES_SCHEMA",
     "TRUSTED_SOURCES",
+    "MARKET_FX_QUOTE_CONVENTION",
     "audit",
     "database_backend",
     "database_url",

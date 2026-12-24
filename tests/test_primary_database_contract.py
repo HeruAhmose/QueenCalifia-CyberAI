@@ -247,3 +247,65 @@ def test_postgres_identity_cycle_atomic_retry_in_disposable_schema(monkeypatch, 
     assert identity.run_learning_cycle_if_due(p)["reason"]=="interval_not_elapsed"
     # The CI service container is destroyed by the workflow. Do not drop or
     # mutate any other schema or database.
+
+
+@pytest.mark.parametrize("use_postgres", [False, True])
+def test_market_history_cutoff_and_concurrent_observation_dedup(monkeypatch, tmp_path: Path, use_postgres: bool):
+    """No live providers: verify one immutable fixture observation per exact retrieval."""
+    url = _postgres_url() if use_postgres else ""
+    if use_postgres and not url:
+        pytest.skip("QC_TEST_POSTGRES_URL not configured")
+    _clear_database_env(monkeypatch)
+    if use_postgres:
+        monkeypatch.setenv("QC_DATABASE_URL", url)
+    db_path = tmp_path / "quant-fixture.db"
+    database.init_db(db_path)
+    symbol = "fixture-" + uuid.uuid4().hex
+    def insert(_):
+        database.save_market_snapshot(db_path, "synthetic", symbol, "fixture", 5, "FIX",
+                                      {"observation": "single"}, recorded_at="2000-05-02T00:00:00+00:00")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(insert, range(12)))
+    history = database.get_market_history(db_path, "synthetic", symbol)
+    assert len(history) == 1
+    database.save_market_snapshot(db_path, "synthetic", symbol, "fixture", 1, "FIX",
+                                  {"observation": "earlier"}, recorded_at="2000-05-01T00:00:00+00:00")
+    database.save_market_snapshot(db_path, "synthetic", symbol, "fixture", 99, "FIX",
+                                  {"observation": "later"}, recorded_at="2000-05-03T00:00:00+00:00")
+    assert [h["price"] for h in database.get_market_history(db_path, "synthetic", symbol)] == [1, 5, 99]
+    assert [h["price"] for h in database.get_market_history(db_path, "synthetic", symbol, as_of="2000-05-02T00:00:00Z")] == [1, 5]
+
+
+@pytest.mark.parametrize("use_postgres", [False, True])
+def test_ecb_reference_history_rejects_legacy_units_and_duplicate_refresh(monkeypatch, tmp_path: Path, use_postgres: bool):
+    url = _postgres_url() if use_postgres else ""
+    if use_postgres and not url:
+        pytest.skip("QC_TEST_POSTGRES_URL not configured")
+    _clear_database_env(monkeypatch)
+    if use_postgres:
+        monkeypatch.setenv("QC_DATABASE_URL", url)
+    db_path = tmp_path / "ecb-research-fixture.db"
+    database.init_db(db_path)
+    # Fictional test symbol, never queried from any provider.
+    symbol = "EUR/ZZZ"
+    observation_id = database.sha256(uuid.uuid4().hex)
+    payload = {"symbol": symbol, "base_ccy": "EUR", "quote_ccy": "ZZZ",
+               "quote_convention": database.MARKET_FX_QUOTE_CONVENTION,
+               "source_observation_id": observation_id}
+    database.save_market_snapshot(db_path, "forex", symbol, "ecb", 999, "ZZZ", {},
+                                  recorded_at="2000-05-01T00:00:00Z")
+    database.save_market_snapshot(db_path, "forex", symbol, "ecb", 1.5, "ZZZ", payload,
+                                  recorded_at="2000-05-02T00:00:00Z")
+    def refresh(i):
+        arrival = f"2000-05-{i+3:02}T00:00:00Z"
+        database.save_market_snapshot(db_path, "forex", symbol, "ecb", 1.5, "ZZZ",
+                                      {**payload, "fetched_at": arrival}, recorded_at=arrival)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(refresh, range(8)))
+    assert database.get_market_history(db_path, "forex", symbol, as_of="2000-05-01T00:00:00Z") == []
+    assert database.get_market_history(db_path, "forex", symbol, as_of="2000-05-12T00:00:00Z") == [
+        {"price": 1.5, "quote_ccy": "ZZZ", "source": "ecb", "created_at": "2000-05-02T00:00:00+00:00"}]
+    with database.get_db(db_path) as connection:
+        stored = connection.execute("SELECT COUNT(*) AS n FROM market_snapshots WHERE asset_type=? AND symbol=?",
+                                    ("forex", symbol)).fetchone()["n"]
+    assert stored == 2

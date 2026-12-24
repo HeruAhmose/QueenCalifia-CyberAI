@@ -771,3 +771,14 @@ body {
 .qc-lesson .qc-field-still{margin:-.75em 0 .65em}.qc-field-still small{color:#bdcdd3;letter-spacing:.08em}
 
 @media(prefers-reduced-motion:reduce){.qc-sovereign-awakening .qc-awaken-holo-scan{animation:none!important}}
+
+/* Research-only tools: preserve reading and touch controls on narrow viewports. */
+.qc-research-lab{min-width:0}
+.qc-research-lab textarea{box-sizing:border-box;max-width:100%}
+.qc-research-result-row{flex-wrap:wrap;gap:8px}
+@media(max-width:760px){
+ .qc-research-lab .qc-research-market-grid{grid-template-columns:minmax(0,1fr)!important}
+ .qc-research-lab button,.qc-research-lab select,.qc-research-lab input{min-height:44px!important}
+ .qc-research-lab input,.qc-research-lab select{max-width:100%}
+ .qc-research-lab textarea{font-size:12px!important}
+}

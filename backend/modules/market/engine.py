@@ -3,11 +3,12 @@ QC OS — Market Intelligence (merged)
 Production-quality SEC/ECB/Kraken adapters + SHA-256 cache + market history persistence.
 """
 from __future__ import annotations
-import csv, io, json
-from datetime import datetime, timezone, timedelta
+import csv, hmac, io, json, re
+from datetime import date, datetime, timezone, timedelta
 import requests as http
 
-from core.database import get_db, utc_now, json_dumps, sha256, save_market_snapshot, get_market_history
+from core.database import MARKET_FX_QUOTE_CONVENTION, get_db, utc_now, json_dumps, sha256, save_market_snapshot, get_market_history
+from ..forecast.validation import number, price
 
 TIMEOUT = 12
 
@@ -20,13 +21,24 @@ def _text_get(url, *, params=None, headers=None):
 # ── Cache ─────────────────────────────────────────────────────
 def _cache_get(db_path, source_id, query_key):
     with get_db(db_path) as c:
-        row = c.execute("SELECT data_json,expires_at FROM source_cache WHERE source_id=? AND query_key=? ORDER BY fetched_at DESC LIMIT 1",
+        row = c.execute("SELECT data_json,expires_at,fetched_at,hash_sha256 FROM source_cache WHERE source_id=? AND query_key=? ORDER BY fetched_at DESC,id DESC LIMIT 1",
                         (source_id, query_key)).fetchone()
-    if not row or row["expires_at"] < utc_now(): return None
-    return json.loads(row["data_json"])
+    if not row or row["expires_at"] < utc_now():
+        return None
+    if not hmac.compare_digest(sha256(row["data_json"]), row["hash_sha256"]):
+        return None
+    try:
+        data = json.loads(row["data_json"])
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    # Older valid cache entries predate the explicit ingestion timestamp.
+    data.setdefault("fetched_at", row["fetched_at"])
+    return data
 
 def _cache_set(db_path, source_id, query_key, data, ttl_minutes=15):
-    dj = json_dumps(data); now = utc_now()
+    now = utc_now(); data.setdefault("fetched_at", now); dj = json_dumps(data)
     exp = (datetime.now(timezone.utc) + timedelta(minutes=ttl_minutes)).replace(microsecond=0).isoformat()
     with get_db(db_path) as c:
         c.execute("INSERT INTO source_cache (source_id,query_key,data_json,fetched_at,expires_at,hash_sha256) VALUES (?,?,?,?,?,?)",
@@ -40,7 +52,7 @@ def fetch_coinbase(settings, symbol):
         return cached
     d = _json_get(f"{settings.coinbase_base_url}/products/{pid}/ticker")
     result = {"asset_type": "crypto", "symbol": pid, "source": "coinbase",
-              "price": float(d["price"]), "quote_ccy": pid.split("-")[-1] if "-" in pid else None, "raw": d}
+              "price": price(d["price"]), "quote_ccy": pid.split("-")[-1] if "-" in pid else None, "raw": d}
     _cache_set(settings.db_path, "coinbase", pid, result, settings.cache_ttl_minutes)
     return result
 
@@ -54,30 +66,62 @@ def fetch_kraken(settings, symbol):
     if d.get("error"): raise ValueError(", ".join(d["error"]))
     result_data = next(iter(d["result"].values()))
     result = {"asset_type": "crypto", "symbol": pair, "source": "kraken",
-              "price": float(result_data["c"][0]), "quote_ccy": pair[-3:] if len(pair) >= 6 else None, "raw": result_data}
+              "price": price(result_data["c"][0]), "quote_ccy": pair[-3:] if len(pair) >= 6 else None, "raw": result_data}
     _cache_set(settings.db_path, "kraken", pair, result, settings.cache_ttl_minutes)
     return result
 
 # ── ECB Forex ─────────────────────────────────────────────────
 def fetch_ecb_fx(settings, symbol):
-    pair = symbol.replace("-", "/").upper()
-    if "/" not in pair: raise ValueError("forex symbols must look like USD/EUR")
-    cached = _cache_get(settings.db_path, "ecb_data", pair)
-    if cached:
-        return cached
-    base, quote = pair.split("/", 1)
-    sk = f"D.{base}.{quote}.SP00.A"
-    csv_text = _text_get(f"{settings.ecb_base_url}/EXR/{sk}",
+    # ECB reference rates are foreign-currency units per EUR:
+    # https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html
+    pair = symbol.strip().replace("-", "/").upper()
+    if not re.fullmatch(r"[A-Z]{3}/[A-Z]{3}", pair):
+        raise ValueError("forex symbols must use BASE/QUOTE, such as EUR/USD")
+    base, quote = pair.split("/")
+    if (base == "EUR") == (quote == "EUR"):
+        raise ValueError("only EUR-base and EUR-quote reference pairs supported")
+    foreign = quote if base == "EUR" else base
+    series = f"D.{foreign}.EUR.SP00.A"
+    cache_key = f"quote-v2:{pair}"
+    cached = _cache_get(settings.db_path, "ecb_data", cache_key)
+    if cached and cached.get("symbol") == pair and cached.get("base_ccy") == base and cached.get("quote_ccy") == quote and cached.get("series_key") == series and cached.get("quote_convention") == MARKET_FX_QUOTE_CONVENTION:
+        try:
+            price(cached["price"])
+            rate = price(cached["reference_rate"])
+            observed = date.fromisoformat(cached["timestamp"])
+            expected_id = sha256(json_dumps([series, observed.isoformat(), rate, pair, MARKET_FX_QUOTE_CONVENTION]))
+            if cached.get("source_observation_id") == expected_id and cached["price"] == price(rate if base == "EUR" else 1/rate):
+                return cached
+        except (ValueError, KeyError, TypeError):
+            pass
+    csv_text = _text_get(f"{settings.ecb_base_url}/EXR/{series}",
                          params={"lastNObservations": 5, "format": "csvdata"}, headers={"Accept": "text/csv"})
-    reader = csv.DictReader(io.StringIO(csv_text)); rows = list(reader)
-    if not rows: raise ValueError("no ECB rows returned")
-    latest = rows[-1]
-    vf = next((k for k in latest if k.lower() == "obs_value"), None)
-    tf = next((k for k in latest if k.lower() == "time_period"), None)
-    if not vf: raise ValueError("ECB response missing OBS_VALUE")
-    result = {"asset_type": "forex", "symbol": pair, "source": "ecb", "price": float(latest[vf]),
-              "quote_ccy": quote, "series_key": sk, "timestamp": latest.get(tf), "raw": latest}
-    _cache_set(settings.db_path, "ecb_data", pair, result, settings.cache_ttl_minutes)
+    observations = {}
+    for row in csv.DictReader(io.StringIO(csv_text)):
+        fields = {k.lower(): v for k, v in row.items() if isinstance(k, str)}
+        try:
+            observed = date.fromisoformat(fields.get("time_period") or "")
+            rate = price(fields.get("obs_value"))
+        except (ValueError, TypeError):
+            continue
+        if observed > datetime.now(timezone.utc).date():
+            continue
+        if observed in observations and observations[observed][0] != rate:
+            raise ValueError("ambiguous ECB observations")
+        observations[observed] = (rate, row)
+    if not observations:
+        raise ValueError("no valid dated ECB reference observation returned")
+    observed = max(observations)
+    rate, row = observations[observed]
+    result = {"asset_type": "forex", "symbol": pair, "source": "ecb",
+              "price": price(rate if base == "EUR" else 1 / rate),
+              "base_ccy": base, "quote_ccy": quote, "series_key": series,
+              "quote_convention": MARKET_FX_QUOTE_CONVENTION,
+              "reference_rate": rate, "reference_rate_unit": f"{foreign}/EUR",
+              "source_observation_id": sha256(json_dumps([series, observed.isoformat(), rate, pair, MARKET_FX_QUOTE_CONVENTION])),
+              "timestamp": observed.isoformat(), "raw": row,
+              "note": "ECB informational reference rate, not an executable market quote."}
+    _cache_set(settings.db_path, "ecb_data", cache_key, result, settings.cache_ttl_minutes)
     return result
 
 # ── SEC EDGAR ─────────────────────────────────────────────────
@@ -114,7 +158,7 @@ def fetch_fred(settings, series_id):
     if not obs: raise ValueError(f"no FRED data for {series_id}")
     latest = obs[0]
     result = {"asset_type": "macro", "symbol": series_id.upper(), "source": "fred",
-              "latest_value": latest.get("value"), "timestamp": latest.get("date"), "raw": latest, "confidence": 0.98}
+              "latest_value": latest.get("value"), "timestamp": latest.get("date"), "raw": latest, "confidence": 0.98, "confidence_kind": "configured_source_prior_not_measured_accuracy"}
     _cache_set(settings.db_path, "fred_api", series_id.upper(), result, settings.cache_ttl_minutes)
     return result
 
@@ -128,7 +172,7 @@ def fetch_nasdaq(settings, dataset, limit=30):
     d = _json_get(f"https://data.nasdaq.com/api/v3/datasets/{dataset}.json",
                   params={"api_key": settings.nasdaq_api_key, "rows": limit})
     result = {"source": "nasdaq_data", "dataset": dataset, "data": d.get("dataset", {}),
-              "fetched_at": utc_now(), "confidence": 0.96}
+              "fetched_at": utc_now(), "confidence": 0.96, "confidence_kind": "configured_source_prior_not_measured_accuracy"}
     _cache_set(settings.db_path, "nasdaq_data", cache_key, result, settings.cache_ttl_minutes)
     return result
 
@@ -137,11 +181,11 @@ def get_market_snapshot(settings, asset_type, symbol):
     if asset_type == "crypto":
         try: snap = fetch_coinbase(settings, symbol)
         except Exception: snap = fetch_kraken(settings, symbol)
-        save_market_snapshot(settings.db_path, "crypto", snap["symbol"], snap["source"], snap["price"], snap.get("quote_ccy"), snap)
+        save_market_snapshot(settings.db_path, "crypto", snap["symbol"], snap["source"], price(snap["price"]), snap.get("quote_ccy"), snap, recorded_at=snap["fetched_at"])
         return snap
     if asset_type == "forex":
         snap = fetch_ecb_fx(settings, symbol)
-        save_market_snapshot(settings.db_path, "forex", snap["symbol"], snap["source"], snap["price"], snap.get("quote_ccy"), snap)
+        save_market_snapshot(settings.db_path, "forex", snap["symbol"], snap["source"], price(snap["price"]), snap.get("quote_ccy"), snap, recorded_at=snap["fetched_at"])
         return snap
     if asset_type == "stock": return fetch_sec_intel(settings, symbol)
     if asset_type == "macro": return fetch_fred(settings, symbol or settings.default_macro_series)
@@ -149,28 +193,44 @@ def get_market_snapshot(settings, asset_type, symbol):
 
 # ── Portfolio Analysis (with PnL + cost basis) ────────────────
 def analyze_portfolio(settings, holdings):
+    if not isinstance(holdings, list) or not holdings or len(holdings) > 500:
+        raise ValueError("holdings must be a bounded nonempty list")
     normalized = []; total = 0.0
     for item in holdings:
-        sym = str(item.get("symbol", "")).upper(); at = str(item.get("asset_type", "")).lower()
-        units = float(item.get("units", 0)); lp = item.get("latest_price"); cb = item.get("cost_basis")
-        if not sym or not at: raise ValueError("each holding requires symbol and asset_type")
+        if not isinstance(item, dict):
+            raise ValueError("each holding must be an object")
+        sym = str(item.get("symbol", "")).strip().upper()
+        at = str(item.get("asset_type", "")).strip().lower()
+        if not sym or not at:
+            raise ValueError("each holding requires symbol and asset_type")
+        units = number(item.get("units"), "units", minimum=0)
+        lp = item.get("latest_price")
+        cb = item.get("cost_basis")
+        price_source, price_as_of = "caller_supplied", None
         if lp is None:
-            hist = get_market_history(settings.db_path, at, sym, limit=1)
-            lp = hist[-1]["price"] if hist else 0
-        lp = float(lp or 0); mv = units * lp
-        pnl = mv - (units * float(cb)) if cb is not None else None
+            hist = get_market_history(settings.db_path, at, sym, limit=1, as_of=utc_now())
+            if not hist or hist[-1]["price"] is None:
+                raise ValueError("research price unavailable; provide a verified quote")
+            lp = hist[-1]["price"]
+            price_source, price_as_of = hist[-1]["source"], hist[-1]["created_at"]
+        lp = price(lp)
+        mv = units * lp
+        pnl = mv - units * number(cb, "cost basis", minimum=0) if cb is not None else None
         normalized.append({"symbol": sym, "asset_type": at, "units": units, "latest_price": lp,
-                          "market_value": round(mv, 4), "pnl": round(pnl, 4) if pnl is not None else None})
+                           "price_source": price_source, "price_as_of": price_as_of,
+                           "market_value": round(mv, 4), "pnl": round(pnl, 4) if pnl is not None else None})
         total += mv
-    for i in normalized: i["weight"] = round((i["market_value"] / total) if total else 0, 6)
+    if total <= 0:
+        raise ValueError("portfolio value must be positive")
+    for i in normalized: i["weight"] = round(i["market_value"] / total, 6)
     alloc = {}
     for i in normalized: alloc[i["asset_type"]] = alloc.get(i["asset_type"], 0.0) + i["weight"]
-    top = max(normalized, key=lambda x: x["weight"]) if normalized else None
+    top = max(normalized, key=lambda x: x["weight"])
     return {"portfolio_value": round(total, 4), "holdings": normalized,
             "allocation_by_asset_type": {k: round(v, 6) for k, v in alloc.items()},
             "top_holding": top, "flags": {"concentration_risk": bool(top and top["weight"] >= 0.35),
                                            "trading_enabled": settings.enable_trading},
-            "note": "Research-only analysis. Does not auto-execute trades."}
+            "note": "Research-only arithmetic in one common quote unit. Stored quotes are not verified live prices. No trades or recommendations."}
 
 # ── Sources Status ────────────────────────────────────────────
 def get_sources_status(settings):
@@ -190,46 +250,41 @@ def get_sources_status(settings):
             s["configured"] = bool(settings.nasdaq_api_key)
         else:
             s["configured"] = True
+        s["confidence_kind"] = "configured_source_prior_not_measured_accuracy"
         sources.append(s)
     return {"sources": sources, "trading_enabled": settings.enable_trading}
 
 # ── Quant Optimizer (admin-only, classical + quantum-ready) ───
 def run_quant_optimizer(settings, payload):
-    """Admin-only optimizer. Delegates to quantum worker when Qiskit is available."""
-    candidates = payload.get("candidates", []); ra = float(payload.get("risk_aversion", 0.5))
-    if not isinstance(candidates, list) or len(candidates) < 2: raise ValueError("need >= 2 candidates")
-
-    assets = [str(c.get("symbol", "")).upper() for c in candidates]
-    returns = [float(c.get("expected_return", 0)) for c in candidates]
-    risks = [max(0.0001, float(c.get("risk", 0.1))) for c in candidates]
-
-    # Try quantum worker first
-    try:
-        from modules.quantum.worker import run_portfolio_optimization, get_quantum_status
-        q_status = get_quantum_status()
-        if q_status.get("qiskit_available"):
-            # Build simple diagonal covariance from risk values
-            cov = [[risks[i] * risks[j] * (1.0 if i == j else 0.3)
-                     for j in range(len(risks))] for i in range(len(risks))]
-            q_result = run_portfolio_optimization(assets, returns, cov, ra)
-            q_result["trading_enabled"] = settings.enable_trading
-            q_result["mode"] = "admin_quant_lab"
-            q_result["quantum_ready"] = True
-            return q_result
-    except Exception:
-        pass
-
-    # Classical fallback
+    """Admin-only score-weight illustration; not a validated optimizer or a trading recommendation."""
+    if not isinstance(payload, dict):
+        raise ValueError("research payload must be an object")
+    candidates = payload.get("candidates", [])
+    ra = number(payload.get("risk_aversion", 0.5), "risk aversion", minimum=0, maximum=100)
+    if not isinstance(candidates, list) or not 2 <= len(candidates) <= 100:
+        raise ValueError("need 2–100 research candidates")
     norm = []
-    for sym, er, risk in zip(assets, returns, risks):
-        norm.append({"symbol": sym, "expected_return": er, "risk": risk, "score": er - (ra * risk)})
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            raise ValueError("each candidate must be an object")
+        sym = str(candidate.get("symbol", "")).strip().upper()
+        if not sym or any(n["symbol"] == sym for n in norm):
+            raise ValueError("candidate labels must be present and distinct")
+        er = number(candidate.get("expected_return"), "assumed return", minimum=-1, maximum=100)
+        risk = number(candidate.get("risk"), "assumed risk", minimum=0, maximum=100)
+        if risk == 0:
+            raise ValueError("assumed risk must be positive")
+        norm.append({"symbol": sym, "expected_return": er, "risk": risk, "score": er - ra * risk})
     raw = [max(0.0, n["score"]) for n in norm]; ss = sum(raw)
-    weights = [round(s / ss, 6) for s in raw] if ss > 0 else [round(1 / len(norm), 6)] * len(norm)
+    exact = [v / ss for v in raw] if ss > 0 else [1 / len(norm)] * len(norm)
     alloc = []; per = 0.0; pr = 0.0
-    for n, w in zip(norm, weights):
-        alloc.append({**n, "weight": w, "score": round(n["score"], 6)})
+    for n, w in zip(norm, exact):
+        alloc.append({**n, "weight": round(w, 6), "score": round(n["score"], 6)})
         per += w * n["expected_return"]; pr += w * n["risk"]
     return {"mode": "admin_quant_lab", "engine_mode": "classical_fallback",
-            "quantum_ready": False, "trading_enabled": settings.enable_trading, "allocation": alloc,
+            "quantum_ready": False, "quantum_status": "unqualified_not_executed",
+            "objective_optimized": False, "allocation_rule": "nonnegative_score_weighting" if ss > 0 else "equal_weight_example",
+            "trading_enabled": settings.enable_trading, "allocation": alloc,
             "portfolio_expected_return": round(per, 6), "portfolio_risk_score": round(pr, 6),
-            "note": "Classical fallback. Install qiskit + qiskit-aer for quantum optimization."}
+            "metric_basis": "Weighted arithmetic of caller-supplied assumptions; no covariance, predicted returns, or calibrated risk.",
+            "note": "Research-only score-weight illustration. Optional quantum results remain unqualified and are not executed here. No trading recommendation."}

@@ -1,23 +1,12 @@
-"""
-QC OS — Quantum Research Worker
-=================================
-OPTIONAL module for hybrid quantum/classical optimization experiments.
-Uses Qiskit (IBM Quantum) or Amazon Braket as backends.
+"""Optional quantum-library feature probe and unqualified research illustrations.
 
-Use cases:
-  - Portfolio optimization (QAOA-based)
-  - Combinatorial search
-  - Feature selection research
-  - Regime clustering research
-
-CRITICAL: This is never the sole decision engine.
-All quantum outputs feed into the forecast lab for human review.
+No hardware access, simulator qualification, or mean-variance optimization
+claim. The legacy circuit is not dispatched through the portfolio research
+worker. Only the explicitly labelled classical inverse-variance illustration
+is returned.
 """
 from __future__ import annotations
-
-import os
-
-
+from ..forecast.validation import number
 
 QISKIT_AVAILABLE = False
 BRAKET_AVAILABLE = False
@@ -42,18 +31,11 @@ def get_quantum_status() -> dict:
         "qiskit_available": QISKIT_AVAILABLE,
         "braket_available": BRAKET_AVAILABLE,
         "active_backend": _active_backend(),
-        "note": "Quantum module is for research experiments only. Never the sole decision engine.",
+        "note": "Optional installed-package probe only; no qualified optimizer, hardware access, or decision authority.",
     }
 
 
 def _active_backend() -> str:
-    preferred = os.getenv("QC_QUANTUM_BACKEND", "simulator")
-    if preferred == "qiskit" and QISKIT_AVAILABLE:
-        return "qiskit"
-    if preferred == "braket" and BRAKET_AVAILABLE:
-        return "braket"
-    if QISKIT_AVAILABLE:
-        return "qiskit_simulator"
     return "classical_fallback"
 
 
@@ -64,20 +46,15 @@ def run_portfolio_optimization(
     risk_tolerance: float = 0.5,
 ) -> dict:
     """
-    Run portfolio optimization experiment.
-    If Qiskit available: uses QAOA-inspired approach on simulator.
-    Otherwise: classical mean-variance fallback.
+    Return only the unqualified inverse-variance illustration.
+    Installed optional simulator packages do not establish a verified objective.
     """
-    n = len(assets)
-
-    if QISKIT_AVAILABLE and n <= 8:
-        result = _qiskit_portfolio_opt(assets, expected_returns, covariance, risk_tolerance)
-        result["backend"] = "qiskit_simulator"
-    else:
-        result = _classical_portfolio_opt(assets, expected_returns, covariance, risk_tolerance)
-        result["backend"] = "classical"
-
-    result["note"] = "Research output. Not a trading signal or allocation recommendation."
+    # The optional circuit does not implement or verify a mean-variance
+    # objective; keep it unqualified, rather than presenting sampled bits as an optimizer.
+    result = _classical_portfolio_opt(assets, expected_returns, covariance, risk_tolerance)
+    result["backend"] = "classical"
+    result["quantum_status"] = "unqualified_not_executed"
+    result["note"] = "Inverse-variance illustration only. Expected returns, risk tolerance and off-diagonal covariance are not used. No trading signal or allocation recommendation."
     return result
 
 
@@ -125,11 +102,13 @@ def _classical_portfolio_opt(
     cov: list[list[float]],
     risk_tolerance: float,
 ) -> dict:
-    """Classical equal-risk-contribution fallback."""
+    """Inverse-variance illustration; not equal-risk-contribution or mean-variance optimization."""
+    if not isinstance(assets, list) or not 2 <= len(assets) <= 100 or not all(isinstance(a, str) and a.strip() for a in assets) or len(set(assets)) != len(assets):
+        raise ValueError("distinct research asset labels required")
     n = len(assets)
-
-    # Inverse-variance weighting as simple heuristic
-    variances = [cov[i][i] for i in range(n)] if cov else [1.0] * n
+    if not isinstance(cov, list) or len(cov) != n or any(not isinstance(row, list) or len(row) != n for row in cov):
+        raise ValueError("covariance illustration requires a square input matrix")
+    variances = [number(cov[i][i], "diagonal variance", minimum=1e-8) for i in range(n)]
     inv_var = [1.0 / max(v, 1e-8) for v in variances]
     total = sum(inv_var)
     weights = [iv / total for iv in inv_var]
@@ -138,4 +117,7 @@ def _classical_portfolio_opt(
         "assets": assets,
         "suggested_weights": {a: round(w, 4) for a, w in zip(assets, weights)},
         "method": "inverse_variance",
+        "objective_optimized": False,
+        "inputs_used": ["covariance_diagonal"],
+        "inputs_not_used": ["expected_returns", "risk_tolerance", "off_diagonal_covariance"],
     }
