@@ -6,6 +6,7 @@ import QueenCalifiaAvatar from "./components/QueenCalifiaAvatar.jsx";
 import { useSound } from "./contexts/SoundContext.jsx";
 import { normalizeRemediationPlan, enrichScanResultForUi } from "./utils/qcNormalize.js";
 import { getQcApiBase } from "./utils/qcApiBase.js";
+import { validateConversationConfig, validateConversationReply } from "./utils/conversationResponse.mjs";
 import { boundedPercent } from "./utils/qcMetrics.js";
 
 /*
@@ -2532,7 +2533,7 @@ function QCConsoleTab() {
     let active = true;
     (async()=>{
       try{
-        const c=await qcGet("/api/config");
+        const c=validateConversationConfig(await qcGet("/api/config"));
         if (!active) return;
         setConfig(c);
         const welcome = typeof c?.welcome_message === "string" ? c.welcome_message.trim() : "";
@@ -2556,7 +2557,7 @@ function QCConsoleTab() {
     setErr("");setBusy(true);
     setMsgs(m=>[...m,{id:"u-"+Date.now(),role:"user",text:t}]);setInput("");
     try{
-      const d=await qcPost("/api/chat/",{message:t,session_id:sessionId,user_id:userId,mode});
+      const d=validateConversationReply(await qcPost("/api/chat/",{message:t,session_id:sessionId,user_id:userId,mode}));
       if(d.memories_added?.length) setMems(p=>[...d.memories_added,...p].slice(0,12));
       setMsgs(m=>[...m,{id:"a-"+Date.now(),role:"assistant",text:d.reply}]);
     }catch(e){setErr(e.message);setMsgs(m=>[...m,{id:"e-"+Date.now(),role:"assistant",text:`Error: ${e.message}`}]);}
