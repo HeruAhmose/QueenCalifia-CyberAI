@@ -67,6 +67,7 @@ from core.redis_client import key_prefix
 from core.otel import instrument_flask, inject, current_trace_ids
 from core.metrics import (
     metrics_enabled,
+    metrics_route_label,
     observe_http,
     observe_denial,
     observe_budget_cost,
@@ -1280,7 +1281,7 @@ def create_security_api(
                     cost=cost,
                 )
                 g.budget_remaining = remaining
-                observe_budget_cost(request.method.upper(), rule, float(cost))
+                observe_budget_cost(request.method.upper(), metrics_route_label(getattr(request, "url_rule", None)), float(cost))
             except Exception:
                 # Defensive: never crash the API on budget failures unless forced
                 if os.environ.get("QC_FORCE_REDIS_BUDGET", "0") == "1":
@@ -1311,9 +1312,9 @@ def create_security_api(
 
         # Metrics (Prometheus)
         try:
-            route = request.url_rule.rule if getattr(request, "url_rule", None) else request.path
+            route = metrics_route_label(getattr(request, "url_rule", None))
         except Exception:
-            route = request.path
+            route = metrics_route_label(None)
         try:
             dur = time.monotonic() - float(getattr(g, "_start_time_monotonic", time.monotonic()))
         except Exception:
