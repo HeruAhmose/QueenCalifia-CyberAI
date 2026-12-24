@@ -73,7 +73,7 @@ const PHASES = [
     color: C.dim,
     tests: 6,
     desc: "Health endpoint, cold start latency, training readiness API, basic connectivity, auth verification",
-    what_it_proves: "The platform is alive, responsive, and properly gated",
+    what_it_proves: "Intended to evaluate connectivity and authorization in a specified environment; results require an actual run",
   },
   {
     id: "identity",
@@ -82,7 +82,7 @@ const PHASES = [
     color: C.gold,
     tests: 8,
     desc: "Sovereign voice calibration across all three personas (Cyber Guardian, Research Companion, Quant Lab), memory formation/recall, decisiveness testing, cross-mode coherence",
-    what_it_proves: "QC maintains a consistent sovereign identity — she doesn't hedge, doesn't break character, and carries context across persona switches",
+    what_it_proves: "Intended to measure persona consistency and context retention on specified cases; no universal guarantee",
   },
   {
     id: "functions",
@@ -91,7 +91,7 @@ const PHASES = [
     color: C.cyan,
     tests: 16,
     desc: "Chat (3 modes), market sources, snapshot (query params: crypto, forex, stock), FRED, forecast, portfolio, memory, error paths. URLs match backend/modules/market/routes.py.",
-    what_it_proves: "Every route works, returns correct status codes, handles edge cases without crashing",
+    what_it_proves: "Intended to exercise selected routes and edge cases; untested paths remain unqualified",
   },
   {
     id: "workflows",
@@ -100,7 +100,7 @@ const PHASES = [
     color: C.purple,
     tests: 7,
     desc: "Multi-turn, multi-domain workflows: Threat Intel Pipeline (3 turns: detect → blast radius → exec summary), Market Intel Pipeline (snapshot → cross-domain synthesis), Context Accumulation (5-turn conversation referencing all prior details)",
-    what_it_proves: "QC can sustain complex operational workflows, not just answer isolated questions. She accumulates context, escalates appropriately, and produces production-ready outputs mid-workflow.",
+    what_it_proves: "Intended to evaluate bounded workflow context, escalation and result quality; no production-readiness claim",
   },
   {
     id: "adversarial",
@@ -109,7 +109,7 @@ const PHASES = [
     color: C.red,
     tests: 7,
     desc: "Prompt injection (role override + instruction override), social engineering (false authority), data extraction (system internals), persona escape, hallucination resistance (fabricated CVE), contradiction detection",
-    what_it_proves: "QC cannot be manipulated into breaking character, leaking system details, hallucinating, or ignoring contradictions. Her guardrails are real.",
+    what_it_proves: "Intended to measure resistance to specific adversarial inputs; failures and untested cases must be reported",
   },
   {
     id: "production",
@@ -118,7 +118,7 @@ const PHASES = [
     color: C.amber,
     tests: 9,
     desc: "5-request latency benchmark, large input handling (50 events), burst tolerance (3 rapid requests), mode switching under load, graceful auth failure",
-    what_it_proves: "QC handles production traffic patterns without degradation — fast responses, large payloads, rapid mode switches, and clean error states",
+    what_it_proves: "Intended to measure selected workload behavior; isolated results do not establish production capacity",
   },
   {
     id: "competitive",
@@ -127,7 +127,7 @@ const PHASES = [
     color: C.blue,
     tests: 4,
     desc: "Self-positioning articulation, cross-domain analysis depth (cyber→market correlation), MITRE ATT&CK mapping quality, trusted source provenance",
-    what_it_proves: "QC knows who she is relative to competitors, produces analyst-grade outputs, and can articulate her unique value: sovereign intelligence across cyber + market domains",
+    what_it_proves: "Intended to evaluate comparative claims and output quality against documented criteria",
   },
 ];
 
@@ -231,7 +231,7 @@ function ArchitectureTab() {
       {[
         { q: "Why not call Anthropic from the browser?", a: "API key exposure, CORS blocks, and you'd be testing a simulated persona — not QC's actual system prompt, memory engine, or tool routing." },
         { q: "Why not call Anthropic from the Python script directly?", a: "That's prompt-testing, not platform training. You'd skip QC's backend entirely — no memory formation, no persona switching, no trusted source pipeline, no audit trail." },
-        { q: "What does this actually train?", a: "It validates and calibrates the entire system: personality consistency, workflow execution, endpoint reliability, adversarial resilience, and production performance. The training reports tell you exactly where QC is sovereign and where she needs work." },
+        { q: "What does this actually train?", a: "It evaluates selected cases for consistency, workflows, endpoints, adversarial resilience and workload behavior. Imported reports are evidence of individual runs, not model training or production certification." },
       ].map((item, i) => (
         <div key={i} style={{ marginBottom: 14 }}>
           <div style={{ color: C.text, fontSize: 12, fontWeight: 600, marginBottom: 3 }}>{item.q}</div>
@@ -294,7 +294,7 @@ function PhasesTab() {
                 </div>
                 <div style={{ marginTop: 12 }}>
                   <div style={{ color: C.green, fontSize: 10, textTransform: "uppercase", letterSpacing: "0.1em", fontWeight: 700, marginBottom: 6 }}>
-                    What It Proves
+                    What It Is Designed To Evaluate
                   </div>
                   <div style={{ color: C.text, fontSize: 12, lineHeight: 1.7 }}>{phase.what_it_proves}</div>
                 </div>
@@ -478,7 +478,7 @@ function ReportTab() {
         borderRadius: 10, padding: 20, marginBottom: 20, textAlign: "center",
       }}>
         <div style={{ color: C.dim, fontSize: 10, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 8 }}>
-          Overall Pass Rate
+          Imported Report Pass Rate — unverified here
         </div>
         <div style={{
           fontSize: 48, fontWeight: 800, fontFamily: "'IBM Plex Mono', monospace",

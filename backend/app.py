@@ -117,10 +117,11 @@ def qc_public_config():
             "readiness_auth": "Same as chat: X-QC-API-Key (or QC_NO_AUTH=1 for dev).",
         },
         "welcome_message": (
-            f"{settings.name} online. Cyber, research, quant, and identity systems are ready. "
+            f"{settings.name} capability catalogue. Cyber, research, quant, and identity features require separate qualification. "
             "Choose a mode and give me a concrete objective."
         ),
         "no_auth": no_auth,
+        "capability_qualification": "not established by this endpoint",
     }, 200
 
 
