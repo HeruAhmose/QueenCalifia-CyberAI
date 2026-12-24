@@ -5,9 +5,9 @@ Used by external training harnesses / UIs to verify all Queen Califia surfaces b
 from __future__ import annotations
 
 import os
-import sqlite3
 from pathlib import Path
 from typing import Any
+from core.database import sqlite_readiness_metadata
 
 
 def _env_nonempty(name: str) -> bool:
@@ -17,20 +17,7 @@ def _env_nonempty(name: str) -> bool:
 def _path_ok(p: str | None) -> tuple[bool, str]:
     if not p or not str(p).strip():
         return False, "not configured"
-    path = Path(p).expanduser()
-    try:
-        if not path.is_file():
-            return False, "existing SQLite database not confirmed"
-        with path.open("rb") as stream:
-            if stream.read(16) != b"SQLite format 3\x00":
-                return False, "SQLite header invalid"
-        with sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1) as conn:
-            tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        if not {"sessions", "turns", "memories", "audit_log"}.issubset(tables):
-            return False, "required schema tables absent"
-        return True, "read-only SQLite schema names confirmed; runtime not qualified"
-    except (OSError, sqlite3.Error, ValueError):
-        return False, "SQLite storage preflight held"
+    return sqlite_readiness_metadata(Path(p).expanduser())
 
 
 

@@ -43,6 +43,31 @@ def database_backend() -> str:
     raise RuntimeError("QC_DATABASE_URL/DATABASE_URL must use postgresql:// or postgres://")
 
 
+def sqlite_readiness_metadata(path: Path | str) -> tuple[bool, str]:
+    """Canonical DB boundary: read-only configured-file schema preflight.
+
+    Does not create databases, modify PRAGMAs, read private application rows,
+    or imply runtime/production health. The caller provides trusted settings.
+    """
+    path = Path(path)
+    try:
+        if not path.is_file():
+            return False, "existing SQLite database not confirmed"
+        with path.open("rb") as stream:
+            if stream.read(16) != b"SQLite format 3\x00":
+                return False, "SQLite header invalid"
+        conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)
+        try:
+            tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        finally:
+            conn.close()
+        if not {"sessions", "turns", "memories", "audit_log"}.issubset(tables):
+            return False, "required schema tables absent"
+        return True, "read-only SQLite schema names confirmed; runtime not qualified"
+    except (OSError, sqlite3.Error, ValueError):
+        return False, "SQLite storage preflight held"
+
+
 class DatabaseCursor:
     def __init__(self, raw: Any, dialect: str):
         self.raw = raw
