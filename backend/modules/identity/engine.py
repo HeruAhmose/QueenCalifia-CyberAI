@@ -14,9 +14,10 @@ Admin approval creates durable identity changes.
 """
 from __future__ import annotations
 
-from core.database import get_db, utc_now, audit, log_event
+from core.database import get_db, utc_now, audit, log_event, json_dumps
 from . import store
 import os
+import math
 
 VALID_LANES = store.VALID_LANES
 
@@ -27,10 +28,17 @@ VALID_LANES = store.VALID_LANES
 
 def create_proposal(db_path, lane: str, kind: str, content: str,
                     score: float = 0.5, source: str | None = None) -> dict:
+    if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(score) or not 0 <= score <= 1:
+        raise ValueError("score must be a finite number in [0,1]")
+    if source == "learning_cycle":
+        existing = next((p for p in store.list_proposals(db_path, status="pending", lane=lane)
+                         if p["kind"] == kind and p["content"] == content and p["source"] == source), None)
+        if existing:
+            return {"id": existing["id"], "lane": lane, "kind": kind, "status": existing["status"], "created": False}
     proposal = store.create_proposal(db_path, lane, kind, content, score=score, source=source)
     audit(db_path, "identity_proposal_create", "system", str(proposal["id"]),
           {"lane": lane, "kind": kind, "score": score})
-    return {"id": proposal["id"], "lane": proposal["lane"], "kind": proposal["kind"], "status": proposal["status"]}
+    return {"id": proposal["id"], "lane": proposal["lane"], "kind": proposal["kind"], "status": proposal["status"], "created": True}
 
 
 def list_pending(db_path, lane: str | None = None) -> list[dict]:
@@ -159,7 +167,8 @@ def get_persona_state(db_path) -> dict:
         "pending_items": pending_total,
         "latest_approved_note": dict(latest_note) if latest_note else None,
         "mode": "stable",
-        "learning_enabled": True,
+        "learning_enabled": os.environ.get("QC_AUTO_LEARNING_ENABLED", "1") == "1",
+        "learning_scope": "reviewed proposals; no model training or autonomous promotion implied",
         "storage_contract": store.storage_contract(),
     }
 
@@ -168,131 +177,78 @@ def get_persona_state(db_path) -> dict:
 #  LEARNING CYCLE (biomimetic sense → interpret → propose)
 # ═══════════════════════════════════════════════════════════════
 
-def run_learning_cycle(db_path) -> dict:
-    """
-    Read recent activity across all cores, generate proposals.
-    This is the REAL learning cycle, not a stub.
-    """
-    now = utc_now()
-    generated = {"proposals": 0, "reflections": 0, "rules": 0, "self_notes": 0}
+def _cycle_audit(c, now, event_type, actor, target, detail):
+    c.execute("INSERT INTO audit_log (event_type,actor,target,detail_json,created_at) VALUES (?,?,?,?,?)",
+              (event_type,actor,target,json_dumps(detail) if detail else None,now))
 
-    with get_db(db_path) as c:
-        # SENSE: Gather recent conversation turns
-        recent_turns = c.execute(
-            "SELECT role, content, created_at FROM turns ORDER BY id DESC LIMIT 30"
-        ).fetchall()
 
-        # SENSE: Gather recent market snapshots
-        recent_market = c.execute(
-            "SELECT asset_type, symbol, source, price, created_at FROM market_snapshots ORDER BY id DESC LIMIT 20"
-        ).fetchall()
+def _cycle_pending_proposal(c, now, lane, kind, content, score):
+    existing = c.execute(
+        "SELECT id FROM identity_proposals WHERE lane=? AND kind=? AND content=? AND source='learning_cycle' AND status='pending'",
+        (lane,kind,content),
+    ).fetchone()
+    if existing:
+        return 0
+    cur = c.execute(
+        "INSERT INTO identity_proposals (lane,kind,content,score,source,status,created_at) VALUES (?,?,?,?,'learning_cycle','pending',?)",
+        (lane,kind,content,score,now),
+    )
+    _cycle_audit(c,now,"identity_proposal_create","system",str(cur.lastrowid),
+                 {"lane":lane,"kind":kind,"score":score})
+    return 1
 
-        # SENSE: Gather recent forecast runs
-        recent_forecasts = c.execute(
-            "SELECT run_type, output_json, status, created_at FROM forecast_runs WHERE status='completed' ORDER BY id DESC LIMIT 10"
-        ).fetchall()
 
-        # SENSE: Gather recent audit events
-        recent_events = c.execute(
-            "SELECT event_type, actor, target, created_at FROM audit_log ORDER BY id DESC LIMIT 20"
-        ).fetchall()
-
-    # ── INTERPRET: Extract patterns from conversation ──
-    user_turns = [dict(t) for t in recent_turns if t["role"] == "user"]
-
-    if len(user_turns) >= 3:
-        # Detect recurring topics
-        all_words = " ".join(t["content"].lower() for t in user_turns).split()
-        word_freq = {}
-        stopwords = {"the", "a", "an", "is", "are", "was", "i", "my", "to", "and", "of", "in", "for", "it", "me", "you"}
-        for w in all_words:
-            if len(w) > 3 and w not in stopwords:
-                word_freq[w] = word_freq.get(w, 0) + 1
-        top_topics = sorted(word_freq.items(), key=lambda x: x[1], reverse=True)[:5]
-
-        if top_topics:
-            topic_str = ", ".join(f"{w} ({n}x)" for w, n in top_topics)
-            create_proposal(db_path, "personal", "recurring_topics",
-                            f"User frequently discusses: {topic_str}",
-                            score=0.6, source="learning_cycle")
-            generated["proposals"] += 1
-
-    # ── INTERPRET: Extract patterns from market activity ──
-    market_data = [dict(m) for m in recent_market]
-    if market_data:
-        symbols_seen = list(set(m["symbol"] for m in market_data))
-        if symbols_seen:
-            create_proposal(db_path, "market", "watched_symbols",
-                            f"Recently queried symbols: {', '.join(symbols_seen[:8])}",
-                            score=0.55, source="learning_cycle")
-            generated["proposals"] += 1
-
-    # ── INTERPRET: Extract patterns from forecasts ──
-    forecast_data = [dict(f) for f in recent_forecasts]
+def _run_learning_cycle_transaction(c, now) -> dict:
+    """Generate pending evidence and audit within the caller's one transaction."""
+    generated = {"proposals":0,"reflections":0,"rules":0,"self_notes":0}
+    # Shared identity receives aggregate counts, never raw conversation text.
+    recent_turns = c.execute("SELECT role FROM turns ORDER BY id DESC LIMIT 30").fetchall()
+    market_data = c.execute("SELECT symbol FROM market_snapshots ORDER BY id DESC LIMIT 20").fetchall()
+    forecast_data = c.execute("SELECT run_type FROM forecast_runs WHERE status='completed' ORDER BY id DESC LIMIT 10").fetchall()
+    recent_events = c.execute("SELECT id FROM audit_log ORDER BY id DESC LIMIT 20").fetchall()
+    turn_count, market_count, forecast_count, event_count = map(len,(recent_turns,market_data,forecast_data,recent_events))
+    user_count = sum(t["role"] == "user" for t in recent_turns)
+    if user_count >= 3:
+        generated["proposals"] += _cycle_pending_proposal(
+            c,now,"personal","aggregate_activity",
+            f"Observed {user_count} recent user turns; personal content not retained by this cycle.",0.5)
+    symbols_seen = sorted(set(m["symbol"] for m in market_data))
+    if symbols_seen:
+        generated["proposals"] += _cycle_pending_proposal(
+            c,now,"market","watched_symbols",f"Recently queried symbols: {', '.join(symbols_seen[:8])}",0.55)
     if forecast_data:
-        types_used = list(set(f["run_type"] for f in forecast_data))
-        create_proposal(db_path, "market", "forecast_patterns",
-                        f"Forecast types used: {', '.join(types_used)}",
-                        score=0.5, source="learning_cycle")
-        generated["proposals"] += 1
-
-    # ── Generate reflection ──
-    turn_count = len(recent_turns)
-    market_count = len(market_data)
-    forecast_count = len(forecast_data)
-
-    reflection_text = (
-        f"Learning cycle at {now}. Analyzed {turn_count} recent turns, "
-        f"{market_count} market snapshots, {forecast_count} forecast runs. "
-    )
-
-    if user_turns:
-        last_topic = user_turns[0]["content"][:100]
-        reflection_text += f"Most recent user focus: '{last_topic}'. "
-
-    if market_data:
-        reflection_text += f"Active market symbols: {', '.join(symbols_seen[:5])}. "
-
-    reflection_text += "Recommendation: continue building context density across all three cores."
-
-    create_reflection(db_path, reflection_text, source="learning_cycle")
-    generated["reflections"] += 1
-
-    # ── Generate persona rule proposal if enough data ──
+        types_used = sorted(set(f["run_type"] for f in forecast_data))
+        generated["proposals"] += _cycle_pending_proposal(
+            c,now,"market","forecast_patterns",f"Forecast types used: {', '.join(types_used)}",0.5)
+    reflection = f"Learning cycle at {now}. Analyzed {turn_count} recent turns, {market_count} market snapshots, {forecast_count} forecast runs. "
+    if user_count:
+        reflection += "Personal conversation text excluded from global reflection. "
+    if symbols_seen:
+        reflection += f"Active market symbols: {', '.join(symbols_seen[:5])}. "
+    reflection += "All proposed changes require admin review."
+    cur = c.execute("INSERT INTO identity_reflections (content,source,status,created_at) VALUES (?,'learning_cycle','pending',?)",(reflection,now))
+    _cycle_audit(c,now,"reflection_create","system",str(cur.lastrowid),{"source":"learning_cycle"})
+    generated["reflections"] = 1
     if turn_count >= 10:
-        create_persona_rule(db_path,
-            "Prioritize context-rich responses that reference stored memories and recent market data.")
-        generated["rules"] += 1
+        text="Prioritize context-rich responses with reviewed evidence and known limitations."
+        cur=c.execute("INSERT INTO identity_persona_rules (rule_text,status,created_at) VALUES (?,'pending',?)",(text,now))
+        _cycle_audit(c,now,"persona_rule_create","system",str(cur.lastrowid),{})
+        generated["rules"] = 1
+    note=f"Weekly self-note ({now}): {turn_count} conversation turns processed, {market_count} market data points ingested, {forecast_count} forecasts run, {event_count} system events logged. All proposals require admin approval."
+    c.execute("INSERT INTO identity_self_notes (note_text,status,period,created_at) VALUES (?,'pending','weekly',?)",(note,now))
+    generated["self_notes"] = 1
+    _cycle_audit(c,now,"learning_cycle","system",None,generated)
+    c.execute("INSERT INTO telemetry_events (category,kind,subject,payload_json,created_at) VALUES ('identity','learning_cycle','run',?,?)",(json_dumps(generated),now))
+    return {"ok":True,"run_at":now,"generated":generated,"sensed":{
+        "conversation_turns":turn_count,"market_snapshots":market_count,
+        "forecast_runs":forecast_count,"audit_events":event_count}}
 
-    # ── Generate weekly self-note ──
-    event_count = len(recent_events)
-    self_note = (
-        f"Weekly self-note ({now}): {turn_count} conversation turns processed, "
-        f"{market_count} market data points ingested, {forecast_count} forecasts run, "
-        f"{event_count} system events logged. "
-    )
-    if market_data:
-        self_note += f"Active research symbols: {', '.join(symbols_seen[:5])}. "
-    self_note += "Identity continuity maintained. All proposals require admin approval."
 
-    create_self_note(db_path, self_note, period="weekly")
-    generated["self_notes"] += 1
-
-    # Audit the cycle itself
-    audit(db_path, "learning_cycle", "system", None, generated)
-    log_event(db_path, "identity", "learning_cycle", "run", generated)
-
-    return {
-        "ok": True,
-        "run_at": now,
-        "generated": generated,
-        "sensed": {
-            "conversation_turns": turn_count,
-            "market_snapshots": market_count,
-            "forecast_runs": forecast_count,
-            "audit_events": event_count,
-        },
-    }
+def run_learning_cycle(db_path) -> dict:
+    """Run a reviewed-proposal cycle atomically; exceptions roll back all writes."""
+    with get_db(db_path) as c:
+        c.execute("BEGIN IMMEDIATE")
+        return _run_learning_cycle_transaction(c,utc_now())
 
 
 def run_learning_cycle_if_due(db_path) -> dict:
@@ -336,12 +292,12 @@ def run_learning_cycle_if_due(db_path) -> dict:
                     return {"ok": True, "skipped": True, "reason": "interval_not_elapsed"}
             except Exception:
                 pass
+        # Reservation, pending evidence, audit, and successful throttle are one
+        # transaction. An exception/abrupt exit leaves all prior state intact.
+        result = _run_learning_cycle_transaction(c, now_str)
         c.execute(
             "INSERT OR REPLACE INTO identity_cycle_gate (id, last_auto_at) VALUES (1, ?)",
             (now_str,),
         )
-        c.commit()
-
-    result = run_learning_cycle(db_path)
-    audit(db_path, "learning_cycle_auto", "system", None, {"interval_minutes": interval_minutes})
-    return result
+        _cycle_audit(c,now_str,"learning_cycle_auto","system",None,{"interval_minutes":interval_minutes})
+        return result

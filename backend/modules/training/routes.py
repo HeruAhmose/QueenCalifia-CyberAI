@@ -31,8 +31,6 @@ def training_readiness():
     Full subsystem checklist for advanced training modules.
     Requires the same API key as /api/chat/ (or QC_NO_AUTH=1 for dev).
     """
-    settings = current_app.config.get("settings")
-    db_path = getattr(settings, "db_path", None) if settings else None
-    payload = run_readiness_checks(current_app, db_path)
+    payload = run_readiness_checks(current_app)
     # Always 200 so harnesses can parse JSON; use ready_for_advanced_training boolean.
     return jsonify(payload), 200

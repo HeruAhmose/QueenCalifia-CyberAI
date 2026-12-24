@@ -13,9 +13,10 @@ import os
 import re
 import sqlite3
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 
 def utc_now() -> str:
@@ -41,6 +42,13 @@ def database_backend() -> str:
     if url.startswith(("postgresql://", "postgres://")):
         return "postgresql"
     raise RuntimeError("QC_DATABASE_URL/DATABASE_URL must use postgresql:// or postgres://")
+
+
+class DatabaseBootReceipt(NamedTuple):
+    """Nonpersistent evidence of an approved primary DB bootstrap in this process."""
+    dialect: str
+    required_schema_present: bool
+    monotonic_at: float
 
 
 class DatabaseCursor:
@@ -232,7 +240,7 @@ def _schema_statements(schema: str) -> list[str]:
     return [statement.strip() for statement in schema.split(";") if statement.strip()]
 
 
-def init_db(db_path: Path | str) -> None:
+def init_db(db_path: Path | str) -> DatabaseBootReceipt:
     with get_db(db_path) as c:
         schema = POSTGRES_SCHEMA if c.dialect == "postgresql" else SQLITE_SCHEMA
         for statement in _schema_statements(schema):
@@ -245,6 +253,13 @@ def init_db(db_path: Path | str) -> None:
                 "VALUES (?,?,?,?,?,1,?)",
                 (source_id, name, base_url, source_type, confidence, now),
             )
+        dialect = c.dialect
+        schema_present = False
+        if dialect == "sqlite":
+            tables = {row[0] for row in c.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            schema_present = {"sessions", "turns", "memories", "audit_log"}.issubset(tables)
+    # The transaction and connection must have closed successfully before receipt issuance.
+    return DatabaseBootReceipt(dialect, schema_present, time.monotonic())
 
 
 def audit(db_path: Path | str, event_type: str, actor: str, target: str | None = None, detail: dict | None = None) -> None:

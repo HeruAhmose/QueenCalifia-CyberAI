@@ -13,6 +13,7 @@ current production schema.
 from __future__ import annotations
 
 from typing import Any
+import math
 
 from core.database import get_db, json_dumps, utc_now
 
@@ -64,6 +65,8 @@ def create_proposal(
     source: str | None = None,
 ) -> dict[str, Any]:
     lane = _ensure_lane(lane)
+    if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(score) or not 0 <= score <= 1:
+        raise ValueError("score must be a finite number in [0,1]")
     now = utc_now()
     with get_db(db_path) as c:
         cur = c.execute(
@@ -104,7 +107,11 @@ def set_proposal_status(db_path, proposal_id: int, status: str) -> dict[str, Any
         row = c.execute("SELECT * FROM identity_proposals WHERE id=?", (proposal_id,)).fetchone()
         if not row:
             raise ValueError(f"proposal {proposal_id} not found")
-        c.execute("UPDATE identity_proposals SET status=? WHERE id=?", (status, proposal_id))
+        if row["status"] != "pending" or status != "rejected":
+            raise ValueError("only pending proposals may be rejected; approved memory requires a separate reviewed revocation")
+        changed = c.execute("UPDATE identity_proposals SET status=? WHERE id=? AND status='pending'", (status, proposal_id))
+        if changed.rowcount != 1:
+            raise ValueError("proposal is no longer pending")
         updated = c.execute("SELECT * FROM identity_proposals WHERE id=?", (proposal_id,)).fetchone()
     return dict(updated)
 
@@ -117,7 +124,9 @@ def promote_proposal_to_memory(db_path, proposal_id: int) -> dict[str, Any]:
         ).fetchone()
         if not row:
             raise ValueError(f"proposal {proposal_id} not found or not pending")
-        c.execute("UPDATE identity_proposals SET status='approved' WHERE id=?", (proposal_id,))
+        changed = c.execute("UPDATE identity_proposals SET status='approved' WHERE id=? AND status='pending'", (proposal_id,))
+        if changed.rowcount != 1:
+            raise ValueError("proposal is no longer pending")
         c.execute(
             "INSERT OR IGNORE INTO memories (user_id,key,value,confidence,source,created_at) "
             "VALUES ('qc_identity',?,?,?,?,?)",
@@ -356,37 +365,24 @@ def get_memory_lanes(db_path) -> dict[str, list[dict[str, Any]]]:
             )
         )
 
-    proposal_index = {(row["kind"], row["content"]): row for row in approved}
+    by_id = {f"proposal:{row['id']}": row for row in approved}
+    represented = set()
     for mem in memory_rows:
-        matched = proposal_index.get((mem["key"], mem["value"]))
+        matched = by_id.get(mem["source"])
         lane = matched["lane"] if matched else "persona"
-        lanes[lane].append(
-            {
-                "memory_id": mem["id"],
-                "key": mem["key"],
-                "value": mem["value"],
-                "confidence": mem["confidence"],
-                "source": mem["source"],
-                "created_at": mem["created_at"],
-            }
-        )
-
-    # Preserve visibility into approved proposals that have not yet created a
-    # distinct durable memory row (e.g. older data migrations).
-    seen = {(m["key"], m["value"]) for items in lanes.values() for m in items}
+        if matched:
+            represented.add(matched["id"])
+        lanes[lane].append({
+            "memory_id": mem["id"], "key": mem["key"], "value": mem["value"],
+            "confidence": mem["confidence"], "source": mem["source"],
+            "created_at": mem["created_at"], "proposal_id": matched["id"] if matched else None,
+            "durable_memory": True,
+        })
     for row in approved:
-        marker = (row["kind"], row["content"])
-        if marker in seen:
-            continue
-        lanes[row["lane"]].append(
-            {
-                "memory_id": None,
-                "key": row["kind"],
-                "value": row["content"],
-                "confidence": row["score"],
-                "source": row["source"] or "identity_proposal",
-                "created_at": row["created_at"],
-            }
-        )
-
+        if row["id"] not in represented:
+            lanes[row["lane"]].append({
+                "memory_id": None, "key": row["kind"], "value": row["content"],
+                "confidence": row["score"], "source": row["source"] or "identity_proposal",
+                "created_at": row["created_at"], "proposal_id": row["id"], "durable_memory": False,
+            })
     return lanes

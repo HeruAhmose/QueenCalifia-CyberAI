@@ -27,6 +27,8 @@ gate that names and links all seven lives at
 
 The canonical public demonstration is [Queen Califia on GitHub Pages](https://heruahmose.github.io/QueenCalifia-CyberAI/). The December 14, 2026 hosted public-estate audit rendered that entry on desktop and mobile; the legacy Firebase endpoint returned HTTP 200 but had broken visible images. The public entry is not evidence of an authorized live backend. Production edge activation remains subject to its separate operational gate. Do not use the legacy Firebase or Render endpoints as evidence of current service readiness.
 
+The capability catalogue describes implemented or planned feature families, not proof of universal performance. Local or simulated tests, imported training reports and route/configuration checks are scoped evidence only. Forecast quality, provider connectivity, learning behavior and production authorization each require separate qualification.
+
 ## Historical hosted topology (reference only)
 
 The diagram below records the earlier Firebase/Render architecture, not a certified current deployment.
