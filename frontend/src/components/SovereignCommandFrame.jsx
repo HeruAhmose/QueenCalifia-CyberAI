@@ -1,4 +1,5 @@
 import React from "react";
+import SovereignTwelve from "./SovereignTwelve.jsx";
 import { motion, useReducedMotion } from "framer-motion";
 
 export default function SovereignCommandFrame({ children }) {
@@ -75,7 +76,7 @@ export default function SovereignCommandFrame({ children }) {
           <span>PROVENANCE: REQUIRED</span>
         </div>
       </header>
-      <div className="qc-command-surface">{children}</div>
+      <div className="qc-command-surface"><aside className="qc-twelve-command-access" aria-label="Governance exhibition"><SovereignTwelve placement="command" /></aside>{children}</div>
     </div>
   );
 }

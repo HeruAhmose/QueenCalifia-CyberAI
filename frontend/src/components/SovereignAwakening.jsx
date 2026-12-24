@@ -1,4 +1,5 @@
 import EquipmentPhoto from "./EquipmentPhoto.jsx";
+import SovereignTwelve from "./SovereignTwelve.jsx";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import QueenCalifiaAvatar from "./QueenCalifiaAvatar.jsx";
@@ -367,6 +368,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
               <a href={base + "?replay=1#califia"}>Evidence replay ↗</a>
               <a href={base + "?classroom=1"}>Classroom ↗</a>
               <a href={base + "?classroom=1#workshop"}>Workshops ↗</a>
+              <SovereignTwelve placement="entry" />
             </nav>
           </header>
           <div className="qc-classic-stage">
@@ -421,6 +423,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
           </div>
           <Evidence step={step} choice={choice} setChoice={setChoice} />
           {command}
+          <SovereignTwelve placement="replay" />
           <a className="replay-link" href={"https://heruahmose.github.io/trai-portfolio/studio/index.html#"+sceneIds[step]}>
             Inspect scene artwork &nbsp; ↗
           </a>

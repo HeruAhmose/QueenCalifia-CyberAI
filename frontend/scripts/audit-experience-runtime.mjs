@@ -1,10 +1,12 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 
-const PORT = 4189;
-const ROOT = "/tmp/qc-experience-pages";
+const PORT = Number(process.env.QC_EXPERIENCE_PORT || 4189);
+const ROOT = await fs.mkdtemp(path.join(os.tmpdir(), "qc-experience-pages-"));
 const BASE = `http://127.0.0.1:${PORT}/QueenCalifia-CyberAI/`;
-const CDP_HTTP = "http://127.0.0.1:9239";
+const CDP_HTTP = "http://127.0.0.1:" + (process.env.QC_EXPERIENCE_CDP_PORT || 9239);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function waitFor(url, attempts = 80) {
@@ -64,7 +66,6 @@ class CDP {
   }
 }
 
-await fs.rm(ROOT, { recursive: true, force: true });
 await fs.mkdir(`${ROOT}/QueenCalifia-CyberAI`, { recursive: true });
 await fs.cp("dist", `${ROOT}/QueenCalifia-CyberAI`, { recursive: true });
 const server = spawn(
@@ -126,6 +127,89 @@ try {
     })();`,
   });
 
+  const exhibitionChecks = [];
+  async function checkExhibition(placement, width, height) {
+    const trigger = '[data-qc-exhibition-trigger="' + placement + '"]';
+    const dialog = '[data-qc-exhibition="' + placement + '"]';
+    const target = dialog + '[open]';
+    const ready = await cdp.eval(`(() => {
+      const trigger = document.querySelector(${JSON.stringify(trigger)});
+      const dialog = document.querySelector(${JSON.stringify(dialog)});
+      if (!trigger || !dialog || dialog.open || dialog.querySelector('img')) return false;
+      trigger.scrollIntoView({block:'center'});
+      const r = trigger.getBoundingClientRect();
+      trigger.focus();
+      return r.width > 0 && r.height >= 44 && r.left >= 0 &&
+        r.right <= innerWidth && trigger.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    })()`);
+    if (!ready) throw new Error("Exhibition trigger not reachable " + placement + " " + width);
+    const before = await cdp.eval("JSON.stringify(window.__qcAudioProbe)");
+    await cdp.send("Input.dispatchKeyEvent",{type:"keyDown",key:" ",code:"Space",windowsVirtualKeyCode:32,text:" "});
+    await cdp.send("Input.dispatchKeyEvent",{type:"keyUp",key:" ",code:"Space",windowsVirtualKeyCode:32});
+    let opened=false;
+    for(let i=0;i<40&&!opened;i++){await sleep(50);opened=await cdp.eval(`Boolean(document.querySelector(${JSON.stringify(target)} + ' [data-qc-principle]'))`);}
+    if(!opened) throw new Error("Exhibition keyboard open failed " + placement);
+    const opening=await cdp.eval(`(async()=>{
+      const d=document.querySelector(${JSON.stringify(target)});
+      const img=d.querySelector('[data-qc-hall] img');
+      await img.decode();
+      return {count:d.querySelectorAll('[data-qc-principle]').length,
+        focus:document.activeElement===d.querySelector('.qc-twelve-header button'),
+        grid:getComputedStyle(d.querySelector('.qc-twelve-index')).gridTemplateColumns.split(' ').length,
+        width:innerWidth, height:innerHeight,
+        decoded:img.naturalWidth===(innerWidth<=760?720:1600)&&img.naturalHeight===900,
+        overflow:Math.max(d.scrollWidth-d.clientWidth,document.documentElement.scrollWidth-innerWidth),
+        boundary:d.innerText.includes('No live telemetry, authentication, approval, or action execution'),
+        disclosure:d.innerText.includes('not native 4K')
+      };
+    })()`);
+    if(opening.count!==12||!opening.focus||opening.width!==width||opening.height!==height||!opening.decoded||
+      opening.overflow>1||!opening.boundary||!opening.disclosure||(width<=760&&opening.grid!==2)) throw new Error("Exhibition open " + JSON.stringify(opening));
+    const chapters=[];
+    for(let n=1;n<=12;n++){
+      const id=String(n).padStart(2,"0");
+      const state=await cdp.eval(`(async()=>{
+        const d=document.querySelector(${JSON.stringify(target)});
+        const button=d.querySelector('[data-qc-principle="'+${JSON.stringify(id)}+'"]');
+        button.focus();button.click();
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const c=d.querySelector('[data-qc-chapter]');
+        const figures=[...c.querySelectorAll('[data-qc-movement-art]')];
+        const art=figures[0]?.querySelector('img');if(art) await art.decode();
+        return {id:c.dataset.qcChapter,plate:c.querySelector('[data-qc-principle-plate]').dataset.qcPrinciplePlate,
+          active:d.querySelectorAll('[data-qc-principle][aria-pressed="true"]').length,
+          links:[...c.querySelectorAll('a')].map(a=>a.href),
+          prev:d.querySelector('.qc-twelve-pagination button:first-child').disabled,
+          next:d.querySelector('.qc-twelve-pagination button:last-child').disabled,
+          artCount:figures.length,art:art?{width:art.naturalWidth,height:art.naturalHeight,src:art.currentSrc}:null,
+          overflow:Math.max(d.scrollWidth-d.clientWidth,c.scrollWidth-c.clientWidth)
+        };
+      })()`);
+      const expected=n<=2?"form":n>=10?"continuity":null;
+      if(state.id!==id||state.plate!==id||state.active!==1||state.links.length!==2||
+        state.links.some(l=>!l.startsWith("https://github.com/HeruAhmose/QueenCalifia-CyberAI/blob/cab214e90da530c1fc0d83eb4bd7f5cb69c4a92b/"))||
+        state.prev!==(n===1)||state.next!==(n===12)||state.overflow>1||
+        (expected ? state.artCount!==1||state.art.width!==1280||state.art.height!==720||
+          state.art.src!==new URL("qc-assets/cinematic/"+expected+".webp",BASE).href : state.artCount!==0))
+        throw new Error("Exhibition chapter "+id+" "+JSON.stringify(state));
+      chapters.push(id);
+    }
+    await cdp.eval(`document.querySelector(${JSON.stringify(target)}).scrollTop=0`);
+    const screen=await cdp.send("Page.captureScreenshot",{format:"png",fromSurface:true,captureBeyondViewport:false});
+    const data=Buffer.from(screen.data,"base64");
+    if(data.readUInt32BE(16)!==width||data.readUInt32BE(20)!==height) throw new Error("Screenshot dimensions");
+    await fs.writeFile("qc-sovereign-"+placement+"-"+width+".png",data);
+    await cdp.send("Input.dispatchKeyEvent",{type:"keyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+    await cdp.send("Input.dispatchKeyEvent",{type:"keyUp",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+    await sleep(100);
+    const closed=await cdp.eval(`(() => {
+      const d=document.querySelector(${JSON.stringify(dialog)});
+      return !d.open && !d.querySelector('img') && document.activeElement===document.querySelector(${JSON.stringify(trigger)});
+    })()`);
+    if(!closed||await cdp.eval("JSON.stringify(window.__qcAudioProbe)")!==before) throw new Error("Exhibition closure/consent failure");
+    exhibitionChecks.push({placement,width,height,chapters,focusRestored:closed,artworkUnmounted:true,silent:true});
+  }
+
   await cdp.send("Page.navigate", { url: BASE });
   await sleep(1200);
   await cdp.eval(
@@ -172,6 +256,8 @@ try {
     throw new Error("favicon/manifest binding missing");
   }
   if (!initial.scanTop) throw new Error("holographic scan line missing");
+  await cdp.send("Emulation.setDeviceMetricsOverride",{width:1440,height:900,mobile:false,deviceScaleFactor:1});
+  await checkExhibition("entry",1440,900);
 
 
   await cdp.eval(
@@ -355,6 +441,7 @@ try {
   if (!reducedCommand) throw new Error("reduced motion did not allow manual, silent command entry");
   reduced.retainedLesson = retainedLesson;
   reduced.manualCommand = reducedCommand;
+  await checkExhibition("command",1440,900);
 
   // Hit-testing first prevents a click from silently scrolling a hidden action
   // into view and masking this regression.
@@ -474,6 +561,17 @@ try {
     }
   }
 
+  for(const width of [320,390]){
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:844,mobile:true,deviceScaleFactor:1});
+    await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true});
+    await cdp.send("Page.navigate",{url:BASE});
+    await sleep(1200);
+    await checkExhibition("entry",width,844);
+    await cdp.send("Page.navigate",{url:BASE+"?replay=1#califia"});
+    await sleep(1200);
+    await checkExhibition("replay",width,844);
+  }
+
   // Navigation intake is tested in Chromium against the built entry HTML.
   // Intercept only the known fixture documents; never fetch an input URL server-side.
   const canonical = "https://heruahmose.github.io/QueenCalifia-CyberAI/";
@@ -577,6 +675,7 @@ try {
     retainedHistoryAndUrl: true, rejected: rejected.length, reduced: true, historyFailure: true };
 
   const report = {
+    exhibitionChecks,
     initial,
     motion: { before: scanTopDuring, after: scanTopAfter },
     afterAwaken,
