@@ -180,3 +180,30 @@ def test_postgresql_migration_identity_and_concurrent_writes(monkeypatch, tmp_pa
         results = list(pool.map(acquire, ("postgres-owner-a", "postgres-owner-b")))
 
     assert sorted(results) == [False, True]
+
+
+@pytest.mark.parametrize("use_postgres", [False, True])
+def test_market_history_cutoff_and_concurrent_observation_dedup(monkeypatch, tmp_path: Path, use_postgres: bool):
+    """No live providers: verify one immutable fixture observation per exact retrieval."""
+    url = _postgres_url() if use_postgres else ""
+    if use_postgres and not url:
+        pytest.skip("QC_TEST_POSTGRES_URL not configured")
+    _clear_database_env(monkeypatch)
+    if use_postgres:
+        monkeypatch.setenv("QC_DATABASE_URL", url)
+    db_path = tmp_path / "quant-fixture.db"
+    database.init_db(db_path)
+    symbol = "fixture-" + uuid.uuid4().hex
+    def insert(_):
+        database.save_market_snapshot(db_path, "synthetic", symbol, "fixture", 5, "FIX",
+                                      {"observation": "single"}, recorded_at="2000-05-02T00:00:00+00:00")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(insert, range(12)))
+    history = database.get_market_history(db_path, "synthetic", symbol)
+    assert len(history) == 1
+    database.save_market_snapshot(db_path, "synthetic", symbol, "fixture", 1, "FIX",
+                                  {"observation": "earlier"}, recorded_at="2000-05-01T00:00:00+00:00")
+    database.save_market_snapshot(db_path, "synthetic", symbol, "fixture", 99, "FIX",
+                                  {"observation": "later"}, recorded_at="2000-05-03T00:00:00+00:00")
+    assert [h["price"] for h in database.get_market_history(db_path, "synthetic", symbol)] == [1, 5, 99]
+    assert [h["price"] for h in database.get_market_history(db_path, "synthetic", symbol, as_of="2000-05-02T00:00:00Z")] == [1, 5]

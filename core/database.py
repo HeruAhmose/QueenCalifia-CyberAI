@@ -263,19 +263,56 @@ def log_event(db_path: Path | str, category: str, kind: str, subject: str, paylo
         )
 
 
-def save_market_snapshot(db_path: Path | str, asset_type: str, symbol: str, source: str, price: float | None, quote_ccy: str | None, payload: dict) -> None:
+def _utc_snapshot_time(value: str) -> str:
+    """Canonical, seconds-precision UTC timestamp for ingestion and as-of cutoffs."""
+    if not isinstance(value, str):
+        raise ValueError("snapshot timestamp must be an ISO-8601 UTC time")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("snapshot timestamp must be an ISO-8601 UTC time") from exc
+    if parsed.tzinfo is None:
+        raise ValueError("snapshot timestamp requires a UTC offset")
+    try:
+        return parsed.astimezone(timezone.utc).replace(microsecond=0).isoformat()
+    except (OverflowError, ValueError) as exc:
+        raise ValueError("snapshot timestamp outside supported UTC range") from exc
+
+
+def save_market_snapshot(db_path: Path | str, asset_type: str, symbol: str, source: str, price: float | None, quote_ccy: str | None, payload: dict, *, recorded_at: str | None = None) -> None:
+    # A cached result retains the original ingestion timestamp. Serialize the
+    # check/insert so two calls cannot make the same observation look newer.
+    encoded = json_dumps(payload)
+    timestamp = _utc_snapshot_time(recorded_at) if recorded_at is not None else utc_now()
     with get_db(db_path) as c:
+        if recorded_at is not None:
+            c.execute("BEGIN IMMEDIATE")
+            existing = c.execute(
+                "SELECT id FROM market_snapshots WHERE asset_type=? AND symbol=? AND source=? AND created_at=? AND payload_json=? LIMIT 1",
+                (asset_type, symbol, source, timestamp, encoded),
+            ).fetchone()
+            if existing:
+                return
         c.execute(
             "INSERT INTO market_snapshots (asset_type,symbol,source,price,quote_ccy,payload_json,created_at) VALUES (?,?,?,?,?,?,?)",
-            (asset_type, symbol, source, price, quote_ccy, json_dumps(payload), utc_now()),
+            (asset_type, symbol, source, price, quote_ccy, encoded, timestamp),
         )
 
 
-def get_market_history(db_path: Path | str, asset_type: str, symbol: str, limit: int = 24) -> list[dict]:
+def get_market_history(db_path: Path | str, asset_type: str, symbol: str, limit: int = 24, *, as_of: str | None = None) -> list[dict]:
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 5000:
+        raise ValueError("history limit outside supported range")
     with get_db(db_path) as c:
-        rows = c.execute(
-            "SELECT price,quote_ccy,source,created_at FROM market_snapshots "
-            "WHERE asset_type=? AND symbol=? ORDER BY id DESC LIMIT ?",
-            (asset_type, symbol, limit),
-        ).fetchall()
+        if as_of is None:
+            rows = c.execute(
+                "SELECT price,quote_ccy,source,created_at FROM market_snapshots "
+                "WHERE asset_type=? AND symbol=? ORDER BY created_at DESC,id DESC LIMIT ?",
+                (asset_type, symbol, limit),
+            ).fetchall()
+        else:
+            rows = c.execute(
+                "SELECT price,quote_ccy,source,created_at FROM market_snapshots "
+                "WHERE asset_type=? AND symbol=? AND created_at<=? ORDER BY created_at DESC,id DESC LIMIT ?",
+                (asset_type, symbol, _utc_snapshot_time(as_of), limit),
+            ).fetchall()
     return [dict(r) for r in reversed(rows)]
