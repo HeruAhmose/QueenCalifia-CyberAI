@@ -17,3 +17,6 @@ test("boundedPercent returns a finite percentage within display bounds", () => {
 
 // This shared CI frontend test entrypoint also qualifies local imported report metrics.
 import "../panels/trainingReport.test.mjs";
+
+// The shared frontend CI entrypoint also verifies the synthetic Classroom contract.
+import "../components/classifier.test.mjs";

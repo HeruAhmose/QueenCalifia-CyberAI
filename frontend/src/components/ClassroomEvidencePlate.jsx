@@ -1,4 +1,5 @@
-import React, { useRef, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
+import { classroomEvidenceCase } from "./classroomEvidence.js";
 import "./ClassroomEvidencePlate.css";
 
 const labels = ["Role denied", "Below threshold", "Needs human review"];
@@ -9,30 +10,47 @@ function save(blob, name) {
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  try { link.click(); }
+  finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
 
 export default function ClassroomEvidencePlate({ role, score, guess, expected }) {
   const svg = useRef(null);
   const [exportState, setExportState] = useState("idle");
+  const generation = useRef(0);
+  const active = useRef(null);
   const id = React.useId();
   const scoreText = (score / 100).toFixed(2);
+  const evidence = classroomEvidenceCase(role, score, guess, expected);
+
+  // Invalidate old async work at the commit boundary, before a new case is visible.
+  useLayoutEffect(() => {
+    generation.current++;
+    active.current = null;
+    setExportState("idle");
+    return () => { generation.current++; active.current = null; };
+  }, [evidence.key]);
 
   async function saveUhd() {
-    if (!svg.current || exportState === "working") return;
+    if (!svg.current || active.current !== null) return;
+    const token = ++generation.current;
+    active.current = token;
+    const current = () => generation.current === token && active.current === token;
     setExportState("working");
-    const source = svg.current.cloneNode(true);
-    source.setAttribute("width", "3840");
-    source.setAttribute("height", "2160");
-    const data = new Blob([new XMLSerializer().serializeToString(source)], {
-      type: "image/svg+xml;charset=utf-8",
-    });
-    const url = URL.createObjectURL(data);
+    let url;
     try {
+      // Capture the SVG and filename for the same immutable displayed case.
+      const source = svg.current.cloneNode(true);
+      source.setAttribute("width", "3840");
+      source.setAttribute("height", "2160");
+      const data = new Blob([new XMLSerializer().serializeToString(source)], {
+        type: "image/svg+xml;charset=utf-8",
+      });
+      url = URL.createObjectURL(data);
       const image = new Image();
       image.src = url;
       await image.decode();
+      if (!current()) return;
       const canvas = document.createElement("canvas");
       canvas.width = 3840;
       canvas.height = 2160;
@@ -40,13 +58,15 @@ export default function ClassroomEvidencePlate({ role, score, guess, expected })
       if (!context) throw new Error("Canvas unavailable");
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+      if (!current()) return;
       if (!blob) throw new Error("PNG unavailable");
-      save(blob, "queen-califia-classroom-example-3840x2160.png");
-      setExportState("saved");
+      save(blob, evidence.filename);
+      setExportState("requested");
     } catch {
-      setExportState("unavailable");
+      if (current()) setExportState("unavailable");
     } finally {
-      URL.revokeObjectURL(url);
+      if (url) URL.revokeObjectURL(url);
+      if (active.current === token) active.current = null;
     }
   }
 
@@ -74,12 +94,12 @@ export default function ClassroomEvidencePlate({ role, score, guess, expected })
         <text x="40" y="516" fill="#a9bfc4" fontSize="22">Even a match does not authorize remediation.</text>
       </svg>
       <figcaption>
-        <span>Classroom case illustration. Built from the example on this screen, not production results.</span>
+        <span>Classroom case illustration. Built from the example on this screen, not production results. Changing the case cancels an unfinished export.</span>
         <button type="button" onClick={saveUhd} disabled={exportState === "working"}>
           Save 4K PNG
         </button>
         <span role="status">{exportState === "working" ? "Preparing 4K PNG…" :
-          exportState === "saved" ? "4K PNG downloaded." :
+          exportState === "requested" ? "4K PNG download requested for this case." :
           exportState === "unavailable" ? "4K export unavailable in this browser." : ""}</span>
       </figcaption>
     </figure>
