@@ -4090,10 +4090,9 @@ export default function QueenCalifiaCommandDashboard() {
             <Badge color={C.purple}>🔮 {highPreds} predictions</Badge>
           )}
           <button
-            onClick={() => {
-              play("button_click");
-              toggle();
-            }}
+            onClick={toggle}
+            aria-pressed={enabled}
+            data-qc-sound={enabled ? "on" : "off"}
             style={{
               padding: "6px 12px",
               background: enabled ? `${C.cyan}12` : C.surface,

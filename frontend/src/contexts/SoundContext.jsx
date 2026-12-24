@@ -1,9 +1,10 @@
 /**
- * Queen Califia CyberAI — Sound Context v4.1
- * Provides sound toggle and play functions to all components
+ * Queen Califia CyberAI — page-session sound consent
+ * Sound must be explicitly enabled in the current page.
  */
-import React, { createContext, useContext, useState, useCallback } from "react";
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
 import { playSound, setMasterVolume, startAmbient, stopAmbient } from "../lib/SoundEngine.js";
+import { clearLegacySoundPreference, createPageSoundConsent } from "./soundConsent.mjs";
 
 const SoundContext = createContext({
   enabled: false,
@@ -12,38 +13,25 @@ const SoundContext = createContext({
 });
 
 export function SoundProvider({ children }) {
-  const [enabled, setEnabled] = useState(() => {
-    try {
-      return window.localStorage?.getItem("qc_audio_enabled") === "1";
-    } catch {
-      return false;
-    }
-  });
+  const controller = useRef(null);
+  if (controller.current === null) {
+    controller.current = createPageSoundConsent({ playSound, setMasterVolume, startAmbient, stopAmbient });
+  }
+  const [enabled, setEnabled] = useState(false);
 
-  const toggle = useCallback(() => {
-    setEnabled(prev => {
-      const next = !prev;
-      try {
-        window.localStorage?.setItem("qc_audio_enabled", next ? "1" : "0");
-      } catch {}
-      if (next) {
-        setMasterVolume(0.3);
-        startAmbient();
-        playSound("button_click");
-      } else {
-        setMasterVolume(0);
-        stopAmbient();
-      }
-      return next;
-    });
+  useEffect(() => {
+    // Discard obsolete persistent permission. Accessing storage can itself throw.
+    try { clearLegacySoundPreference(window.localStorage); } catch {}
+    return () => controller.current.dispose();
   }, []);
 
-  const play = useCallback(
-    (type) => {
-      if (enabled) playSound(type);
-    },
-    [enabled]
-  );
+  // Keep side effects outside a React state updater; the controller synchronously
+  // observes revocation even if another callback holds an older render closure.
+  const toggle = useCallback(() => setEnabled(controller.current.toggle()), []);
+  const play = useCallback((type) => {
+    controller.current.play(type);
+    setEnabled(controller.current.enabled());
+  }, []);
 
   return (
     <SoundContext.Provider value={{ enabled, toggle, play }}>
