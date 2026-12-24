@@ -15,7 +15,8 @@ import os
 import sqlite3
 import threading
 import time
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -43,7 +44,7 @@ class AuditEntry:
         return {
             "sequence": self.sequence,
             "timestamp": self.timestamp,
-            "record": self.record,
+            "record": deepcopy(self.record),
             "record_hash": self.record_hash,
             "prev_chain_hash": self.prev_chain_hash,
             "chain_hash": self.chain_hash,
@@ -57,6 +58,17 @@ def _hash_bytes(data: bytes, alg: str = "sha256") -> str:
 
 def _canonical_json(obj: dict) -> bytes:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+
+
+def _snapshot_record(record: Dict[str, Any]) -> Dict[str, Any]:
+    """Detach the exact canonical JSON value used by the existing hash format."""
+    if not isinstance(record, dict):
+        raise ValueError("audit record must be a JSON object")
+    return json.loads(_canonical_json(record))
+
+
+def _detached_entry(entry: AuditEntry) -> AuditEntry:
+    return replace(entry, record=deepcopy(entry.record))
 
 
 def compute_record_hash(record: dict, alg: str = "sha256") -> str:
@@ -95,6 +107,7 @@ class AuditChain:
         with self._lock:
             seq = len(self._entries)
             ts = time.time()
+            record = _snapshot_record(record)
             rh = compute_record_hash(record, self._hash_alg)
             ch = compute_chain_hash(self._head, rh, self._hash_alg)
             entry = AuditEntry(
@@ -106,45 +119,50 @@ class AuditChain:
                 chain_hash=ch,
                 hash_alg=self._hash_alg,
             )
-            self._entries.append(entry)
-            self._head = ch
+            # Persistence must acknowledge before an in-memory receipt exists.
+            # A callback cannot mutate the chain by keeping its argument.
             if self._persist_fn:
                 try:
-                    self._persist_fn(entry)
-                except Exception as exc:
-                    logger.error("audit_chain.persist_failed: seq=%d: %s", seq, exc)
-            return entry
+                    self._persist_fn(_detached_entry(entry))
+                except Exception:
+                    logger.error("audit_chain.persist_failed: seq=%d", seq)
+                    raise
+            self._entries.append(entry)
+            self._head = ch
+            return _detached_entry(entry)
 
     def verify(self) -> tuple[bool, Optional[int]]:
         with self._lock:
             prev = GENESIS_HASH
             for i, e in enumerate(self._entries):
-                expected_rh = compute_record_hash(e.record, e.hash_alg)
-                if e.record_hash != expected_rh:
-                    return False, i
-                if e.prev_chain_hash != prev:
-                    return False, i
-                expected_ch = compute_chain_hash(prev, e.record_hash, e.hash_alg)
-                if e.chain_hash != expected_ch:
+                if not self._entry_matches(e, i, prev):
                     return False, i
                 prev = e.chain_hash
+            if self._head != prev:
+                return False, len(self._entries)
             return True, None
+
+    @staticmethod
+    def _entry_matches(entry: AuditEntry, index: int, prev: str) -> bool:
+        if entry.sequence != index or entry.prev_chain_hash != prev:
+            return False
+        try:
+            return (entry.record_hash == compute_record_hash(entry.record, entry.hash_alg)
+                    and entry.chain_hash == compute_chain_hash(prev, entry.record_hash, entry.hash_alg))
+        except (TypeError, ValueError, AttributeError):
+            # An unreadable or unsupported stored value is not evidence of integrity.
+            return False
 
     def verify_entry(self, index: int) -> bool:
         with self._lock:
             if index < 0 or index >= len(self._entries):
                 return False
-            e = self._entries[index]
-            if e.record_hash != compute_record_hash(e.record, e.hash_alg):
-                return False
             prev = GENESIS_HASH if index == 0 else self._entries[index - 1].chain_hash
-            if e.prev_chain_hash != prev:
-                return False
-            return e.chain_hash == compute_chain_hash(prev, e.record_hash, e.hash_alg)
+            return self._entry_matches(self._entries[index], index, prev)
 
     def get_entry(self, index: int) -> Optional[AuditEntry]:
         with self._lock:
-            return self._entries[index] if 0 <= index < len(self._entries) else None
+            return _detached_entry(self._entries[index]) if 0 <= index < len(self._entries) else None
 
     def export_chain(self) -> List[dict]:
         with self._lock:
@@ -194,8 +212,18 @@ class SQLiteAuditChain(AuditChain):
 
     def _persist_entry(self, entry: AuditEntry) -> None:
         with self._connect() as conn:
+            # SQLite is a local/single-writer design. A second stale instance
+            # must fail closed; it must never overwrite an acknowledged row.
+            conn.execute("BEGIN IMMEDIATE")
+            last = conn.execute(
+                "SELECT sequence, chain_hash FROM qc_audit_chain ORDER BY sequence DESC LIMIT 1"
+            ).fetchone()
+            expected_sequence = int(last["sequence"]) + 1 if last else 0
+            expected_previous = last["chain_hash"] if last else GENESIS_HASH
+            if entry.sequence != expected_sequence or entry.prev_chain_hash != expected_previous:
+                raise RuntimeError("audit persistence rejected stale writer")
             conn.execute(
-                "INSERT OR REPLACE INTO qc_audit_chain (sequence, timestamp, record_json, record_hash, prev_chain_hash, chain_hash, hash_alg) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO qc_audit_chain (sequence, timestamp, record_json, record_hash, prev_chain_hash, chain_hash, hash_alg) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (
                     entry.sequence,
                     entry.timestamp,
@@ -264,6 +292,7 @@ class PostgresAuditChain(AuditChain):
                 seq = int(last["sequence"]) + 1 if last else 0
                 prev = last["chain_hash"] if last else GENESIS_HASH
                 ts = time.time()
+                record = _snapshot_record(record)
                 rh = compute_record_hash(record, self._hash_alg)
                 ch = compute_chain_hash(prev, rh, self._hash_alg)
                 entry = AuditEntry(
@@ -288,7 +317,7 @@ class PostgresAuditChain(AuditChain):
                     ),
                 )
         self._refresh()
-        return entry
+        return _detached_entry(entry)
 
     @property
     def length(self) -> int:
