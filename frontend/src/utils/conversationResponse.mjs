@@ -20,3 +20,29 @@ export function validateConversationReply(value) {
   }
   return value;
 }
+
+const uncertainDelivery = () => new Error(
+  "Conversation response not confirmed. Your message may have been received; no automatic resend was made."
+);
+
+// A conversation POST can commit a turn before its response is lost.
+// Do not apply generic transient retries to this state-changing request.
+export async function submitConversationOnce(fetchImpl, url, init) {
+  let response;
+  try {
+    response = await fetchImpl(url, init);
+  } catch {
+    throw uncertainDelivery();
+  }
+  if (response.status === 408 || response.status >= 500) {
+    throw uncertainDelivery();
+  }
+  if (!response.ok) {
+    throw new Error(`Conversation request returned HTTP ${response.status}.`);
+  }
+  try {
+    return validateConversationReply(await response.json());
+  } catch {
+    throw uncertainDelivery();
+  }
+}
