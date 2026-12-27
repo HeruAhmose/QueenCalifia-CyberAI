@@ -132,6 +132,20 @@ def test_invalid_selection_and_unauthorized_are_atomic(service,monkeypatch):
     assert store.get_provider_config(path)["updated_at"] is None
 
 
+def test_provider_errors_never_disclose_internal_details(service,monkeypatch):
+    from modules.identity import provider
+    client,path=service()
+    private_marker="synthetic-private-configuration /private/fixture"
+    def fail(*args, **kwargs):
+        raise ValueError(private_marker)
+    monkeypatch.setattr(provider,"set_provider",fail)
+    result=select(client,"ollama","m")
+    assert result.status_code==400
+    assert result.json=={"error":"Provider or model configuration is invalid. Check enabled providers, model identifier, and local endpoint."}
+    assert private_marker not in result.get_data(as_text=True)
+    assert store.get_provider_config(path)["updated_at"] is None
+
+
 @pytest.mark.parametrize("failure",[302,503])
 def test_selected_provider_failure_never_tries_hosted(service,monkeypatch,failure):
     client,path=service()

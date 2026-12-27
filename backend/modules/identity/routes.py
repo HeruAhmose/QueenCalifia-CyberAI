@@ -153,8 +153,8 @@ def set_provider():
     from modules.identity.provider import set_provider as sp
     try:
         return jsonify(sp(_db(), provider, model))
-    except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+    except ValueError:
+        return jsonify({"error": "Provider or model configuration is invalid. Check enabled providers, model identifier, and local endpoint."}), 400
 
 
 @identity_bp.get("/ollama/health")
