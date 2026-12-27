@@ -152,9 +152,11 @@ Every fetched datum is stamped with source + timestamp + SHA-256 hash.
 | Stage | Description | Status |
 |-------|-------------|--------|
 | Stage 1 | Local symbolic core with memory, persona switching, and intent detection | **Current** |
-| Stage 2 | Plug self-hosted open-weight model (Llama/Mistral) via QC_LLM_URL | Ready to wire |
-| Stage 3 | Fine-tune on domain conversations, telemetry, eval failures, research notes | Planned |
-| Stage 4 | Specialized heads/modules for cyber, finance, portfolio research | Planned |
+| Stage 2 | Select self-hosted model through Model Manager and resolve it per request | Provider wiring implemented; actual host model and inference require qualification |
+| Stage 3 | Fine-tune on independently reviewed data and qualification evidence | Offline artifact lifecycle contract; no qualified trained artifact loaded into this runtime |
+| Stage 4 | Specialized heads/modules for domain reasoning | Bounded specialist registry implemented; open-domain reasoning and learning promotion explicitly unavailable |
+
+See [Cognitive runtime integration](docs/COGNITIVE_RUNTIME_INTEGRATION.md) for the actual provider, approved-context, and specialist contracts. These changes do not certify a deployed model or authorize the production edge.
 
 ## Auto-Update Policy
 

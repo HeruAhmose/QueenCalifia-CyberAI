@@ -61,8 +61,7 @@ def test_nasdaq_does_not_echo_error_body_or_authenticated_url(market_client, mon
 ])
 def test_identity_provider_failures_are_safe(monkeypatch, method, args, key):
     from backend.modules.identity import provider
-    monkeypatch.setattr(provider.http, "get", Mock(side_effect=requests.ConnectionError(FAILURE)))
-    monkeypatch.setattr(provider.http, "post", Mock(side_effect=requests.ConnectionError(FAILURE)))
+    monkeypatch.setattr(requests.Session, "request", Mock(side_effect=requests.ConnectionError(FAILURE)))
     result = getattr(provider, method)(*args)
     assert result[key] == "provider_unavailable"
     assert SENTINEL not in json.dumps(result)

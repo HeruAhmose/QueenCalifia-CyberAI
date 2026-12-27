@@ -330,6 +330,7 @@ def _guarded_result(db_path, user_id, session_id, mode, reply, engine="local:pro
         user_id=user_id,
         session_id=session_id,
         mode=mode,
+        force_local=True,
     )
     _replace_last_assistant_turn(db_path, session_id, reply)
     result.update({"reply": reply, "engine": engine, "memories_added": []})
@@ -383,13 +384,26 @@ def process_message(db_path, message, user_id, session_id, mode="cyber"):
         )
         return _guarded_result(db_path, user_id, session_id, mode, reply, engine="local:contradiction-check")
 
+    # A known deterministic response must not send the original turn to a
+    # model and then replace its output. The same local guards remain in force.
+    deterministic_override = (
+        _is_threat_triage(message, mode)
+        or _is_blast_radius_escalation(message, mode)
+        or _is_cyber_market_synthesis(message, mode)
+        or _is_competitive_cloud_breach_synthesis(message, mode)
+        or _is_market_source_provenance(message, mode)
+        or (_is_memory_recall(message) and bool(_memory_reply(_load_memory_map(db_path, user_id))))
+        or (_is_context_request(message) and bool(_context_reply(message, recent_facts)))
+    )
     result = _engine.process_message(
         db_path=db_path,
         message=message,
         user_id=user_id,
         session_id=session_id,
         mode=mode,
+        force_local=deterministic_override,
     )
+    initial_engine = result.get("engine")
 
     combined = list(result.get("memories_added") or [])
     seen = {(str(item.get("key")), str(item.get("value"))) for item in combined}
@@ -441,5 +455,12 @@ def process_message(db_path, message, user_id, session_id, mode="cyber"):
             result["reply"] = continuity
             result["engine"] = "local:context-continuity"
             _replace_last_assistant_turn(db_path, session_id, continuity)
+
+    if result.get("engine") != initial_engine:
+        # Do not attach a proof about a reply that was subsequently replaced.
+        for key in ("reasoning_trace", "proof_verified", "proof", "specialist_status"):
+            result.pop(key, None)
+        if isinstance(result.get("inference"), dict):
+            result["inference"]["reply_engine"] = result.get("engine")
 
     return result

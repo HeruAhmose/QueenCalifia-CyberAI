@@ -9,6 +9,7 @@ import { useEffect, useState, useCallback } from "react";
 import { apiGet, apiPost } from "../lib/api";
 
 const PROVIDERS = ["local_symbolic_core", "ollama", "vllm_local", "auto"];
+const explicitModel = p => ["ollama", "vllm_local", "lm_studio"].includes(p);
 
 function humanSize(bytes) {
   if (!bytes) return "—";
@@ -20,6 +21,7 @@ export default function ModelManager({ adminKey }) {
   const [status, setStatus] = useState(null);
   const [ollamaHealth, setOllamaHealth] = useState(null);
   const [models, setModels] = useState([]);
+  const [modelName, setModelName] = useState("");
   const [pullName, setPullName] = useState("");
   const [pullMsg, setPullMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,7 +29,11 @@ export default function ModelManager({ adminKey }) {
 
   /* ── Load provider status ── */
   const loadStatus = useCallback(async () => {
-    try { setStatus(await apiGet("/api/identity/provider-status")); }
+    try {
+      const data = await apiGet("/api/identity/provider-status");
+      setStatus(data);
+      setModelName(data.current?.model || "");
+    }
     catch (e) { setErr(e.message); }
   }, []);
 
@@ -51,7 +57,7 @@ export default function ModelManager({ adminKey }) {
     if (!adminKey) { setErr("Admin key required"); return; }
     setBusy(true); setErr("");
     try {
-      await apiPost("/api/identity/provider-status", { provider: prov }, adminKey);
+      await apiPost("/api/identity/provider-status", { provider: prov, model: explicitModel(prov) ? modelName.trim() : null }, adminKey);
       await loadStatus();
     } catch (e) { setErr(e.message); }
     finally { setBusy(false); }
@@ -70,6 +76,7 @@ export default function ModelManager({ adminKey }) {
   }
 
   const cur = status?.current;
+  const routing = status?.routing;
 
   return (
     <div className="mm-panel">
@@ -79,9 +86,16 @@ export default function ModelManager({ adminKey }) {
       {cur && (
         <div className="mm-current">
           <div className="mm-row">
-            <span className="mm-label">Provider</span>
+            <span className="mm-label">Stored selection</span>
             <code className="mm-val">{cur.provider}</code>
           </div>
+          {routing && (
+            <>
+              <div className="mm-row"><span className="mm-label">Resolved route</span><code>{routing.resolved_provider}</code></div>
+              <div className="mm-row"><span className="mm-label">Resolved model</span><code>{routing.resolved_model || "None"}</code></div>
+              <p className="mm-val">Configuration: {routing.reason}. This is not an inference or qualification test.</p>
+            </>
+          )}
           {cur.model && (
             <div className="mm-row">
               <span className="mm-label">Model</span>
@@ -101,10 +115,17 @@ export default function ModelManager({ adminKey }) {
 
       {/* ── Provider switch ── */}
       <div className="mm-switch">
-        {PROVIDERS.map(p => (
+        <label>
+          Model identifier for an explicit model provider
+          <input className="mm-pull-input" value={modelName} onChange={e => setModelName(e.target.value)}
+            disabled={busy} placeholder="Installed/served model ID" />
+        </label>
+        <p>Local providers run on the backend host itself; selecting a provider does not install or load a model.</p>
+        {(status?.available || PROVIDERS).map(p => (
           <button key={p}
             className={`mm-prov-btn ${cur?.provider === p ? "active" : ""}`}
-            disabled={busy || !adminKey || cur?.provider === p}
+            disabled={busy || !adminKey || !status || (explicitModel(p) && !modelName.trim()) ||
+              (cur?.updated_at && cur.provider === p && (!explicitModel(p) || cur.model === modelName.trim()))}
             onClick={() => switchProvider(p)}>
             {p.replace(/_/g, " ")}
           </button>

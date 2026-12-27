@@ -43,7 +43,8 @@ def build_capabilities_catalog() -> list[dict[str, Any]]:
             "name": "QC Console / conversation",
             "probe_hints": [
                 "POST /api/chat/ with mode cyber|research|lab",
-                "Verify engine field: anthropic:*, openai:*, or local (meta-routing)",
+                "Verify actual engine and inference route metadata; configured provider is not proof of inference",
+                "GET /api/training/specialists for bounded registered roles",
             ],
             "env_signals": ["QC_LLM_URL", "QC_LLM_API_KEY", "QC_LLM_MODEL"],
         },
@@ -233,15 +234,27 @@ def run_readiness_checks(app) -> dict[str, Any]:
         "detail": "forecast and inventory paths present; no operational methods invoked",
     })
 
-    # Conversation LLM bridge (configured, not validated)
-    llm_url = _env_nonempty("QC_LLM_URL")
-    llm_key = _env_nonempty("QC_LLM_API_KEY")
+    # Pure environment-fallback signal only: readiness intentionally performs
+    # no request-time DB reads or model calls. An explicit admin selection can
+    # use an approved loopback provider without an external API key.
+    from ..conversation.engine import resolve_inference_route
+
+    fallback = resolve_inference_route(current={"updated_at": None}).public()
     checks.append({
         "id": "llm_bridge_configured",
-        "ok": llm_url and llm_key,
+        "ok": fallback["configured"],
         "severity": "medium",
-        "detail": "QC_LLM_URL and QC_LLM_API_KEY set" if (llm_url and llm_key) else "LLM env incomplete — advanced dialogue drills fall back to local core",
-        "hints": ["Set QC_LLM_URL (e.g. https://api.anthropic.com/v1/messages)", "Set QC_LLM_API_KEY", "Set QC_LLM_MODEL to a Claude model id"],
+        "detail": (
+            "Environment fallback route configured; selected provider and inference unverified"
+            if fallback["configured"] else
+            "No valid environment fallback route; explicit stored provider may still configure an approved local model"
+        ),
+        "environment_route": fallback,
+        "hints": [
+            "Inspect /api/identity/provider-status for requested and resolved provider",
+            "Use an authenticated conversation result to verify actual inference",
+            "Local providers do not require a remote API key",
+        ],
     })
 
     # Only process-issued bootstrap metadata; no path handling on an HTTP request.
@@ -309,6 +322,6 @@ def run_readiness_checks(app) -> dict[str, Any]:
         "training_module_notes": [
             "Call GET /api/training/readiness with X-QC-API-Key before batch drills.",
             "Do not expose Anthropic keys in browser UIs — proxy through this API or use qc_training_accelerator.py server-side.",
-            "Meta-intents in conversation may bypass LLM by design; use open-ended cyber scenarios to exercise Claude.",
+            "Bounded deterministic specialists and meta-intents may bypass the selected model; verify actual engine and fallback metadata.",
         ],
     }

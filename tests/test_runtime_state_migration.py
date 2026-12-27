@@ -66,6 +66,7 @@ def _clean_target(url: str) -> None:
         "identity_findings",
         "identity_missions",
         "identity_provider",
+        "approved_context_reviews",
         "identity_self_notes",
         "identity_persona_rules",
         "identity_reflections",

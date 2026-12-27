@@ -21,10 +21,13 @@ import logging
 import os
 import re
 import time
+from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from core.database import get_db, utc_now, audit, log_event
 from .memory_view import load_active_memories
+from .provider_contract import (LOCAL_PORTS, lm_studio_enabled, local_chat_url,
+                                local_request, validate_model_id)
 
 logger = logging.getLogger("queencalifia.conversation")
 
@@ -328,13 +331,17 @@ def _detect_intent(message, mode, recent_turns=None):
     return "general"
 
 
-def _local_reply(message, mode, memories, recent_turns):
+def _local_reply(message, mode, memories, recent_turns, *, external_ready=None):
     """Generate response using local symbolic intelligence. Zero external deps."""
     name = "Queen Califia"
     intent = _detect_intent(message, mode, recent_turns)
     focus = _focus(message)
     snippet = _mem_snippet(memories)
-    external_ready = bool(_resolved_llm_url())
+    if external_ready is None:
+        try:
+            external_ready = bool(_resolved_llm_url())
+        except ValueError:
+            external_ready = False
     user_history = [t.get("content", "").lower() for t in recent_turns if t.get("role") == "user"]
     assistant_history = [t.get("content", "").lower() for t in recent_turns if t.get("role") == "assistant"]
     recent_scan_context = any(
@@ -405,7 +412,7 @@ def _local_reply(message, mode, memories, recent_turns):
             )
 
         honesty = (
-            "Right now my conversation layer is backed by an external model."
+            "An external model is configured for open-ended requests; this capability summary uses the local symbolic core."
             if external_ready else
             "Right now my conversation layer is running on the local symbolic core, so I am strongest at grounded workflow guidance and system reasoning rather than rich open-ended dialogue."
         )
@@ -638,7 +645,9 @@ def _canonical_llm_url(raw_url: str) -> str:
             return "http://127.0.0.1:11434/v1/chat/completions"
         if port == 8000 and path == "/v1/chat/completions":
             return "http://127.0.0.1:8000/v1/chat/completions"
-        raise ValueError("QC_LLM_URL local endpoint is not an approved Ollama/vLLM target")
+        if value == "http://127.0.0.1:1234/v1/chat/completions" and lm_studio_enabled():
+            return value
+        raise ValueError("QC_LLM_URL local endpoint is not approved")
 
     if parsed.scheme != "https":
         raise ValueError("QC_LLM_URL remote endpoints must use HTTPS")
@@ -687,18 +696,102 @@ def _resolved_llm_provider():
     return provider
 
 
-def _call_anthropic_llm(system, messages, url):
+@dataclass(frozen=True)
+class InferenceRoute:
+    requested_provider: str
+    requested_model: str | None
+    provider: str
+    model: str | None
+    protocol: str = ""
+    url: str = ""
+    reason: str = "configured"
+    api_key: str = field(default="", repr=False)
+
+    def public(self) -> dict:
+        # Deliberately exclude URLs and credentials. Configured does not mean
+        # healthy: actual request success is represented by the chat engine.
+        return {
+            "requested_provider": self.requested_provider,
+            "requested_model": self.requested_model,
+            "resolved_provider": self.provider,
+            "resolved_model": self.model,
+            "reason": self.reason,
+            "configured": bool(self.url),
+        }
+
+
+def _symbolic_route(requested, model, reason):
+    return InferenceRoute(requested, model, "local_symbolic_core", None, reason=reason)
+
+
+def _environment_route(requested="auto", requested_model=None):
+    """Legacy server settings apply only when no selection exists or auto is selected."""
+    try:
+        url = _resolved_llm_url()
+        if not url:
+            return _symbolic_route(requested, requested_model, "no_environment_model")
+        protocol = _resolved_llm_provider()
+        model = validate_model_id(LLM_MODEL)
+        provider = protocol
+        api_key = LLM_API_KEY
+        if url.startswith("http://127.0.0.1:"):
+            provider = next(p for p, port in LOCAL_PORTS.items()
+                            if url == f"http://127.0.0.1:{port}/v1/chat/completions")
+            if url != local_chat_url(provider):
+                raise ValueError("Local provider endpoint is not approved")
+            # Global hosted-service credentials must never cross a local boundary.
+            api_key = ""
+        return InferenceRoute(requested, requested_model, provider, model, protocol, url,
+                              api_key=api_key)
+    except (ValueError, StopIteration):
+        return _symbolic_route(requested, requested_model, "invalid_environment_configuration")
+
+
+def resolve_inference_route(db_path=None, *, current=None) -> InferenceRoute:
+    """Take one persisted selection snapshot; explicit local never falls through to env.
+
+    A missing database row is represented by updated_at=None. Preserve installations
+    that used server env configuration before Model Manager was connected.
+    """
+    if current is None:
+        from ..identity.store import get_provider_config
+        current = get_provider_config(db_path)
+    if current.get("updated_at") is None:
+        return _environment_route()
+    provider = current.get("provider")
+    if provider == "local_symbolic_core":
+        return _symbolic_route(provider, None, "symbolic_selected")
+    if provider == "auto":
+        return _environment_route()
+    if provider not in LOCAL_PORTS:
+        return _symbolic_route("unknown", None, "invalid_provider_selection")
+    try:
+        model = validate_model_id(current.get("model"))
+    except ValueError:
+        return _symbolic_route(provider, None, "model_required")
+    try:
+        url = local_chat_url(provider)
+    except ValueError:
+        return _symbolic_route(provider, model, "local_provider_disabled_or_invalid")
+    return InferenceRoute(provider, model, provider, model, "openai", url)
+
+
+def _usage_count(value):
+    return value if type(value) is int and value >= 0 else 0
+
+
+def _call_anthropic_llm(system, messages, route):
     import requests as http
 
     headers = {
         "Content-Type": "application/json",
         "anthropic-version": LLM_ANTHROPIC_VERSION,
     }
-    if LLM_API_KEY:
-        headers["x-api-key"] = LLM_API_KEY
+    if route.api_key:
+        headers["x-api-key"] = route.api_key
 
     payload = {
-        "model": LLM_MODEL,
+        "model": route.model,
         "max_tokens": LLM_MAX_TOKENS,
         "system": system,
         "messages": [
@@ -708,57 +801,58 @@ def _call_anthropic_llm(system, messages, url):
         ],
     }
     try:
-        resp = http.post(url, headers=headers, json=payload, timeout=60)
+        resp = http.post(route.url, headers=headers, json=payload, timeout=60,
+                         allow_redirects=False)
         if resp.status_code != 200:
+            logger.warning("Anthropic inference failed with HTTP %s", resp.status_code)
             return "", 0, 0
         data = resp.json()
         content = data.get("content", []) or []
         reply = "".join(block.get("text", "") for block in content if block.get("type") == "text").strip()
         usage = data.get("usage", {}) or {}
-        return reply, usage.get("input_tokens", 0), usage.get("output_tokens", 0)
+        return reply, _usage_count(usage.get("input_tokens")), _usage_count(usage.get("output_tokens"))
     except Exception:
+        logger.warning("Anthropic inference unavailable")
         return "", 0, 0
 
 
-def _call_external_llm(system, messages):
-    """Call the configured external LLM. Returns (reply, tokens_in, tokens_out)."""
+def _call_external_llm(system, messages, route=None):
+    """Execute exactly the resolved route; no credential leaks, redirects or retry to another model."""
     import requests as http
 
-    url = _resolved_llm_url()
-    if not url:
+    route = route or _environment_route()
+    if not route.url:
         return "", 0, 0
-
-    provider = _resolved_llm_provider()
-    if provider == "anthropic":
-        return _call_anthropic_llm(system, messages, url)
+    if route.protocol == "anthropic":
+        return _call_anthropic_llm(system, messages, route)
 
     headers = {"Content-Type": "application/json"}
-    if LLM_API_KEY:
-        headers["Authorization"] = f"Bearer {LLM_API_KEY}"
+    if route.api_key:
+        headers["Authorization"] = f"Bearer {route.api_key}"
+    payload = {
+        "model": route.model, "max_tokens": LLM_MAX_TOKENS,
+        "messages": [{"role": "system", "content": system}] + messages,
+    }
     try:
-        resp = http.post(url, headers=headers, json={
-            "model": LLM_MODEL, "max_tokens": LLM_MAX_TOKENS,
-            "messages": [{"role": "system", "content": system}] + messages,
-        }, timeout=60)
+        if route.provider in LOCAL_PORTS:
+            resp = local_request("POST", route.url, headers=headers, json=payload, timeout=60)
+        else:
+            resp = http.post(route.url, headers=headers, json=payload, timeout=60,
+                             allow_redirects=False)
         if resp.status_code != 200:
-            logger.warning(
-                "OpenAI-compatible LLM HTTP %s url=%s model=%s body_preview=%r",
-                resp.status_code,
-                url,
-                LLM_MODEL,
-                (resp.text or "")[:400],
-            )
+            logger.warning("Model inference failed with HTTP %s", resp.status_code)
             return "", 0, 0
         data = resp.json()
-        # OpenAI format
         choices = data.get("choices", [])
         if choices:
             reply = choices[0].get("message", {}).get("content", "")
-            u = data.get("usage", {})
-            return reply, u.get("prompt_tokens", 0), u.get("completion_tokens", 0)
+            u = data.get("usage", {}) or {}
+            return (reply.strip() if isinstance(reply, str) else "",
+                    _usage_count(u.get("prompt_tokens")), _usage_count(u.get("completion_tokens")))
         return "", 0, 0
-    except Exception as exc:
-        logger.warning("OpenAI-compatible LLM request failed: %s", exc)
+    except Exception:
+        # Never return/log the upstream body, exception, authenticated URL or headers.
+        logger.warning("Model inference unavailable")
         return "", 0, 0
 
 
@@ -766,7 +860,7 @@ def _call_external_llm(system, messages):
 #  MAIN PIPELINE
 # ═══════════════════════════════════════════════════════════════
 
-def process_message(db_path, message, user_id, session_id, mode="cyber"):
+def process_message(db_path, message, user_id, session_id, mode="cyber", *, force_local=False):
     """
     Full pipeline: safety → session → memory → context → reply → store.
     User turn is saved AFTER context is loaded to prevent duplication.
@@ -815,7 +909,7 @@ def process_message(db_path, message, user_id, session_id, mode="cyber"):
     # Keep thin meta Q&A on the symbolic core so follow-ups stay consistent even when an
     # external model is enabled but flaky, rate-limited, or verbose.
     _intent = _detect_intent(message, mode, recent_turns)
-    _local_first = _intent in {
+    _local_first = force_local or _intent in {
         "capabilities",
         "capabilities_followup",
         "self_knowledge",
@@ -836,25 +930,53 @@ def process_message(db_path, message, user_id, session_id, mode="cyber"):
         "vuln_education_followup",
     }
 
-    if _resolved_llm_url() and not _local_first:
+    route = resolve_inference_route(db_path)
+    fallback_reason = route.reason if not route.url else None
+    actual_provider = "local_symbolic_core"
+    actual_model = None
+    from .approved_context import load_approved_context, render_approved_context
+    from .specialists import try_specialist_reply
+
+    approved = {"facts": [], "persona_actions": []} if force_local else load_approved_context(db_path, mode)
+    # These handlers accept only strict typed arithmetic or explicitly requested,
+    # server-reviewed public evidence. A guard must never dispatch specialists.
+    specialist = None if force_local else try_specialist_reply(message, approved_facts=approved["facts"])
+    specialist_details = {}
+    if specialist is not None:
+        reply = specialist["reply"]
+        engine_used = specialist["engine"]
+        specialist_details = {key: value for key, value in specialist.items() if key not in {"reply", "engine"}}
+        actual_provider = "local_specialists"
+        fallback_reason = "bounded_specialist"
+    elif route.url and not _local_first:
         persona = PERSONAS.get(mode, PERSONAS["cyber"])
         sys_prompt = persona["system"]
+        projection = render_approved_context(approved)
+        if projection:
+            sys_prompt += "\n\n" + projection
         if memories:
             sys_prompt += "\n\nUser memory:\n" + "\n".join(
                 f"- {m['key']}: {m['value']}" for m in memories[:6])
         hist = [{"role": t["role"], "content": t["content"]} for t in recent_turns]
         hist.append({"role": "user", "content": message})
-        reply, tokens_in, tokens_out = _call_external_llm(sys_prompt, hist)
+        reply, tokens_in, tokens_out = _call_external_llm(sys_prompt, hist, route)
         if reply:
-            engine_used = f"{_resolved_llm_provider()}:{LLM_MODEL}"
+            actual_provider, actual_model = route.provider, route.model
+            engine_used = f"{actual_provider}:{actual_model}"
         else:
-            reply = _local_reply(message, mode, memories, recent_turns)
-            engine_used = f"local ({_resolved_llm_provider()} external failed)"
+            reply = _local_reply(message, mode, memories, recent_turns, external_ready=False)
+            engine_used = f"local ({route.provider} external failed)"
+            fallback_reason = "inference_unavailable"
     else:
-        reply = _local_reply(message, mode, memories, recent_turns)
-        if _resolved_llm_url() and _local_first:
+        reply = _local_reply(message, mode, memories, recent_turns, external_ready=bool(route.url))
+        if route.url and _local_first:
             engine_used = "local (meta-routing)"
+            fallback_reason = "policy_guard" if force_local else "deterministic_meta_route"
+        elif force_local:
+            fallback_reason = "policy_guard"
 
+    inference = {**route.public(), "actual_provider": actual_provider,
+                 "actual_model": actual_model, "fallback_reason": fallback_reason}
     latency_ms = int((time.time() - start) * 1000)
 
     # Save assistant turn
@@ -865,13 +987,15 @@ def process_message(db_path, message, user_id, session_id, mode="cyber"):
             (session_id, reply, tokens_in, tokens_out, latency_ms, utc_now()))
 
     audit(db_path, "chat", user_id, session_id, {
-        "mode": mode, "engine": engine_used, "tokens_in": tokens_in, "tokens_out": tokens_out})
+        "mode": mode, "engine": engine_used, "tokens_in": tokens_in, "tokens_out": tokens_out,
+        "inference": inference,
+        "specialist_trace": specialist_details.get("reasoning_trace", [])})
     log_event(db_path, "chat", "turn", session_id, {
         "user_id": user_id, "chars": len(message), "memories": extracted, "engine": engine_used})
 
     return {
         "reply": reply, "session_id": session_id, "user_id": user_id,
-        "mode": mode, "engine": engine_used,
+        "mode": mode, "engine": engine_used, "inference": inference, **specialist_details,
         "memories_added": [{"key": k, "value": v} for k, v in extracted],
         "latency_ms": latency_ms,
     }
