@@ -143,11 +143,12 @@ def test_native_anthropic_call_uses_messages_api(monkeypatch):
                 "usage": {"input_tokens": 21, "output_tokens": 9},
             }
 
-    def _fake_post(url, headers=None, json=None, timeout=None):
+    def _fake_post(url, headers=None, json=None, timeout=None, allow_redirects=True):
         captured["url"] = url
         captured["headers"] = headers
         captured["json"] = json
         captured["timeout"] = timeout
+        assert allow_redirects is False
         return _Resp()
 
     monkeypatch.setattr(conversation_engine, "LLM_PROVIDER", "anthropic")

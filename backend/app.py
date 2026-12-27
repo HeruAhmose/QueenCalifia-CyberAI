@@ -74,12 +74,14 @@ try:
         sys.path.insert(0, backend_dir)
 
     from modules.conversation.routes import conversation_bp
+    from modules.conversation.approved_context import approved_context_bp
     from modules.market.routes import market_bp
     from modules.forecast.routes import forecast_bp
     from modules.identity.routes import identity_bp
     from modules.training.routes import training_bp
 
     app.register_blueprint(conversation_bp, url_prefix="/api/chat")
+    app.register_blueprint(approved_context_bp, url_prefix="/api/identity/approved-context")
     app.register_blueprint(market_bp, url_prefix="/api/market")
     app.register_blueprint(forecast_bp, url_prefix="/api/forecast")
     app.register_blueprint(identity_bp, url_prefix="/api/identity")
@@ -114,6 +116,7 @@ def qc_public_config():
         "training": {
             "capabilities_catalog_url": "/api/training/capabilities-catalog",
             "readiness_url": "/api/training/readiness",
+            "specialists_url": "/api/training/specialists",
             "readiness_auth": "Same as chat: X-QC-API-Key (or QC_NO_AUTH=1 for dev).",
         },
         "welcome_message": (

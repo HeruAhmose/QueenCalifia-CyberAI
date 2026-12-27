@@ -2565,7 +2565,7 @@ function QCConsoleTab() {
     try{
       const d=await qcConversationPost({message:t,session_id:sessionId,user_id:userId,mode});
       if(d.memories_added?.length) setMems(p=>[...d.memories_added,...p].slice(0,12));
-      setMsgs(m=>[...m,{id:"a-"+Date.now(),role:"assistant",text:d.reply}]);
+      setMsgs(m=>[...m,{id:"a-"+Date.now(),role:"assistant",text:d.reply,engine:typeof d.engine==="string"&&d.engine.length<=160?d.engine:null,inference:d.inference&&typeof d.inference==="object"?d.inference:null}]);
     }catch(e){setErr(e.message);setMsgs(m=>[...m,{id:"e-"+Date.now(),role:"assistant",text:`Error: ${e.message}`}]);}
     finally{setBusy(false);}
   };
@@ -2616,8 +2616,10 @@ function QCConsoleTab() {
             }}>
               <div style={{fontSize:9,color:C.textDim,textTransform:"uppercase",letterSpacing:0.8,marginBottom:4,fontFamily:MONO}}>
                 {msg.role==="assistant"?(config?.name||"Queen Califia"):"You"}
+                {msg.role==="assistant"&&msg.engine&&<span style={{marginLeft:8,color:C.textSoft}}> · Actual engine: {msg.engine}</span>}
               </div>
               <div style={{fontSize:12,color:C.text,lineHeight:1.6,whiteSpace:"pre-wrap"}}>{msg.text}</div>
+              {msg.role==="assistant"&&typeof msg.inference?.fallback_reason==="string"&&msg.inference.fallback_reason&&<div style={{fontSize:10,color:C.textSoft,marginTop:5}}>Routing: {msg.inference.fallback_reason.slice(0,160)}</div>}
             </div>
           ))}
           {busy&&<div style={{alignSelf:"flex-start",padding:"10px 14px",background:C.surface,borderRadius:8,border:`1px solid ${C.border}`}}>
@@ -2891,7 +2893,8 @@ const ID_LANES = ["personal","cyber","market","persona"];
 const ID_QUEUE_TABS = ["proposals","reflections","rules","notes"];
 const ID_SEVS = ["info","low","medium","high","critical"];
 const ID_SEV_CLR = {info:C.textSoft,low:C.green,medium:C.amber,high:"#ff9100",critical:C.red};
-const ID_PROVIDERS = ["local_symbolic_core","ollama","vllm_local","auto"];
+const ID_PROVIDERS = ["local_symbolic_core","ollama","vllm_local","lm_studio","auto"];
+const ID_MODEL_PROVIDERS = new Set(["ollama","vllm_local","lm_studio"]);
 
 const IdBadge = ({children,color=C.accent}) => <Badge color={color}>{children}</Badge>;
 
@@ -2905,6 +2908,15 @@ function IdentityTab() {
   const [ql,setQl] = useState(""); // queue lane
   const [qi,setQi] = useState([]); // queue items
   const [prov,setProv] = useState(null);
+  const [provErr,setProvErr] = useState("");
+  const [providerModel,setProviderModel] = useState("");
+  const [runtimeRoles,setRuntimeRoles] = useState(null);
+  const [reviewMode,setReviewMode] = useState("research");
+  const [reviewQueue,setReviewQueue] = useState(null);
+  const [reviewPending,setReviewPending] = useState(false);
+  const [reviewErr,setReviewErr] = useState("");
+  const [rolesPending,setRolesPending] = useState(false);
+  const [rolesErr,setRolesErr] = useState("");
   const [oHealth,setOHealth] = useState(null);
   const [oModels,setOModels] = useState([]);
   const [pullN,setPullN] = useState("");
@@ -2927,7 +2939,7 @@ function IdentityTab() {
       setQi((await qcGet(path)).items||[]);
     } catch(e){setErr(e.message);}
   },[qt,ql]);
-  const loadProv = useCallback(async()=>{try{setProv(await qcGet("/api/identity/provider-status"));}catch{}}, []);
+  const loadProv = useCallback(async()=>{try{const data=await qcGet("/api/identity/provider-status");setProv(data);setProvErr("");setProviderModel(current=>current||data?.current?.model||"");}catch(e){setProv(null);setProvErr("Provider status unavailable. No effective inference model verified.");}}, []);
   const loadMissions = useCallback(async()=>{try{setMissions((await qcGet("/api/identity/missions")).items||[]);}catch(e){setErr(e.message);}}, []);
 
   useEffect(()=>{loadPs();loadProv();loadMissions();},[loadPs,loadProv,loadMissions]);
@@ -2940,7 +2952,11 @@ function IdentityTab() {
       await qcPost(`${pfx}/${id}/${action}`,{},adminKey);await loadQ();await loadPs();
     }catch(e){setErr(e.message);}finally{setBusy(false);}
   };
-  const switchProv = async(p)=>{setBusy(true);try{await qcPost("/api/identity/provider-status",{provider:p},adminKey);await loadProv();}catch(e){setErr(e.message);}finally{setBusy(false);}};
+  const switchProv = async(p)=>{if(!adminKey){setErr("Admin key required");return;}const model=providerModel.trim();if(ID_MODEL_PROVIDERS.has(p)&&!model){setErr("Enter the exact installed model name before selecting a local model provider.");return;}setBusy(true);setErr("");try{await qcPost("/api/identity/provider-status",{provider:p,...(ID_MODEL_PROVIDERS.has(p)?{model}: {})},adminKey);await loadProv();}catch(e){setErr(e.message);}finally{setBusy(false);}};
+  const loadRoles = async()=>{setRolesPending(true);setRolesErr("");setRuntimeRoles(null);try{const r=await qcGet("/api/training/specialists");if(!r||!Array.isArray(r.specialists))throw new Error("Invalid specialist status.");setRuntimeRoles(r.specialists);}catch(e){setRolesErr("Runtime specialist status unavailable. No specialist execution verified.");}finally{setRolesPending(false);}};
+  const loadReviewContext = async(mode=reviewMode)=>{if(!adminKey){setReviewErr("Admin key required");return;}setReviewPending(true);setReviewErr("");setReviewQueue(null);try{setReviewQueue(await qcGet(`/api/identity/approved-context/reviewable?mode=${encodeURIComponent(mode)}`,adminKey));}catch(e){setReviewErr(e.message);}finally{setReviewPending(false);}};
+  const reviewContext = async(body)=>{if(!adminKey)return;setReviewPending(true);setReviewErr("");try{await qcPost("/api/identity/approved-context/review",{...body,mode:reviewMode},adminKey);await loadReviewContext();}catch(e){setReviewErr(e.message);}finally{setReviewPending(false);}};
+  const revokeContext = async(id)=>{if(!adminKey)return;setReviewPending(true);setReviewErr("");try{await qcPost(`/api/identity/approved-context/${encodeURIComponent(id)}/revoke`,{},adminKey);await loadReviewContext();}catch(e){setReviewErr(e.message);}finally{setReviewPending(false);}};
   const checkOllama = async()=>{try{const[h,m]=await Promise.all([qcGet("/api/identity/ollama/health"),qcGet("/api/identity/ollama/models")]);setOHealth(h);setOModels(m.models||[]);}catch(e){setErr(e.message);}};
   const doPull = async()=>{if(!pullN.trim())return;setBusy(true);setPullM("Pulling…");try{const d=await qcPost("/api/identity/ollama/pull",{model:pullN.trim()},adminKey);setPullM(d.ok?`✓ ${d.model}`:`✗ ${d.error}`);if(d.ok){setPullN("");checkOllama();}}catch(e){setPullM("");setErr(e.message);}finally{setBusy(false);}};
   const doLearn = async()=>{setBusy(true);setLr(null);try{setLr(await qcPost("/api/identity/learning/cycle/run",{},adminKey)); await loadPs(); await loadQ();}catch(e){setErr(e.message);}finally{setBusy(false);}};
@@ -2954,7 +2970,7 @@ function IdentityTab() {
   const sbtn = (on,clr=C.accent)=>({padding:"5px 12px",borderRadius:5,border:`1px solid ${on?clr+"50":C.border}`,background:on?`${clr}12`:"transparent",color:on?clr:C.textSoft,fontSize:10,fontWeight:600,cursor:"pointer",fontFamily:FONT});
   const abtn = (clr=C.accent,dis)=>({padding:"6px 14px",borderRadius:6,border:"none",background:dis?C.textDim:clr,color:"#fff",fontSize:11,fontWeight:600,cursor:dis?"not-allowed":"pointer",fontFamily:FONT,opacity:dis?0.4:1});
 
-  const SUBS = [{id:"state",label:"Persona",icon:"♛"},{id:"queue",label:"Approvals",icon:"📋"},{id:"missions",label:"Missions",icon:"🎯"},{id:"model",label:"Models",icon:"⚙"},{id:"learning",label:"Learning",icon:"🧬"}];
+  const SUBS = [{id:"state",label:"Persona",icon:"♛"},{id:"queue",label:"Approvals",icon:"📋"},{id:"context",label:"Reviewed Context",icon:"◆"},{id:"missions",label:"Missions",icon:"🎯"},{id:"model",label:"Models",icon:"⚙"},{id:"specialists",label:"Specialists",icon:"◎"},{id:"learning",label:"Learning",icon:"🧬"}];
 
   return (
     <div style={{display:"grid",gap:16}}>
@@ -3020,6 +3036,26 @@ function IdentityTab() {
               </div>
             ))}
           </div>
+        </Panel>
+      )}
+
+      {sub==="context"&&(
+        <Panel title="Reviewed Conversation Evidence" icon="◆" accent={C.cyan}>
+          <p style={{fontSize:11,color:C.textSoft,lineHeight:1.5}}>Explicitly review a verified, fresh public observation or a bounded presentation preference. Approved items enter only the selected conversation mode; personal memories and raw persona instructions do not become shared prompts.</p>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:10}}>
+            <select aria-label="Context review mode" disabled={reviewPending} value={reviewMode} onChange={e=>{setReviewMode(e.target.value);setReviewQueue(null);setReviewErr("");}} style={{...inp,width:140}}>{["research","lab","cyber"].map(mode=><option key={mode} value={mode}>{mode}</option>)}</select>
+            <button disabled={!adminKey||reviewPending} onClick={()=>loadReviewContext()} style={abtn(C.cyan,!adminKey||reviewPending)}>{reviewPending?"Checking…":"Load reviewable context"}</button>
+          </div>
+          {reviewErr&&<p role="alert" style={{fontSize:11,color:C.red}}>{reviewErr}</p>}
+          {reviewQueue?.mode===reviewMode&&<>
+            <div style={{fontSize:11,color:C.textSoft,marginBottom:6}}>Public observations (cache fetch time, not necessarily observation date)</div>
+            {(reviewQueue.reviewable_facts||[]).length===0&&<p style={{fontSize:11,color:C.textDim}}>No eligible fresh public observations in this mode.</p>}
+            {(reviewQueue.reviewable_facts||[]).map(f=><div key={f.cache_id} style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",padding:"7px 0",borderBottom:`1px solid ${C.border}`}}><code style={{fontSize:11,overflowWrap:"anywhere",color:C.text}}>{f.key}: {f.value}</code><span style={{fontSize:10,color:C.textSoft}}>{f.source_id} · {f.fetched_at}</span><button disabled={reviewPending} onClick={()=>reviewContext({kind:"public_fact",cache_id:f.cache_id,source_digest:f.source_digest})} style={abtn(C.green,reviewPending)}>Review & Approve</button></div>)}
+            <div style={{fontSize:11,color:C.textSoft,margin:"12px 0 6px"}}>Fixed presentation behaviors</div>
+            {(reviewQueue.behavior_options||[]).map(b=><div key={b.behavior} style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",padding:"6px 0"}}><span style={{fontSize:11,color:C.text}}>{b.description}</span><button disabled={reviewPending} onClick={()=>reviewContext({kind:"persona_behavior",behavior:b.behavior})} style={abtn(C.green,reviewPending)}>Approve</button></div>)}
+            <div style={{fontSize:11,color:C.textSoft,margin:"12px 0 6px"}}>Active reviewed projection</div>
+            {[...(reviewQueue.approved?.facts||[]),...(reviewQueue.approved?.persona_actions||[])].map(r=><div key={r.id} style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",padding:"6px 0"}}><span style={{fontSize:11,color:C.text,overflowWrap:"anywhere"}}>{r.key||r.behavior}</span><code style={{fontSize:10,color:C.textDim}}>{r.review_digest?.slice(0,12)}</code><button disabled={reviewPending} onClick={()=>revokeContext(r.id)} style={abtn(C.red,reviewPending)}>Revoke</button></div>)}
+          </>}
         </Panel>
       )}
 
@@ -3100,13 +3136,19 @@ function IdentityTab() {
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:16}}>
           <Panel title="Provider" icon="⚙" accent={C.cyan}>
             {prov?.current&&<div style={{display:"flex",flexDirection:"column",gap:4,marginBottom:10}}>
-              <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Active</span><code style={{fontFamily:MONO,fontSize:11,color:C.text}}>{prov.current.provider}</code></div>
-              <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Ollama</span><PulseDot color={prov.ollama_reachable?C.green:C.textDim} size={6}/></div>
-              <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>vLLM</span><PulseDot color={prov.vllm_reachable?C.green:C.textDim} size={6}/></div>
+              <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Stored selection</span><code style={{fontFamily:MONO,fontSize:11,color:C.text}}>{prov.current.provider}</code></div>
+              <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Stored model</span><code style={{fontFamily:MONO,fontSize:11,color:C.text}}>{prov.current.model||"Not selected"}</code></div>
+              {prov.routing&&<><div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Resolved route</span><code style={{fontFamily:MONO,fontSize:11,color:C.text}}>{prov.routing.resolved_provider||"Unavailable"}</code></div><div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Resolved model</span><code style={{fontFamily:MONO,fontSize:11,color:C.text}}>{prov.routing.resolved_model||"None"}</code></div><div role="status" style={{fontSize:10,color:C.textSoft}}>{prov.routing.reason}</div></>}
+              <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Ollama health</span><PulseDot color={prov.ollama_reachable?C.green:C.textDim} size={6}/></div>
+              <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>vLLM health</span><PulseDot color={prov.vllm_reachable?C.green:C.textDim} size={6}/></div>
+              {prov.available?.includes("lm_studio")&&<div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>LM Studio health</span><PulseDot color={prov.lm_studio_reachable?C.green:C.textDim} size={6}/></div>}
             </div>}
+            {provErr&&<p role="status" style={{fontSize:11,color:C.textSoft}}>{provErr}</p>}
+            <label style={{fontSize:11,color:C.textSoft,display:"block",marginBottom:6}}>Exact installed model name<input aria-label="Exact installed model name" value={providerModel} onChange={e=>setProviderModel(e.target.value)} placeholder="Model identifier" style={{...inp,marginTop:4}} /></label>
             <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
-              {ID_PROVIDERS.map(p=><button key={p} disabled={busy||prov?.current?.provider===p} onClick={()=>switchProv(p)} style={sbtn(prov?.current?.provider===p,C.cyan)}>{p.replace(/_/g," ")}</button>)}
+              {ID_PROVIDERS.filter(p=>prov?.available?.includes(p)).map(p=><button key={p} disabled={busy||!adminKey||(ID_MODEL_PROVIDERS.has(p)&&!providerModel.trim())} onClick={()=>switchProv(p)} style={sbtn(prov?.current?.provider===p,C.cyan)}>{p.replace(/_/g," ")}</button>)}
             </div>
+            <p style={{fontSize:10,color:C.textSoft,lineHeight:1.5}}>Stored configuration and server health are not inference proof. Each conversation response identifies the engine actually used. Local providers must be reachable from the QC backend itself.</p>
           </Panel>
           <Panel title="Ollama" icon="🧠" accent={C.cyan}>
             <div style={{display:"flex",gap:6,marginBottom:8}}>
@@ -3126,12 +3168,21 @@ function IdentityTab() {
         </div>
       )}
 
+      {sub==="specialists"&&(
+        <Panel title="Cognitive Specialist Runtime" icon="◎" accent={C.purple}>
+          <p style={{fontSize:11,color:C.textSoft,lineHeight:1.5}}>The twelve governance principles are separate from the callable runtime roles. Only the installed backend can report its registered capabilities.</p>
+          <button disabled={rolesPending} onClick={loadRoles} style={abtn(C.purple,rolesPending)}>{rolesPending?"Checking…":"Check runtime roles"}</button>
+          {rolesErr&&<p role="status" style={{fontSize:11,color:C.textSoft}}>{rolesErr}</p>}
+          {runtimeRoles&&<div style={{display:"grid",gap:6,marginTop:10}}>{runtimeRoles.map((role,i)=><div key={role.id||i} style={{display:"flex",flexWrap:"wrap",gap:8,alignItems:"center",padding:"8px 10px",background:C.surface,borderRadius:6,border:`1px solid ${C.border}`}}><span style={{fontSize:11,color:C.text}}>{role.name||role.id||"Role"}</span><Badge color={C.textSoft}>{role.runtime_status||role.status||"Unverified"}</Badge><span style={{fontSize:10,color:C.textSoft}}>{role.description||role.scope||""}</span></div>)}</div>}
+        </Panel>
+      )}
+
       {/* ── Learning Dock ── */}
       {sub==="learning"&&(
         <Panel title="Learning Dock — Biomimetic Cycle" icon="🧬" accent={C.magenta} glow>
           <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:12}}>
-            <button disabled={busy} onClick={doLearn} style={abtn(C.magenta,busy)}>{busy?"Running…":"Run Cycle"}</button>
-            <span style={{fontSize:10,color:C.textDim}}>Sense → Interpret → Propose</span>
+            <button disabled={busy} onClick={doLearn} style={abtn(C.magenta,busy)}>{busy?"Running…":"Run Proposal Cycle"}</button>
+            <span style={{fontSize:10,color:C.textDim}}>Sense → Interpret → Propose (metadata, not neural training)</span>
           </div>
           {lr&&(
             <div style={{display:"flex",flexDirection:"column",gap:8}}>
@@ -3152,7 +3203,7 @@ function IdentityTab() {
               </div>
             </div>
           )}
-          {!lr&&!err&&<span style={{fontSize:11,color:C.textDim}}>Trigger a cycle to sense, interpret, and propose.</span>}
+          {!lr&&!err&&<span style={{fontSize:11,color:C.textDim}}>Trigger a reviewed proposal cycle. This does not train or promote a model.</span>}
         </Panel>
       )}
     </div>

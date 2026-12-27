@@ -145,11 +145,16 @@ def provider_status():
 @identity_bp.post("/provider-status")
 @require_admin
 def set_provider():
-    payload = request.get_json(silent=True) or {}
-    provider = str(payload.get("provider", "")).strip()
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or not isinstance(payload.get("provider"), str):
+        return jsonify({"error": "A provider selection object is required"}), 400
+    provider = payload["provider"].strip()
     model = payload.get("model")
     from modules.identity.provider import set_provider as sp
-    return jsonify(sp(_db(), provider, model))
+    try:
+        return jsonify(sp(_db(), provider, model))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
 
 @identity_bp.get("/ollama/health")

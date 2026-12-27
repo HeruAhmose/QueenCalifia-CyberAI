@@ -28,7 +28,7 @@ export default function LearningDock({ adminKey }) {
       <div className="ld-head">
         <h2 className="ld-title">🧬 Learning Dock</h2>
         <button className="ld-run-btn" disabled={busy || !adminKey}
-          onClick={runCycle}>{busy ? "Running…" : "Run Cycle"}</button>
+          onClick={runCycle}>{busy ? "Running…" : "Run Proposal Cycle"}</button>
       </div>
 
       {result && (
@@ -53,7 +53,7 @@ export default function LearningDock({ adminKey }) {
         </div>
       )}
 
-      {!result && !err && <p className="muted">Trigger a cycle to sense, interpret, and propose.</p>}
+      {!result && !err && <p className="muted">Trigger a reviewed proposal cycle. It does not train or promote a model.</p>}
       {err && <div className="ld-error">{err}</div>}
     </div>
   );

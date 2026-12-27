@@ -34,3 +34,24 @@ def training_readiness():
     payload = run_readiness_checks(current_app)
     # Always 200 so harnesses can parse JSON; use ready_for_advanced_training boolean.
     return jsonify(payload), 200
+
+@training_bp.get("/specialists")
+@require_api_key
+def specialist_status():
+    """Static registered runtime roles, never a claim that an LLM is connected."""
+    from modules.conversation.specialists import specialist_catalog
+
+    roles = specialist_catalog()
+    for role in roles:
+        if role["id"] == "relation_deduction":
+            role["runtime_status"] = "offline callable; no reviewed relation feed"
+        elif role["available"]:
+            role["runtime_status"] = "bounded handler"
+        else:
+            role["runtime_status"] = "not qualified / unavailable"
+    return jsonify({
+        "schema_version": 1,
+        "specialists": roles,
+        "learning_artifact_lifecycle": "offline contract; no artifact mounted in live inference",
+        "qualification_scope": "Registered bounded handlers and explicit unavailable roles; no model or production qualification.",
+    }), 200

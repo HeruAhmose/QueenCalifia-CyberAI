@@ -45,6 +45,7 @@ PRIMARY_TABLES = (
     "identity_persona_rules",
     "identity_self_notes",
     "identity_provider",
+    "approved_context_reviews",
     "identity_missions",
     "identity_findings",
     "identity_remediation",
