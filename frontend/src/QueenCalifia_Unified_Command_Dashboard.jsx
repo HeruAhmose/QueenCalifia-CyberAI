@@ -1,13 +1,13 @@
 import { buildForecastInput, forecastSampleText, formatResearchPercent } from "./utils/researchForecast.mjs";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Cell, PieChart, Pie } from "recharts";
 import QueenCalifiaAvatar from "./components/QueenCalifiaAvatar.jsx";
 import { useSound } from "./contexts/SoundContext.jsx";
 import { normalizeRemediationPlan, enrichScanResultForUi } from "./utils/qcNormalize.js";
 import { getQcApiBase } from "./utils/qcApiBase.js";
 import { validateConversationConfig, submitConversationOnce } from "./utils/conversationResponse.mjs";
-import { boundedPercent } from "./utils/qcMetrics.js";
+import { boundedPercent, currentDashboardRequest, evaluateOverviewEvidence, overviewHeadline, unknownOverviewEvidence } from "./utils/qcMetrics.js";
 
 /*
  * QueenCalifia CyberAI — Unified Command Dashboard
@@ -585,7 +585,25 @@ function TelemetryHealthPanel({ t }) {
 
 // ─── OVERVIEW TAB ─────────────────────────────────────────────────────────
 
-function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape }) {
+function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape, overviewEvidence }) {
+  if (!overviewEvidence?.available) {
+    return (
+      <div style={{ display: "grid", gap: 16 }}>
+        <Panel title="Threat Posture" icon="◉" accent={C.textDim}>
+          <div role="status" data-testid="qc-posture-unavailable" style={{ padding: 16, color: C.textDim }}>
+            <div style={{ fontSize: 24, fontWeight: 700 }}>NOT EVALUATED</div>
+            <p>Current authenticated telemetry is unavailable, incomplete or stale. No threat score or all-clear conclusion can be drawn.</p>
+          </div>
+        </Panel>
+        <Panel title="Current Operational Snapshot" icon="📊" accent={C.textDim}>
+          <div style={{ padding: 16, color: C.textDim }}>UNKNOWN — waiting for meaningful, complete current observations.</div>
+        </Panel>
+        <Panel title="Mesh Health" icon="◉" accent={C.textDim}>
+          <div style={{ padding: 16, color: C.textDim }}>UNKNOWN — unavailable evidence is not a zero finding.</div>
+        </Panel>
+      </div>
+    );
+  }
   const topPreds = predictions.slice(0, 3);
   const criticalIncidents = incidents.filter(i => i.severity === "CRITICAL").length;
   const highPreds = predictions.filter(p => p.confidence > 0.7).length;
@@ -594,16 +612,10 @@ function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape }) 
     boundedPercent(mesh.topology.active_nodes, mesh.topology.total_nodes)
   );
 
-  // Threat posture score: 0-100 (lower is better)
-  const postureScore = Math.round(
-    100 - (
-      mesh.threat_posture.active_attack_chains * 15 +
-      criticalIncidents * 10 +
-      highPreds * 8
-    )
-  );
-  const postureColor = postureScore >= 80 ? C.green : postureScore >= 50 ? C.amber : C.red;
-  const postureLabel = postureScore >= 80 ? "SECURE" : postureScore >= 50 ? "ELEVATED" : "CRITICAL";
+  // Scoped score from verified observations only, not a guarantee of safety.
+  const postureScore = overviewEvidence.score;
+  const postureColor = C[overviewEvidence.tone] || C.textDim;
+  const postureLabel = overviewEvidence.label;
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
@@ -625,6 +637,9 @@ function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape }) 
                 <div style={{ fontSize: 32, fontWeight: 800, fontFamily: MONO, color: postureColor, lineHeight: 1 }}>{postureScore}</div>
                 <div style={{ fontSize: 9, fontWeight: 700, color: postureColor, letterSpacing: 1.5 }}>{postureLabel}</div>
               </div>
+            </div>
+            <div style={{ fontSize: 10, color: C.textDim, textAlign: "center" }}>
+              Score reflects returned observations only; not a security guarantee.
             </div>
             <div style={{ display: "flex", gap: 16, marginTop: 4 }}>
               <Stat label="Attack Chains" value={mesh.threat_posture.active_attack_chains} color={mesh.threat_posture.active_attack_chains > 0 ? C.red : C.green} small />
@@ -2328,10 +2343,14 @@ const humanizeMetricKey = (value) =>
 
 const clampPercent = (value) => Math.max(0, Math.min(100, Number(value) || 0));
 
-const adaptMesh = (payload) => payload?.data || EMPTY_MESH;
+const adaptMesh = (payload) => {
+  const value = payload?.data;
+  return value?.topology && value?.threat_posture && value?.statistics ? value : EMPTY_MESH;
+};
 
 const adaptPredictions = (payload) =>
-  Array.isArray(payload?.predictions) ? payload.predictions : [];
+  Array.isArray(payload?.predictions) && payload.predictions.every((item) => item && typeof item === "object")
+    ? payload.predictions : [];
 
 const adaptPredictorStatus = (payload) => ({
   ...EMPTY_PREDICTOR_STATUS,
@@ -2548,7 +2567,7 @@ function QCConsoleTab() {
         if (welcome) setMsgs(current => current.length ? current : [{id:"w",role:"assistant",text:welcome}]);
       }catch{
         if (!active) return;
-        setConfigError("Configuration unavailable. You may still try sending a message.");
+        setConfigError("Configuration unavailable. Live capability is not verified; connect and check the backend before relying on this console.");
       }finally{
         if (active) setConfigPending(false);
       }
@@ -3838,8 +3857,13 @@ export default function QueenCalifiaCommandDashboard() {
     iocs: [],
   }));
   const [liveDataErrors, setLiveDataErrors] = useState([]);
+  const [overviewEvidence, setOverviewEvidence] = useState(() => unknownOverviewEvidence());
+  const overviewRequestRef = useRef(0);
 
   const loadLiveData = useCallback(async () => {
+    const requestId = ++overviewRequestRef.current;
+    const requestedAuth = loadStoredDashboardAuth();
+    setOverviewEvidence(unknownOverviewEvidence());
     const results = await Promise.allSettled([
       qcGet("/api/mesh/status"),
       qcGet("/api/v1/predictor/predictions"),
@@ -3854,6 +3878,9 @@ export default function QueenCalifiaCommandDashboard() {
       qcGet("/api/v1/telemetry/advanced/health"),
       qcGet("/api/iocs"),
     ]);
+
+    // Ignore late results from an older refresh or before credentials were revoked/replaced.
+    if (!currentDashboardRequest(requestId, overviewRequestRef.current, requestedAuth, loadStoredDashboardAuth())) return;
 
     const errors = results
       .filter((item) => item.status === "rejected")
@@ -3874,11 +3901,24 @@ export default function QueenCalifiaCommandDashboard() {
       iocsRes,
     ] = results.map((item) => (item.status === "fulfilled" ? item.value : null));
 
-    setLiveData({
+    const evidence = evaluateOverviewEvidence({
+      authorized: Boolean(requestedAuth.apiKey),
+      allRequestsFulfilled: results.every((item) => item.status === "fulfilled"),
+      meshResponse: meshRes,
+      predictionsResponse: predictionsRes,
+      incidentsResponse: incidentsRes,
+      predictorStatusResponse: predictorStatusRes,
+      telemetryStatusResponse: telemetryStatusRes,
+    });
+
+    // Malformed successful HTTP bodies are not a valid evaluation. Keep the dashboard usable
+    // and retain only the scoped positive incident count in the headline when available.
+    try {
+      setLiveData({
       mesh: adaptMesh(meshRes),
       predictions: adaptPredictions(predictionsRes),
       predictorStatus: adaptPredictorStatus(predictorStatusRes),
-      incidents: Array.isArray(incidentsRes?.data) ? incidentsRes.data.map(adaptIncidentSummary) : [],
+      incidents: evidence.criticalCount !== null ? incidentsRes.data.map(adaptIncidentSummary) : [],
       landscape: adaptLandscape(landscapeRes),
       telemetry: adaptTelemetry({
         status: telemetryStatusRes,
@@ -3889,8 +3929,22 @@ export default function QueenCalifiaCommandDashboard() {
         health: telemetryHealthRes,
       }),
       iocs: Array.isArray(iocsRes?.data) ? iocsRes.data : [],
-    });
-    setLiveDataErrors(errors);
+      });
+      setOverviewEvidence(evidence);
+      setLiveDataErrors(errors);
+    } catch {
+      setLiveData({
+        mesh: EMPTY_MESH,
+        predictions: [],
+        predictorStatus: EMPTY_PREDICTOR_STATUS,
+        incidents: [],
+        landscape: [],
+        telemetry: EMPTY_TELEMETRY,
+        iocs: [],
+      });
+      setOverviewEvidence(unknownOverviewEvidence(evidence.criticalCount));
+      setLiveDataErrors([...errors, "Backend returned incomplete or malformed data."]);
+    }
   }, []);
 
   useEffect(() => {
@@ -3909,8 +3963,10 @@ export default function QueenCalifiaCommandDashboard() {
     [mesh, predictions, incidents, predictorStatus, telemetryData]
   );
 
-  const critCount = incidents.filter(i => i.severity === "CRITICAL").length;
-  const highPreds = predictions.filter(p => p.confidence > 0.7).length;
+  const headline = overviewHeadline(overviewEvidence);
+  const headlineColor = headline.tone === "red" ? C.red : C.textDim;
+  const critCount = overviewEvidence.criticalCount ?? 0;
+  const highPreds = overviewEvidence.available ? predictions.filter(p => p.confidence > 0.7).length : 0;
   const avatarHeaderMeta = {
     idle: { label: "Sentinel Mode", accent: C.amber, aura: "rgba(245,158,11,0.16)" },
     active: { label: "Defense Active", accent: C.cyan, aura: "rgba(6,182,212,0.16)" },
@@ -3941,8 +3997,11 @@ export default function QueenCalifiaCommandDashboard() {
     setWizardMode(false);
   }, [play]);
 
-  const authConfigured = Boolean(authForm.apiKey);
+  const authConfigured = Boolean(loadStoredDashboardAuth().apiKey);
+  const backendReady = authConfigured && overviewEvidence.available && liveDataErrors.length === 0;
   const saveAuth = useCallback(async () => {
+    ++overviewRequestRef.current;
+    setOverviewEvidence(unknownOverviewEvidence());
     saveStoredDashboardAuth(authForm);
     setAuthSavedAt(Date.now());
     play("button_click");
@@ -3951,6 +4010,8 @@ export default function QueenCalifiaCommandDashboard() {
 
   const clearAuth = useCallback(() => {
     const cleared = { apiKey: "", adminKey: "" };
+    ++overviewRequestRef.current;
+    setOverviewEvidence(unknownOverviewEvidence());
     setAuthForm(cleared);
     saveStoredDashboardAuth(cleared);
     setAuthSavedAt(Date.now());
@@ -3966,10 +4027,26 @@ export default function QueenCalifiaCommandDashboard() {
     ? "Connect the live backend with your API key to unlock protected routes."
     : liveDataErrors.length > 0
       ? "Live backend requests are failing or partially degraded. Review auth and backend health below."
-      : "Live backend connected.";
+      : !backendReady
+        ? "Awaiting complete and meaningful current authenticated observations."
+        : "Live backend observations available.";
 
   const renderActiveTab = () => {
-    if (activeTab === "overview") return <OverviewTab mesh={mesh} predictions={predictions} incidents={incidents} snapshotData={snapshotData} landscape={landscape} />;
+    const livePanelNames = {
+      predictor: "Zero-Day Predictor", telemetry: "Advanced Telemetry",
+      mesh: "Security Mesh", incidents: "Incidents",
+    };
+    if (livePanelNames[activeTab] && !overviewEvidence.available) {
+      return (
+        <Panel title={livePanelNames[activeTab]} icon="◉" accent={C.textDim}>
+          <div data-testid="qc-data-unavailable" role="status" style={{ padding: 16, color: C.textDim }}>
+            <strong>NOT EVALUATED</strong>
+            <p>Current authenticated data is unavailable, incomplete or stale. Empty placeholders are not observed zero findings.</p>
+          </div>
+        </Panel>
+      );
+    }
+    if (activeTab === "overview") return <OverviewTab mesh={mesh} predictions={predictions} incidents={incidents} snapshotData={snapshotData} landscape={landscape} overviewEvidence={overviewEvidence} />;
     if (activeTab === "predictor" && expertMode) return <PredictorTab predictions={predictions} predictorStatus={predictorStatus} />;
     if (activeTab === "telemetry" && expertMode) return <TelemetryTab telemetry={telemetryData} />;
     if (activeTab === "mesh" && expertMode) return <MeshTab mesh={mesh} iocs={iocs} />;
@@ -3979,7 +4056,7 @@ export default function QueenCalifiaCommandDashboard() {
     if (activeTab === "research" && expertMode) return <ResearchLabTab />;
     if (activeTab === "identity" && expertMode) return <IdentityTab />;
     if (activeTab === "devops" && expertMode) return <DevOpsTab />;
-    return <OverviewTab mesh={mesh} predictions={predictions} incidents={incidents} snapshotData={snapshotData} landscape={landscape} />;
+    return <OverviewTab mesh={mesh} predictions={predictions} incidents={incidents} snapshotData={snapshotData} landscape={landscape} overviewEvidence={overviewEvidence} />;
   };
 
   // ── Guided Wizard ──────────────────────────────────────────────
@@ -4122,18 +4199,18 @@ export default function QueenCalifiaCommandDashboard() {
             onClick={() => setShowAuthPanel(v => !v)}
             style={{
               padding: isNarrow ? "10px 14px" : "6px 12px",
-              background: !authConfigured || liveDataErrors.length > 0 ? `${C.red}10` : `${C.green}12`,
-              border: `1px solid ${!authConfigured || liveDataErrors.length > 0 ? C.red + "35" : C.green + "40"}`,
+              background: !backendReady ? `${C.red}10` : `${C.green}12`,
+              border: `1px solid ${!backendReady ? C.red + "35" : C.green + "40"}`,
               borderRadius: 999,
               cursor: "pointer",
               fontSize: isNarrow ? 11 : 10,
               fontWeight: 700,
               fontFamily: MONO,
-              color: !authConfigured || liveDataErrors.length > 0 ? C.red : C.green,
+              color: !backendReady ? C.red : C.green,
               letterSpacing: "0.08em",
             }}
           >
-            {!authConfigured ? "CONNECT BACKEND" : liveDataErrors.length > 0 ? "CHECK BACKEND" : "AUTH READY"}
+            {!authConfigured ? "CONNECT BACKEND" : !backendReady ? "AWAITING VERIFIED DATA" : "OBSERVATIONS READY"}
           </button>
           {/* Wizard launcher */}
           <button onClick={openWizard} style={{
@@ -4153,9 +4230,9 @@ export default function QueenCalifiaCommandDashboard() {
           }}>{expertMode ? "🔬 Expert" : "👤 Simple"}</button>
 
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <PulseDot color={critCount > 0 ? C.red : C.green} />
-            <span style={{ fontSize: 11, color: critCount > 0 ? C.red : C.green, fontFamily: MONO }}>
-              {critCount > 0 ? `${critCount} CRITICAL` : "ALL CLEAR"}
+            <PulseDot color={headlineColor} />
+            <span data-testid="qc-posture-headline" role="status" style={{ fontSize: 11, color: headlineColor, fontFamily: MONO }}>
+              {headline.text}
             </span>
           </div>
           {expertMode && highPreds > 0 && (
@@ -4189,7 +4266,7 @@ export default function QueenCalifiaCommandDashboard() {
       <div style={{
         padding: isNarrow ? "12px 16px" : "12px 24px",
         borderBottom: `1px solid ${C.border}`,
-        background: !authConfigured || liveDataErrors.length > 0
+        background: !backendReady
           ? `linear-gradient(135deg, ${C.redGlow}, ${C.panel})`
           : `linear-gradient(135deg, ${C.greenGlow}, ${C.panel})`,
         position: "relative",
@@ -4197,8 +4274,8 @@ export default function QueenCalifiaCommandDashboard() {
       }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
           <div style={{ display: "grid", gap: 4 }}>
-            <div style={{ fontSize: 10, color: !authConfigured || liveDataErrors.length > 0 ? C.red : C.green, fontFamily: MONO, letterSpacing: "0.12em", textTransform: "uppercase" }}>
-              {!authConfigured ? "Backend auth required" : liveDataErrors.length > 0 ? "Backend needs attention" : "Backend live"}
+            <div style={{ fontSize: 10, color: !backendReady ? C.red : C.green, fontFamily: MONO, letterSpacing: "0.12em", textTransform: "uppercase" }}>
+              {!authConfigured ? "Backend auth required" : !backendReady ? "Backend data not evaluated" : "Backend observations available"}
             </div>
             <div style={{ fontSize: isNarrow ? 12 : 13, color: C.text }}>
               {authPrompt}
@@ -4363,7 +4440,7 @@ export default function QueenCalifiaCommandDashboard() {
             {item.id === "predictor" && highPreds > 0 && (
               <span style={{ width: 16, height: 16, borderRadius: "50%", background: C.purple, color: "#fff", fontSize: 9, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{highPreds}</span>
             )}
-            {item.id === "telemetry" && telemetryData.beacons.length > 0 && (
+            {item.id === "telemetry" && overviewEvidence.available && telemetryData.beacons.length > 0 && (
               <span style={{ width: 16, height: 16, borderRadius: "50%", background: C.cyan, color: "#fff", fontSize: 9, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{telemetryData.beacons.length}</span>
             )}
             {item.id === "incidents" && critCount > 0 && (
@@ -4378,29 +4455,28 @@ export default function QueenCalifiaCommandDashboard() {
         <section className="qc-register">
           <img src={import.meta.env.BASE_URL+"studio/"+(activeTab==="overview"?"ridge":"vow")+"-uhd.webp"} alt="" />
           <div><small>Queen Califia · {activeTab}</small>
-            <h2>{!authConfigured ? "Awaiting credentials" : liveDataErrors.length ? "Incomplete signal" : "Command record"}</h2>
+            <h2>{!authConfigured ? "Awaiting credentials" : !backendReady ? "Not evaluated" : "Command record"}</h2>
             <a href="?classroom=1">Train locally →</a> &nbsp; <a href="?qc_training=1">Training records →</a></div>
         </section>
         {liveDataErrors.length > 0 && (
           <div style={{ marginBottom: 16, padding: "10px 12px", background: C.amberDim, border: `1px solid ${C.amber}35`, borderRadius: 10, fontSize: 11, color: C.text }}>
-            Live dashboard data is partially degraded. The UI is showing only backend-fed values that were available on this refresh; some engines may require auth, runtime input, or additional telemetry before their panels populate.
+            Live dashboard data is partially degraded. Missing or incomplete observations are not evaluated; some engines may require auth, runtime input, or additional telemetry before their panels populate.
           </div>
         )}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={`${expertMode ? "expert" : "simple"}:${activeTab}`}
-            role="tabpanel"
-            id={`tabpanel-${activeTab}`}
-            aria-labelledby={`tab-${activeTab}`}
-            tabIndex={0}
-            initial={{ opacity: 0, y: 10, filter: "blur(8px)" }}
-            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            exit={{ opacity: 0, y: -8, filter: "blur(8px)" }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-          >
-            {renderActiveTab()}
-          </motion.div>
-        </AnimatePresence>
+        {/* Keyed active panel replaces the previous panel immediately. Do not leave an
+            exiting protected/old panel mounted after aria-selected has changed. */}
+        <motion.div
+          key={`${expertMode ? "expert" : "simple"}:${activeTab}`}
+          role="tabpanel"
+          id={`tabpanel-${activeTab}`}
+          aria-labelledby={`tab-${activeTab}`}
+          tabIndex={0}
+          initial={{ opacity: 0, y: 10, filter: "blur(8px)" }}
+          animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+          transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+        >
+          {renderActiveTab()}
+        </motion.div>
       </main>
 
       {/* Footer */}
@@ -4410,13 +4486,13 @@ export default function QueenCalifiaCommandDashboard() {
         background: C.panel,
       }}>
         <div style={{ fontSize: 9, color: C.textDim, fontFamily: MONO }}>
-          TAMERIAN MATERIALS / QUEENCALIFIA-CYBERAI v4.2.1 — {expertMode ? "LIVE DATA MODE" : "SCANNER MODE"}
+          TAMERIAN MATERIALS / QUEENCALIFIA-CYBERAI v4.2.1 — {expertMode ? (backendReady ? "LIVE DATA MODE" : "EXPERT PREVIEW · NOT EVALUATED") : "SCANNER MODE"}
         </div>
         <div style={{ display: "flex", gap: 12, fontSize: 9, color: C.textDim, fontFamily: MONO }}>
-          <span>Mesh: <span style={{ color: mesh.topology.total_nodes > 0 ? C.green : C.amber }}>{mesh.topology.total_nodes > 0 ? "LIVE" : "NO DATA"}</span></span>
-          {expertMode && <span>Predictor: <span style={{ color: predictorStatus.timestamp ? C.purple : C.amber }}>{predictorStatus.timestamp ? "LIVE" : "IDLE"}</span></span>}
-          {expertMode && <span>Telemetry: <span style={{ color: telemetryData.timestamp ? C.cyan : C.amber }}>{telemetryData.timestamp ? "LIVE" : "NO DATA"}</span></span>}
-          <span>Nodes: <span style={{ color: C.green }}>{mesh.topology.active_nodes}/{mesh.topology.total_nodes}</span></span>
+          <span>Mesh: <span style={{ color: backendReady ? C.green : C.textDim }}>{backendReady ? "OBSERVED" : "UNKNOWN"}</span></span>
+          {expertMode && <span>Predictor: <span style={{ color: backendReady ? C.purple : C.textDim }}>{backendReady ? "OBSERVED" : "UNKNOWN"}</span></span>}
+          {expertMode && <span>Telemetry: <span style={{ color: backendReady ? C.cyan : C.textDim }}>{backendReady ? "OBSERVED" : "UNKNOWN"}</span></span>}
+          <span>Nodes: <span style={{ color: backendReady ? C.green : C.textDim }}>{backendReady ? `${mesh.topology.active_nodes}/${mesh.topology.total_nodes}` : "UNKNOWN"}</span></span>
         </div>
       </footer>
     </div>
