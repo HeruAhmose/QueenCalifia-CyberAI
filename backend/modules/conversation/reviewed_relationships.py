@@ -19,7 +19,7 @@ from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
-from .specialists import ReviewedFact, SpecialistError, _validate_evidence, try_specialist_reply
+from .specialists import ReviewedFact, SpecialistError, _validate_evidence, try_specialist_reply, _small_text, _key
 
 MAX_BUNDLE_BYTES = 256 * 1024
 MAX_RECORDS = 128
@@ -54,8 +54,21 @@ def _json(raw):
 
 
 def _record(row, now):
-    if not isinstance(row, dict) or set(row) != _RECORD_KEYS:
+    alias_keys = {"subject_identity", "subject_aliases", "alias_evidence_sha256"}
+    if not isinstance(row, dict) or set(row) not in (_RECORD_KEYS, _RECORD_KEYS | alias_keys):
         raise ValueError("invalid reviewed relation record")
+    alias_binding = {}
+    if alias_keys <= set(row):
+        ident, aliases, digest = row["subject_identity"], row["subject_aliases"], row["alias_evidence_sha256"]
+        if (not isinstance(ident, str) or not re.fullmatch(r"Q[1-9][0-9]{0,15}", ident)
+                or row["source_url"] != "https://www.wikidata.org/wiki/" + ident
+                or not isinstance(digest, str) or not _SHA.fullmatch(digest)
+                or not isinstance(aliases, list) or len(aliases)>16
+                or not all(_small_text(a) for a in aliases)
+                or len({_key(a) for a in aliases}) != len(aliases)):
+            raise ValueError("invalid independently reviewed public entity alias binding")
+        # Exact bundle pin plus existing admin review binds aliases, not model inference.
+        alias_binding = {"subject_identity":ident,"subject_aliases":aliases,"alias_evidence_sha256":digest}
     if row["approved"] is not True or row["scope"] != "public_nonpersonal":
         raise ValueError("review or public scope missing")
     if not isinstance(row["reviewed_by"], str) or not _ID.fullmatch(row["reviewed_by"]):
@@ -84,7 +97,7 @@ def _record(row, now):
     provenance = {"record_id": fact.record_id, "source_id": fact.source_id,
                   "source_url": url, "source_sha256": digest,
                   "evidence_start": start, "evidence_end": end,
-                  "reviewed_at": row["reviewed_at"], "expires_at": row["expires_at"]}
+                  "reviewed_at": row["reviewed_at"], "expires_at": row["expires_at"], **alias_binding}
     return fact, provenance
 
 
@@ -189,6 +202,45 @@ def load_reviewed_relationships(db_path, mode):
         return tuple(current[ident] for ident in approved), approved
     except Exception:
         return (), {}
+
+def load_neural_source_snapshot(db_path, mode):
+    """Private model input only: reviewed source spans, never a public projection.
+    Rebind exact bundle bytes and every approved review before using source text.
+    """
+    facts, sources = load_reviewed_relationships(db_path, mode)
+    if not facts:
+        return (), {}, {}
+    try:
+        pin = os.environ.get("QC_REVIEWED_RELATION_SHA256")
+        path = _bundle_path(os.environ.get("QC_REVIEWED_RELATION_BUNDLE"))
+        if path is None or path.is_symlink() or not path.is_file():
+            return (), {}, {}
+        with path.open("rb") as stream:
+            raw = stream.read(MAX_BUNDLE_BYTES+1)
+        if len(raw)>MAX_BUNDLE_BYTES or not isinstance(pin,str) or not compare_digest(sha256(raw).hexdigest(),pin):
+            return (), {}, {}
+        doc = _json(raw)
+        if doc.get("mode") != mode or doc.get("schema") != "qc-reviewed-relations-v1":
+            return (), {}, {}
+        active = {f.record_id:f for f in facts}
+        spans = {}
+        for record in doc["records"]:
+            ident=record["record_id"]
+            if ident not in active:
+                continue
+            fact, provenance = _record(record, datetime.now(timezone.utc))
+            if fact != active[ident] or sources[ident]["bundle_sha256"] != pin or provenance["source_sha256"] != sources[ident]["source_sha256"]:
+                return (), {}, {}
+            spans[ident] = record["source_text"][record["evidence_start"]:record["evidence_end"]]
+        if set(spans) != set(active):
+            return (), {}, {}
+        # A revocation during reading invalidates the complete snapshot.
+        if load_reviewed_relationships(db_path,mode) != (facts,sources):
+            return (), {}, {}
+        return facts, sources, spans
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, UnicodeError, OverflowError, SpecialistError):
+        return (), {}, {}
+
 
 def add_relation_provenance(reply, sources):
     """Bind each existing graph proof record to its independently reviewed source.

@@ -91,6 +91,16 @@ except Exception:
 
     qc_mount_debug["errors"].append(traceback.format_exc())
 
+# Optional, explicit, private neural research mode. Normal service boot remains
+# dependency-free and the production qualification boundary cannot be bypassed.
+if os.getenv("QC_NEURAL_RESEARCH_SHADOW") == "1" and os.getenv("QC_PRODUCTION") != "1":
+    try:
+        from modules.conversation.neural_reasoning import install_neural_shadow
+        app.config["qc_neural_shadow_installed"] = install_neural_shadow(app)
+    except Exception:
+        # Never leak model file paths, provider details, or evidence.
+        app.config["qc_neural_shadow_installed"] = False
+
 app.config["qc_mount_debug"] = qc_mount_debug
 
 

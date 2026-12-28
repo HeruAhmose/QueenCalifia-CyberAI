@@ -1,0 +1,8 @@
+# Optional offline private research runtime; do not install in production image.
+# Use official CPU PyTorch wheel for CPU-only hosts.
+torch==2.5.1
+transformers==4.48.3
+tokenizers==0.21.4
+safetensors==0.5.3
+sentencepiece==0.2.0
+numpy==2.6.0
