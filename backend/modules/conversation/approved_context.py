@@ -109,13 +109,19 @@ def review_context(db_path, body):
             if body["source_digest"] != fact["source_digest"]:
                 raise ValueError("review must pin exact source digest")
             content = fact
+        elif body.get("kind") == "public_relation":
+            if set(body) != {"mode", "kind", "record_id", "bundle_sha256"} or mode == "cyber":
+                raise ValueError("invalid public relation review")
+            from .reviewed_relationships import reviewable_relation
+            content = reviewable_relation(mode, body["record_id"], body["bundle_sha256"])
         elif body.get("kind") == "persona_behavior":
             if set(body) != {"mode", "kind", "behavior"} or not isinstance(body["behavior"], str) or body["behavior"] not in BEHAVIORS:
                 raise ValueError("invalid persona behavior")
             content = {"behavior": body["behavior"]}
         else:
             raise ValueError("unknown review kind")
-        review_key = body["kind"] + ":" + (content["key"] if body["kind"] == "public_fact" else content["behavior"])
+        key_field = {"public_fact": "key", "public_relation": "record_id", "persona_behavior": "behavior"}[body["kind"]]
+        review_key = body["kind"] + ":" + content[key_field]
         current = conn.execute(
             "SELECT review_id,manifest_json,review_digest FROM approved_context_reviews "
             "WHERE mode=? AND review_key=? AND status='approved'", (mode, review_key)
@@ -171,7 +177,8 @@ def load_approved_context(db_path, mode):
         with get_db(db_path) as conn:
             rows = conn.execute(
                 "SELECT * FROM approved_context_reviews WHERE mode=? AND status='approved' "
-                "AND revoked_at IS NULL ORDER BY reviewed_at DESC,review_id DESC LIMIT ?",
+                "AND revoked_at IS NULL AND review_key NOT LIKE 'public_relation:%' "
+                "ORDER BY reviewed_at DESC,review_id DESC LIMIT ?",
                 (mode, MAX_RECORDS)
             ).fetchall()
             keys, behaviors = set(), set()
@@ -266,10 +273,23 @@ def reviewable_route():
                         break
                     except (ValueError, TypeError, KeyError, OverflowError):
                         continue
+    from .reviewed_relationships import load_reviewed_relationship_bundle, load_reviewed_relationships
+    relation_facts, relation_sources = load_reviewed_relationship_bundle(mode)
+    active_relationships, active_sources = load_reviewed_relationships(db_path, mode)
     return jsonify({
         "mode": mode,
         "reviewable_facts": facts,
+        "reviewable_relationships": [
+            {"record_id": f.record_id, "subject": f.subject, "relation": f.relation, "object": f.object,
+             **relation_sources[f.record_id]}
+            for f in relation_facts
+        ],
+        "approved_relationships": [
+            {"record_id": f.record_id, "subject": f.subject, "relation": f.relation, "object": f.object,
+             **active_sources[f.record_id]}
+            for f in active_relationships
+        ],
         "behavior_options": [{"behavior": key, "description": value} for key, value in sorted(BEHAVIORS.items())],
         "approved": load_approved_context(db_path, mode),
-        "scope": "bounded reviewed public cache observations and fixed presentation behaviors; no private identity text",
+        "scope": "bounded reviewed public cache observations, pinned public relations and fixed presentation behaviors; no private identity text",
     }), 200
