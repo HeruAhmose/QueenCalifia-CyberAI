@@ -19,3 +19,37 @@ The public instructional Twelve is distinct from the registered cognitive runtim
 ## Release boundary
 
 This change is a functional wiring improvement. General AI performance, independent evaluation/100% target and production readiness remain unqualified until evidence establishes them. The existing authorization gate, host recovery, UPS and independent encrypted off-host backup conditions remain intact. Public Pages can publish the UI independently of the dormant edge runtime.
+
+### Reviewed relationship projection (staged, default off)
+
+The previous secured conversation path forwarded numeric observations but never
+supplied the relational specialist's `evidence` parameter. That left an otherwise
+working graph unreachable. This change adds a bounded public-research/lab
+projection, with no default source bundle and no external requests.
+
+An authorized operator may provision an independently reviewed UTF-8 JSON bundle
+with schema `qc-reviewed-relations-v1`, exactly one mode (`research` or `lab`),
+and up to 128 records. The server configuration pins its exact whole-file SHA-256
+using `QC_REVIEWED_RELATION_BUNDLE` (absolute local path) and
+`QC_REVIEWED_RELATION_SHA256`. Each record binds a record ID, source ID, typed
+subject/relation/object, public HTTPS citation, exact bounded source snapshot and
+SHA-256, nonempty evidence span offsets, reviewer, UTC review time and expiry,
+`approved: true`, and `scope: public_nonpersonal`. Operator/source review remains
+an independent responsibility; a hash alone does not establish truth. The bundle
+cannot be supplied through chat. No source is fetched by this mechanism.
+
+The existing admin review endpoint independently approves a specific record using
+`{"kind":"public_relation","mode":"research","record_id":"...","bundle_sha256":"..."}`.
+No request-supplied relationship text or source data is accepted. The existing
+revocation endpoint removes a record; previously revoked records do not
+automatically reactivate. Bundle bytes, record digests, review digests, scope,
+timestamps, uniqueness, graph conflicts and source receipts are rechecked.
+Admin reviewable metadata omits source bodies. Numeric and persona projections
+remain separate. Missing, changed, expired, or malformed bundle/review data hold.
+
+The existing typed `Evidence path:` chat entry point now feeds the original proof
+engine from this projection. The optional private `verify_semantic_proposal`
+adapter checks a reader's question-bound typed proposal against the same evidence.
+It verifies the *conditional path*, never that its interpretation of the English
+question is correct. It is not an activation of an unqualified neural reader,
+and does not change the existing 100% model qualification gate.

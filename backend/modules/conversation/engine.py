@@ -940,7 +940,16 @@ def process_message(db_path, message, user_id, session_id, mode="cyber", *, forc
     approved = {"facts": [], "persona_actions": []} if force_local else load_approved_context(db_path, mode)
     # These handlers accept only strict typed arithmetic or explicitly requested,
     # server-reviewed public evidence. A guard must never dispatch specialists.
-    specialist = None if force_local else try_specialist_reply(message, approved_facts=approved["facts"])
+    from .reviewed_relationships import load_reviewed_relationships, add_relation_provenance
+    # The graph receives only an operator-reviewed local projection. The numeric
+    # cache alone was previously passed to this entry point, leaving relation
+    # paths unreachable. Never derive trusted facts from the request or LLM.
+    relationship_facts, relationship_sources = (), {}
+    if not force_local and re.match(r"^evidence(?: path)?\s*:", message.strip(), re.I):
+        relationship_facts, relationship_sources = load_reviewed_relationships(db_path, mode)
+    specialist = None if force_local else add_relation_provenance(
+        try_specialist_reply(message, approved_facts=approved["facts"],
+                             evidence=relationship_facts), relationship_sources)
     specialist_details = {}
     if specialist is not None:
         reply = specialist["reply"]
