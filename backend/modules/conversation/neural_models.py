@@ -112,26 +112,29 @@ class NeuralModels:
    vs.append(F.normalize(v,dim=-1));ms.append(z.attention_mask.bool())
   return torch.cat(vs),torch.cat(ms)
  def score_states(self,Q,M,paths):
-  L=self.decoder.projected_labels(self.labels)
-  h0,qt=self.decoder.initial(Q,M);ls,ctx=self.decoder.step(h0,qt,M,0,L)
-  scores=[]
-  for path in paths:
-   d=len(path)
-   if d not in (1,2):raise ValueError("R14 supports one and two relation hops")
-   shape=2 if d==1 else 5
-   h=self.decoder.advance(h0,ctx,0,torch.tensor([shape]),L)
-   shape_log=ls.log_softmax(-1)[0,shape];steps=[]
-   for pos,rel in enumerate(path):
-    role=1+2*pos;index=RELATIONS.index(rel)
-    logits,rc=self.decoder.step(h,qt,M,role,L)
-    steps.append(logits.log_softmax(-1)[0,index])
-    h=self.decoder.advance(h,rc,role,torch.tensor([index]),L)
-    # The current QC graph does not supply a class label. This is an explicit
-    # generic placeholder, not a gold or inferred entity type.
-    _,cc=self.decoder.step(h,qt,M,role+1,L)
-    h=self.decoder.advance(h,cc,role+1,torch.tensor([0]),L)
-   scores.append(shape_log+torch.stack(steps).mean())
-  return torch.stack(scores)
+     L=self.decoder.projected_labels(self.labels)
+     h0,qt=self.decoder.initial(Q,M);ls,ctx=self.decoder.step(h0,qt,M,0,L)
+     states={};prefixes={};scores=[]
+     for path in paths:
+         d=len(path)
+         if d not in (1,2):raise ValueError("R14 supports one and two relation hops")
+         shape=2 if d==1 else 5
+         if shape not in states:
+             states[shape]=self.decoder.advance(h0,ctx,0,torch.tensor([shape]),L)
+         h=states[shape];shape_log=ls.log_softmax(-1)[0,shape];steps=[]
+         for pos,rel in enumerate(path):
+             role=1+2*pos;index=RELATIONS.index(rel)
+             key=(shape,path[:pos+1])
+             if key not in prefixes:
+                 logits,rc=self.decoder.step(h,qt,M,role,L)
+                 step=logits.log_softmax(-1)[0,index]
+                 nh=self.decoder.advance(h,rc,role,torch.tensor([index]),L)
+                 _,cc=self.decoder.step(nh,qt,M,role+1,L)
+                 nh=self.decoder.advance(nh,cc,role+1,torch.tensor([0]),L)
+                 prefixes[key]=(nh,step)
+             h,step=prefixes[key];steps.append(step)
+         scores.append(shape_log+torch.stack(steps).mean())
+     return torch.stack(scores)
  @torch.no_grad()
  def compile(self,question,subject,paths):
   self.calls["decoder"]+=1

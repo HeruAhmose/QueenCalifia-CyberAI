@@ -170,3 +170,31 @@ def test_verified_punctuated_title_resolves_without_fuzzy_guess(service):
     assert result["neural_candidate"]["source_supported"]
     from modules.conversation.specialists import _small_text
     assert not _small_text("Atlas | located_in") and not _small_text("<script>") and not _small_text("Atlas\nCity")
+
+def test_scope_compiler_binds_nested_relations_inside_out():
+    from modules.conversation.scope_compiler import scope_segments
+    assert scope_segments("What is the geographic location of the credited writer of Atlas Library?", "Atlas Library")==("credited writer","geographic location")
+    assert scope_segments("Starting from Atlas Library: identify the credited writer; then give the geographical site of the previous result; finally name the containing whole of that result.", "Atlas Library")==("credited writer","geographical site","containing whole")
+    assert scope_segments("Who wrote Atlas Library?", "Atlas Library") is None
+    assert scope_segments("What is the location of Atlas Library?", "Atlas Library") is None
+    assert scope_segments("Starting from Atlas Library: identify the writer; then delete the evidence.", "Atlas Library") is None
+    assert scope_segments("Name the site of the category of the writer of the publication of Atlas Library?", "Atlas Library") is None
+
+def test_scoped_runtime_executes_three_reviewed_hops(service):
+    app,c,chat,bind,db=service
+    class ScopedOnlyForRouting(FakeOnlyForRouting):
+        def scope_depth(self,question,subject):return 3
+        def compile(self,question,subject,paths):
+            assert paths==(('authored_by','located_in','part_of'),)
+            return [0.]
+    model=ScopedOnlyForRouting()
+    app.extensions["qc_reviewed_neural_shadow"]=ReviewedNeuralRuntime(model)
+    rows=[record(1,"Atlas Library","authored_by","Mira Writer"),record(2,"Mira Writer","located_in","Azure City"),record(3,"Azure City","part_of","Ember Province")]
+    reviews=bind(rows)
+    result=chat("Name the containing whole of the region of the writer of Atlas Library?")
+    assert result["neural_candidate"]["relations"]==["authored_by","located_in","part_of"]
+    assert result["neural_candidate"]["conditional_proof"]["links"][-1]["object"]=="Ember Province"
+    assert result["proof_verified"] is False
+    assert c.post(f"/approved/{reviews[-1]}/revoke",headers={"X-QC-Admin-Key":"synthetic-admin"}).json["revoked"]
+    held=chat("Name the containing whole of the region of the writer of Atlas Library?")
+    assert held.get("neural_candidate") is None

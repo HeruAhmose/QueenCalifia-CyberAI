@@ -105,3 +105,27 @@ delimiter characters are excluded from graph entity labels. Where the
 official source provides only a verified English alias and no English display
 label, its stable public entity identifier and reviewed alias binding remain
 required; the model cannot invent a name.
+
+### R39 compositional research runtime
+
+The optional R39 research configuration loads the exact R38 and R37 artifacts
+and a separately pinned 6,152-parameter FP32 phrase classifier. The scoped
+compiler recognizes explicitly nested relationship phrases and explicit
+references to the previous result, evaluates each phrase independently, and
+executes the resulting ordered program. It does not shorten an unavailable
+program or replace a predicted relation with a conveniently available fact.
+Unrecognized syntax follows the original R38 path. This cautious scope is not
+a general natural-language parser.
+
+Use `QC_NEURAL_RESEARCH_DECODER=R39` with the existing private-only shadow
+runtime and the separately supplied, hash-pinned artifact in
+`r39/R39-phrase-head.safetensors` under the fixed model directory. The
+production denial remains unchanged. No model is downloaded by the service,
+and no unqualified semantic result is released as verified.
+
+The R38 scorer also reuses identical recurrent path-prefix states within one
+request, preserving FP32 output exactly in the matched research replay. This
+is distinct from the autoregressive transformer KV cache. A reviewed path's
+existence and independent verification still do not establish a correct
+interpretation. Controlled three-hop proof integration is not general
+language qualification.
