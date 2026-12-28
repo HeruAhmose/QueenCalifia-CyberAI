@@ -211,7 +211,8 @@ def _detect_intent(message, mode, recent_turns=None):
         ]
     ):
         return "user_frustration"
-    if any(g in low for g in ["hello", "hi", "hey", "good morning", "good evening"]):
+    # Match a greeting as a standalone opening, not "hi" inside "which"/"thing".
+    if re.match(r"^(?:hello|hi|hey|good morning|good evening)\b", low):
         return "greeting"
     if any(p in low for p in ["no finances", "no finance", "not finance", "skip finance", "don't care about finance"]):
         return "financial_opt_out"
@@ -950,8 +951,23 @@ def process_message(db_path, message, user_id, session_id, mode="cyber", *, forc
     specialist = None if force_local else add_relation_provenance(
         try_specialist_reply(message, approved_facts=approved["facts"],
                              evidence=relationship_facts), relationship_sources)
+    # The operator-installed neural shadow runs the actual model-to-proof
+    # pipeline in the same secured conversation entry point. Guards and
+    # explicit deterministic specialists take precedence. No answer promotion.
+    neural = None
+    if specialist is None and not _local_first:
+        from .neural_reasoning import installed_neural_reply
+        neural = installed_neural_reply(db_path, mode, message)
     specialist_details = {}
-    if specialist is not None:
+    if neural is not None:
+        reply = neural["reply"]
+        engine_used = neural["engine"]
+        specialist_details = {key: value for key, value in neural.items() if key not in {"reply", "engine"}}
+        actual_provider = "local_neural_shadow"
+        artifacts = neural.get("neural_candidate",{}).get("model_artifacts",{})
+        actual_model = ("QC-" + artifacts["decoder"] + "+" + artifacts["evidence_reader"]) if artifacts else None
+        fallback_reason = "semantic_qualification_required"
+    elif specialist is not None:
         reply = specialist["reply"]
         engine_used = specialist["engine"]
         specialist_details = {key: value for key, value in specialist.items() if key not in {"reply", "engine"}}

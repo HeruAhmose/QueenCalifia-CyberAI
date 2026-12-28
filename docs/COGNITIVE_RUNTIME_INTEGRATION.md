@@ -53,3 +53,46 @@ adapter checks a reader's question-bound typed proposal against the same evidenc
 It verifies the *conditional path*, never that its interpretation of the English
 question is correct. It is not an activation of an unqualified neural reader,
 and does not change the existing 100% model qualification gate.
+
+### Actual neural-to-proof private research runtime (candidate)
+
+An explicitly enabled, non-production, local runtime can load the original
+FP32 FLAN-T5 encoder and trained R14 recurrent semantic decoder, and the
+original FP32 DeBERTa encoder with actual R37 contextual attention weights,
+from fixed operator-owned paths. Every required artifact is pinned before
+loading; no remote-code loading or model-provider fallback occurs in this
+route. Configure `QC_NEURAL_RESEARCH_SHADOW=1` and `QC_NEURAL_MODEL_LOCATION=server`
+for `/var/data/qc-neural-models`, or the default local `data/qc-neural-models`,
+with the exact artifact hierarchy in `neural_models.py`. Install the optional
+research requirements only on an isolated, adequately provisioned host.
+
+Existing request safety guards and deterministic arithmetic/typed-evidence
+specialists retain precedence. Ordinary research/lab questions mentioning a
+unique reviewed entity are passed through actual neural semantic decoding
+of reachable one/two-hop paths, independent graph proof verification, and
+the actual neural evidence reader over exact source spans for each edge.
+The source bodies are never exposed in the reply. Missing/ambiguous/expired
+review data and revised/revoked records hold; model output cannot approve
+facts. Other modes and unrelated questions retain existing behavior.
+
+The result is deliberately a **conditional** proposal in the private
+research route, with `proof_verified=false` for an unqualified question
+interpretation, even when the graph path and source evidence are established.
+No research output is automatically promoted. The actual neural interpreter
+remains unqualified for general use until independently evaluated. Research
+mode cannot be enabled in production by this hook.
+
+The optional `QC_NEURAL_RESEARCH_DECODER=R38` selects the actual
+schema-adapted research decoder with an independently pinned artifact
+SHA-256. R14 remains the unchanged rollback option. Neither is qualified
+for production activation; model identities on research receipts distinguish
+the actual loaded decoder and source reader.
+
+Public Wikidata entity aliases can optionally be supplied in the pinned
+bundle with `subject_identity` (QID), `subject_aliases` (bounded exact
+strings), and `alias_evidence_sha256` (the actual independently reviewed
+official entity snapshot hash). The canonical source URL must match that
+QID exactly. The existing exact bundle pin and admin review bind the alias
+metadata. The neural route resolves an exact alias to the canonical subject;
+conflicting aliases hold rather than guessing. It still supplies no
+unreviewed facts and does not issue a production answer.
