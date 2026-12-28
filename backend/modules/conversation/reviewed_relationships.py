@@ -88,19 +88,28 @@ def _record(row, now):
     return fact, provenance
 
 
-def load_reviewed_relationship_bundle(mode, *, environ=None):
+def _bundle_path(configured):
+    """Resolve only fixed server-owned locations; never use input as a path."""
+    if configured == "/var/data/qc-reviewed-relations.json":
+        return Path("/var/data/qc-reviewed-relations.json")
+    if configured == "data/qc-reviewed-relations.json":
+        return Path("data/qc-reviewed-relations.json")
+    return None
+
+
+def load_reviewed_relationship_bundle(mode):
     """No bundle or any invalid/expired row => empty projection, never partial graph.
     Call only in the trusted server runtime, not as a user-supplied path API.
     """
     if mode not in ("research", "lab"):
         return (), {}
-    env = os.environ if environ is None else environ
-    filename, pin = env.get("QC_REVIEWED_RELATION_BUNDLE"), env.get("QC_REVIEWED_RELATION_SHA256")
+    filename = os.environ.get("QC_REVIEWED_RELATION_BUNDLE")
+    pin = os.environ.get("QC_REVIEWED_RELATION_SHA256")
     if not filename or not isinstance(pin, str) or not _SHA.fullmatch(pin):
         return (), {}
     try:
-        path = Path(filename)
-        if not path.is_absolute() or not path.is_file() or path.is_symlink():
+        path = _bundle_path(filename)
+        if path is None or not path.is_file() or path.is_symlink():
             return (), {}
         with path.open("rb") as stream:
             raw = stream.read(MAX_BUNDLE_BYTES + 1)

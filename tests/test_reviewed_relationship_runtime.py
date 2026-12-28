@@ -9,7 +9,7 @@ import pytest
 from flask import Flask
 import core.database as database
 from core.database import init_db
-from modules.conversation import engine
+from modules.conversation import engine, reviewed_relationships
 from modules.conversation.routes import conversation_bp
 from modules.conversation.approved_context import approved_context_bp
 from modules.conversation.reviewed_relationships import (
@@ -55,11 +55,16 @@ def service(tmp_path, monkeypatch):
                make_record(2,"Azure City","located_in","Ember Region"),
                make_record(3,"Ember Region","part_of","Fictional Union")]
     bundle = tmp_path/"source.json"
+    original_path = reviewed_relationships._bundle_path
+    assert original_path(str(bundle)) is None
+    assert original_path("../../untrusted.json") is None
+    assert str(original_path("/var/data/qc-reviewed-relations.json")) == "/var/data/qc-reviewed-relations.json"
+    monkeypatch.setattr(reviewed_relationships, "_bundle_path", lambda selected: bundle if selected == "data/qc-reviewed-relations.json" else None)
     def bind(rows=records, *, mode="research", approve=True):
         doc = {"schema":"qc-reviewed-relations-v1","mode":mode,"records":rows}
         raw = json.dumps(doc).encode()
         bundle.write_bytes(raw)
-        monkeypatch.setenv("QC_REVIEWED_RELATION_BUNDLE",str(bundle))
+        monkeypatch.setenv("QC_REVIEWED_RELATION_BUNDLE","data/qc-reviewed-relations.json")
         digest = sha256(raw).hexdigest()
         monkeypatch.setenv("QC_REVIEWED_RELATION_SHA256",digest)
         if approve:
@@ -96,7 +101,7 @@ def test_real_chat_route_before_after(service):
     assert chat("Calculate 0.1 plus 0.2")["proof_verified"]
 
 
-@pytest.mark.parametrize("mutation", ["pin","source","scope","unapproved","expired","span","duplicate","conflict","other_mode","bad_relation","source_query"])
+@pytest.mark.parametrize("mutation", ["pin","source","scope","unapproved","expired","span","duplicate","conflict","other_mode","bad_relation","source_query","path"])
 def test_fail_closed(service,monkeypatch,mutation):
     bind,chat,records,bundle,_,_=service
     if mutation=="source": records[0]["source_text"]+="changed"
@@ -110,6 +115,7 @@ def test_fail_closed(service,monkeypatch,mutation):
     elif mutation=="source_query": records[0]["source_url"]+="?secret=example"
     bind(records,mode="lab" if mutation=="other_mode" else "research")
     if mutation=="pin": bundle.write_bytes(bundle.read_bytes()+b" ")
+    if mutation=="path": monkeypatch.setenv("QC_REVIEWED_RELATION_BUNDLE","../../untrusted.json")
     result=chat("Evidence path: Atlas Building | located_in")
     assert not result["proof_verified"]
     assert "proof" not in result

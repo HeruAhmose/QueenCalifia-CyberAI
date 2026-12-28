@@ -30,7 +30,7 @@ projection, with no default source bundle and no external requests.
 An authorized operator may provision an independently reviewed UTF-8 JSON bundle
 with schema `qc-reviewed-relations-v1`, exactly one mode (`research` or `lab`),
 and up to 128 records. The server configuration pins its exact whole-file SHA-256
-using `QC_REVIEWED_RELATION_BUNDLE` (absolute local path) and
+using `QC_REVIEWED_RELATION_BUNDLE` (one of the two fixed server-owned paths `data/qc-reviewed-relations.json` or `/var/data/qc-reviewed-relations.json`) and
 `QC_REVIEWED_RELATION_SHA256`. Each record binds a record ID, source ID, typed
 subject/relation/object, public HTTPS citation, exact bounded source snapshot and
 SHA-256, nonempty evidence span offsets, reviewer, UTC review time and expiry,
