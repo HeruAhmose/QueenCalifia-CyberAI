@@ -323,6 +323,26 @@ try {
   }
   if (!commandSettled)
     throw new Error("command field transition did not finish");
+  // No credential or action is submitted. An unauthenticated command field must not
+  // derive security assurances from placeholder zeros.
+  let unauthenticatedPosture = null;
+  for (let attempt = 0; attempt < 50; attempt++) {
+    unauthenticatedPosture = await cdp.eval(`(() => {
+      const panel = document.querySelector('[data-testid="qc-posture-unavailable"]');
+      const headline = document.querySelector('[data-testid="qc-posture-headline"]');
+      return {
+        unknown: Boolean(panel?.innerText.includes('NOT EVALUATED')),
+        header: headline?.innerText || null,
+        falseClear: headline?.innerText.includes('ALL CLEAR') || /\\b100\\s*SECURE\\b/.test(document.body.innerText),
+      };
+    })()`);
+    if (unauthenticatedPosture.unknown && unauthenticatedPosture.header === "THREAT STATUS UNKNOWN") break;
+    await sleep(100);
+  }
+  if (!unauthenticatedPosture?.unknown ||
+      unauthenticatedPosture.header !== "THREAT STATUS UNKNOWN" ||
+      unauthenticatedPosture.falseClear)
+    throw new Error(`Unauthenticated posture falsely assessed: ${JSON.stringify(unauthenticatedPosture)}`);
   const mutedAfter = await cdp.eval(`window.__qcAudioProbe.oscillators`);
   if (mutedAfter !== mutedBefore) {
     throw new Error(
@@ -345,6 +365,34 @@ try {
   ) {
     throw new Error(`layout/assets failed ${JSON.stringify(layout)}`);
   }
+
+  // No credentials or operations: expert navigation must not show live-zero claims
+  // from unavailable data. A rapid tab switch must replace the old panel.
+  await cdp.eval(`document.querySelector('button[title="Switch to Expert Mode"]')?.click(); true`);
+  const unauthenticatedDataTabs = [];
+  for (const tab of ["predictor", "telemetry", "mesh", "incidents"]) {
+    await cdp.eval(`document.querySelector('#tab-${tab}')?.click(); true`);
+    let observed = false;
+    for (let attempt = 0; attempt < 50; attempt++) {
+      observed = await cdp.eval(`Boolean(document.querySelector('#tab-${tab}[aria-selected="true"]') &&
+        document.querySelector('#tabpanel-${tab} [data-testid="qc-data-unavailable"]')?.innerText.includes('NOT EVALUATED'))`);
+      if (observed) break;
+      await sleep(100);
+    }
+    if (!observed) throw new Error(`Unavailable data panel presented misleading state: ${tab}`);
+    unauthenticatedDataTabs.push(tab);
+  }
+  await cdp.eval(`document.querySelector('#tab-qc')?.click(); true`);
+  await cdp.eval(`document.querySelector('#tab-research')?.click(); true`);
+  let rapidTabSwitch = false;
+  for (let attempt = 0; attempt < 50; attempt++) {
+    rapidTabSwitch = await cdp.eval(`Boolean(document.querySelector('#tab-research[aria-selected="true"]') &&
+      document.querySelector('#tabpanel-research') && !document.querySelector('#tabpanel-qc'))`);
+    if (rapidTabSwitch) break;
+    await sleep(100);
+  }
+  if (!rapidTabSwitch) throw new Error("Rapid tab selection retained the previous command panel");
+  await cdp.eval(`document.querySelector('button[title="Switch to Simple Mode"]')?.click(); true`);
 
   await cdp.eval(`document.querySelector('#tab-vulns')?.click(); true`);
   let credentialInputReady = false;
@@ -682,6 +730,9 @@ try {
     enabled,
     muted: { before: mutedBefore, after: mutedAfter },
     layout,
+    unauthenticatedPosture,
+    unauthenticatedDataTabs,
+    rapidTabSwitch,
     credentials: { legacyCredentialsCleared, credentialsMemoryOnly },
     reduced,
     worldPortal,
