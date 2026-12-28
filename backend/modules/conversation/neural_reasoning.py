@@ -39,8 +39,19 @@ def exact_anchor(message, facts, sources):
             identities[_key(fact.subject)].add(record["subject_identity"])
             for alias in record.get("subject_aliases",[]):
                 surfaces[alias].add(fact.subject)
-    hits=[(surface,name,m.span()) for surface,names in surfaces.items() for name in names
-          for m in re.finditer(r"(?<!\w)"+re.escape(surface)+r"(?!\w)",message,re.I)]
+    # Compare complete contiguous Unicode word tokens. This preserves the
+    # exact reviewed identity when titles include quotes or punctuation without
+    # guessing a fuzzy name. Ambiguous normalized labels still hold.
+    qtokens=list(re.finditer(r"\w+",message,re.UNICODE))
+    qwords=[m.group().casefold() for m in qtokens]
+    hits=[]
+    for surface,names in surfaces.items():
+        words=[m.group().casefold() for m in re.finditer(r"\w+",surface,re.UNICODE)]
+        if not words:continue
+        for i in range(len(qwords)-len(words)+1):
+            if qwords[i:i+len(words)]!=words:continue
+            start,end=qtokens[i].start(),qtokens[i+len(words)-1].end()
+            for name in names:hits.append((message[start:end],name,(start,end)))
     if not hits:
         return None,None,False
     maximal=[(surface,n,s) for surface,n,s in hits if not any(

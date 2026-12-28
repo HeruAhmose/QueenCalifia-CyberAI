@@ -121,7 +121,7 @@ def _small_text(text: str) -> bool:
     # Do not make multiline, markup, control characters, or long free-form notes
     # into graph entities. This is intentionally a narrow typed relationship API.
     return (isinstance(text, str) and 0 < len(text) <= 120
-            and bool(re.fullmatch(r"[\w .,'()\-]+", text, re.UNICODE))
+            and bool(re.fullmatch(r"[\w .,'()\-:!?&/\"’‘“”]+", text, re.UNICODE))
             and bool(text.strip()))
 
 

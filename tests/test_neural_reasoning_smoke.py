@@ -3,7 +3,9 @@ exercised by the private model smoke and source benchmark in the evidence lab.""
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from types import SimpleNamespace
-import json,socket
+import json,socket,sys
+from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[1] / "backend"))
 import pytest
 from flask import Flask
 import core.database as database
@@ -155,3 +157,16 @@ def test_source_bound_alias_and_conflicting_alias(service):
     f=ReviewedFact("r1","s1","Atlas Library","located_in","Azure City","",True)
     g=ReviewedFact("r2","s2","Cedar Library","located_in","Ember City","",True)
     assert exact_anchor("Where is Atlas Archive located?",(f,g),{"r1":r,"r2":other})==(None,None,True)
+
+
+def test_verified_punctuated_title_resolves_without_fuzzy_guess(service):
+    app,c,chat,bind,db=service
+    model=FakeOnlyForRouting();app.extensions["qc_reviewed_neural_shadow"]=ReviewedNeuralRuntime(model)
+    # Source labels may contain ordinary punctuation; pipe/markup/control remains banned.
+    r=record(1,'"Atlas": The Archive?',"located_in","Azure City")
+    bind([r])
+    result=chat("Where is Atlas The Archive located?")
+    assert result["neural_candidate"]["subject"]=='"Atlas": The Archive?'
+    assert result["neural_candidate"]["source_supported"]
+    from modules.conversation.specialists import _small_text
+    assert not _small_text("Atlas | located_in") and not _small_text("<script>") and not _small_text("Atlas\nCity")

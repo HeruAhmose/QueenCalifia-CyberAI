@@ -96,3 +96,12 @@ QID exactly. The existing exact bundle pin and admin review bind the alias
 metadata. The neural route resolves an exact alias to the canonical subject;
 conflicting aliases hold rather than guessing. It still supplies no
 unreviewed facts and does not issue a production answer.
+
+Source-bound canonical titles and reviewed aliases now match complete contiguous
+Unicode word tokens, rather than substring guesses, so harmless punctuation
+(e.g. quotes in a book title) does not defeat identity matching. Conflicting
+normalized labels still hold, and control characters, markup and query
+delimiter characters are excluded from graph entity labels. Where the
+official source provides only a verified English alias and no English display
+label, its stable public entity identifier and reviewed alias binding remain
+required; the model cannot invent a name.
