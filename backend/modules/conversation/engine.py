@@ -211,7 +211,8 @@ def _detect_intent(message, mode, recent_turns=None):
         ]
     ):
         return "user_frustration"
-    if any(g in low for g in ["hello", "hi", "hey", "good morning", "good evening"]):
+    # Only standalone opening greetings; embedded "hi" is not a greeting.
+    if re.match(r"^(?:hello|hi|hey|good morning|good evening)\b", low.strip()):
         return "greeting"
     if any(p in low for p in ["no finances", "no finance", "not finance", "skip finance", "don't care about finance"]):
         return "financial_opt_out"
