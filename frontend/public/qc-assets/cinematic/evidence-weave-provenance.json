@@ -1,0 +1,36 @@
+{
+  "adaptive_threshold": 0.06,
+  "delivery_encoding": "WebP 94 native and Lanczos 1600\u00d7900 derivative 93",
+  "denoiser": "Intel Open Image Denoise 2.3.3 RT CPU high quality, sRGB LDR, at original 3840\u00d72160; no scaling",
+  "denoiser_archive_sha256": "3c385230d9e6f63527ba72f2229594dbac5051674219d72e0044b5d0b841796f",
+  "denoiser_source": "https://github.com/RenderKit/oidn/releases/tag/v2.3.3",
+  "dimensions": {
+    "native": [
+      3840,
+      2160
+    ],
+    "responsive": [
+      1600,
+      900
+    ]
+  },
+  "native_tile_dimensions": [
+    1920,
+    1080
+  ],
+  "native_webp_sha256": "9da2e83f3de995a98c4ae8ee5c840b1cd912b0478baf43c8ebd5af0fd8e5f4f4",
+  "raw_native_png_sha256": "577dec3b504bfe5db22b768149009087116c233fceb8d594c2fafe6b3050e850",
+  "renderer": "Blender 4.3.2 Cycles CPU",
+  "responsive_webp_sha256": "4eceaf09f9924da833080eb1c2c0c7b8e2cbae82e5d972056122eef10ae18107",
+  "samples": 32,
+  "scope": "Original conceptual QC technical illustration; not a depiction of actual hardware or qualified runtime. Native 4K ray-traced pixels, not image upscale.",
+  "source_blend_sha256": "5365180f6592a6557dd1b705a0a053f4ca9da49dfb5c6e92df489ee99b8952e4",
+  "stitch": "Exact native quadrant placement, no interpolation or upscale",
+  "tile_sha256": {
+    "evidence-weave-tile00.png": "eab343483ced0f161ada5fdeaf059efb605fa0a4a9cbbc1d23ba29370fddae26",
+    "evidence-weave-tile01.png": "b58bee767496bc8606c65560a85ff00c5bd3e821e260882939234a54b51e102c",
+    "evidence-weave-tile10.png": "3ce6ce7138102a0695c681a46977450da342ba0d965199b29de2006b5a4c3a92",
+    "evidence-weave-tile11.png": "50aef9f0cc2745d9abe8502cedb73bd7a101b3b8759ad26bc36b120c4b91e8e9"
+  },
+  "title": "evidence-weave"
+}

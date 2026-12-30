@@ -260,7 +260,7 @@ try {
       return {file:e.dataset.artFile,width:image.width,height:image.height,digest,
         visible:visible>=Math.min(r.height*.5,120),
         caption:document.querySelector('.qc-classic-gallery figcaption').innerText,
-        galleryCount:document.querySelector('.qc-classic-film')?.innerText.includes('/ 03'),
+        galleryCount:document.querySelector('.qc-classic-film')?.innerText.includes('/ 05'),
         noFantasy:[...document.querySelectorAll('.qc-classic-picture img')].every(i=>!['vow','ridge','motion'].includes(i.dataset.artFile)),
         status:document.querySelector('.qc-classic-cognitive-status')?.innerText.includes('2 unqualified roles'),
         audio:document.querySelector('[data-qc-sound]')?.dataset.qcSound,
@@ -274,7 +274,11 @@ try {
     const core=nativeExpected?
       {width:3840,height:2160,digest:"306781d29f3ad8f94c9b396b3e83b7ef80c3ca1d842e720f8884c8dec8451774"}:
       {width:1600,height:900,digest:"7c94c3e1c754757ddba1e56a7c47886d0ed35dd667d1c634c7843fb5f9919854"};
-    const expected=file==="crown"?{width:1672,height:941,digest:"1f61baf251fc95346d12674c206a48513d2c6c1be684a496c91405cd0148ae72"}:file==="califia"?{width:1672,height:941,digest:"bca6c9052743c860bbf3ab2df3b3e89d1a426eea06158b8a580aaa2398fb62d0"}:core;
+    const extraPlates={
+      "evidence-weave":{small:"4eceaf09f9924da833080eb1c2c0c7b8e2cbae82e5d972056122eef10ae18107",native:"9da2e83f3de995a98c4ae8ee5c840b1cd912b0478baf43c8ebd5af0fd8e5f4f4"},
+      "authority-gate":{small:"c96e7bab29edd719ec213bf15bfbda1dab6d74bb78cd0367249329ae72e905f9",native:"1457d6ab396cd8568538b6e61a898b474075d136aa07ee912ad7c45c90a5d03e"}
+    };
+    const expected=file==="crown"?{width:1672,height:941,digest:"1f61baf251fc95346d12674c206a48513d2c6c1be684a496c91405cd0148ae72"}:file==="califia"?{width:1672,height:941,digest:"bca6c9052743c860bbf3ab2df3b3e89d1a426eea06158b8a580aaa2398fb62d0"}:extraPlates[file]?{width:nativeExpected?3840:1600,height:nativeExpected?2160:900,digest:extraPlates[file][nativeExpected?"native":"small"]}:core;
     const caption=file==="crown"?"Sovereign portrait":file==="califia"?"The intelligence behind the interface":"Original native UHD concept render";
     const expectedLinks=["?replay=1#califia","?classroom=1","?classroom=1#workshop","?command=1","?replay=1#califia"];
     if(!state||state.file!==file||Object.keys(expected).some(k=>state[k]!==expected[k])||!state.visible||!state.caption.includes(caption)||!state.galleryCount||!state.noFantasy||!state.status||state.audio!=="off"||
@@ -299,14 +303,20 @@ try {
     const portrait=await checkGalleryArt("crown");
     await choose("Next artwork","sovereign-core");
     const core=await checkGalleryArt("sovereign-core",nativeExpected);
+    await choose("Next artwork","evidence-weave");
+    const evidence=await checkGalleryArt("evidence-weave",nativeExpected);
+    await choose("Next artwork","authority-gate");
+    const authority=await checkGalleryArt("authority-gate",nativeExpected);
     await choose("Next artwork","califia");
     const reflection=await checkGalleryArt("califia");
     await choose("Next artwork","crown");
     const wrapped=await checkGalleryArt("crown");
     await choose("Previous artwork","califia");
+    await choose("Previous artwork","authority-gate");
+    await choose("Previous artwork","evidence-weave");
     await choose("Previous artwork","sovereign-core");
     await choose("Previous artwork","crown");
-    return {portrait,core,reflection,wrapped,restored:await checkGalleryArt("crown")};
+    return {portrait,core,evidence,authority,reflection,wrapped,restored:await checkGalleryArt("crown")};
   }
   const curatedGalleryChecks=[];
   await cdp.send("Page.navigate", { url: BASE });
@@ -732,6 +742,26 @@ try {
   await cdp.send("Emulation.setDeviceMetricsOverride",{width:390,height:844,mobile:true,deviceScaleFactor:1});
   await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true});
 
+  // This local fixture tests the full React choreography after the authored
+  // entry marker is set. The independent canonical intake below verifies URL conditions.
+  const portalHtml=(await fs.readFile("dist/index.html","utf8")).replace("</head>",
+    '<script>document.documentElement.dataset.traiAuthoredEntry="califia";</script></head>');
+  await fs.writeFile(`${ROOT}/QueenCalifia-CyberAI/portal-gallery-test.html`,portalHtml);
+  await cdp.send("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"no-preference"}]});
+  await cdp.send("Page.navigate",{url:BASE+"portal-gallery-test.html"});
+  const portalGalleryCheck=[];
+  for(let attempt=0;attempt<160;attempt++){
+    const current=await cdp.eval(`(() => {
+      const img=document.querySelector('.qc-classic-picture img[data-art-layer="current"]');
+      return img?.complete&&img.naturalWidth>0?{file:img.dataset.artFile,sound:document.querySelector('[data-qc-sound]')?.dataset.qcSound}:null;
+    })()`);
+    if(current&&portalGalleryCheck.at(-1)?.file!==current.file)portalGalleryCheck.push(current);
+    if(current?.file==="califia")break;
+    await sleep(100);
+  }
+  if(portalGalleryCheck.map(x=>x.file).join(",")!=="crown,sovereign-core,evidence-weave,authority-gate,califia"||
+    portalGalleryCheck.some(x=>x.sound!=="off"))throw new Error("Five-scene portal sequence "+JSON.stringify(portalGalleryCheck));
+
   // Navigation intake is tested in Chromium against the built entry HTML.
   // Intercept only the known fixture documents; never fetch an input URL server-side.
   const canonical = "https://heruahmose.github.io/QueenCalifia-CyberAI/";
@@ -851,6 +881,7 @@ try {
     worldPortal,
     fieldOpenings,
     portalIntake,
+    portalGalleryCheck,
     failures: 0,
   };
   await fs.writeFile(

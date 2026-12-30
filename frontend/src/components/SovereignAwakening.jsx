@@ -26,8 +26,11 @@ const frames = [
 const classicArt = [
   ["crown", "Queen Califia · Sovereign portrait", "", "Queen Califia in her original filigree crown and folded indigo mantle."],
   ["sovereign-core", "The Sovereign Core", "", "Original conceptual QC sculpture: ten gold-topped bounded-role channels and two graphite unqualified channels surround the proof core."],
+  ["evidence-weave", "The evidence weave", "", "Four linked technical modules distinguish source records, contextual binding, proof, and human review; an unresolved path stops at a visible hold."],
+  ["authority-gate", "The authority gate", "", "Two independent verification gates lead to a separate human authority control; uncertainty remains isolated."],
   ["califia", "The intelligence behind the interface", "", "Queen Califia in a blue and gold diadem beside a server cabinet."],
 ];
+const nativePlates = new Set(["sovereign-core", "evidence-weave", "authority-gate"]);
 const base = import.meta.env.BASE_URL;
 const replayMode = () => new URLSearchParams(window.location.search).get("replay") === "1" ||
   sceneIds.includes(window.location.hash.slice(1));
@@ -96,16 +99,16 @@ function ReplayArtwork({ file, reduce, artFrames = frames, onDecoded, onPresente
         const current = name === deck.current;
         const loading = !current && name === file;
         const alt = current && name === file ? artFrames.find(([id]) => id === name)?.[3] : "";
-        const isCore = classic && name === "sovereign-core";
+        const isNative = classic && nativePlates.has(name);
         const source = base + "studio/" + (classic ? "classic/" : "") + name;
-        const coreRoot = base + "qc-assets/cinematic/sovereign-core-";
+        const nativeRoot = base + "qc-assets/cinematic/" + name + "-";
         return (
           <img key={name} ref={loading ? pending : current ? front : null}
             data-studio="califia" data-art-file={name}
             data-art-layer={current ? "current" : loading ? "pending" : "previous"}
-            width={isCore ? 1600 : classic ? 1672 : 3840} height={isCore ? 900 : classic ? 941 : 2160} src={isCore ? coreRoot + "1600.webp" : source + ".webp"}
-            srcSet={isCore ? coreRoot + "1600.webp 1600w, " + coreRoot + "native4k.webp 3840w" : classic ? undefined : source + ".webp 1672w, " + source + "-uhd.webp 3840w"}
-            sizes={isCore ? "(max-width: 760px) 88vw, (max-aspect-ratio: 1/1) 88vw, (max-width: 2790px) 52vw, 1330px" : classic ? undefined : "100vw"} fetchPriority="high" alt={alt}
+            width={isNative ? 1600 : classic ? 1672 : 3840} height={isNative ? 900 : classic ? 941 : 2160} src={isNative ? nativeRoot + "1600.webp" : source + ".webp"}
+            srcSet={isNative ? nativeRoot + "1600.webp 1600w, " + nativeRoot + "native4k.webp 3840w" : classic ? undefined : source + ".webp 1672w, " + source + "-uhd.webp 3840w"}
+            sizes={isNative ? "(max-width: 760px) 88vw, (max-aspect-ratio: 1/1) 88vw, (max-width: 2790px) 52vw, 1330px" : classic ? undefined : "100vw"} fetchPriority="high" alt={alt}
             aria-hidden={alt ? undefined : true} />
         );
       })}
@@ -172,10 +175,10 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
     }
     portalClock.current = clock;
     const visible = portalPresented?.file === classicArt[artIndex][0];
-    const portalFrames = [0, 1, 2]; // Portrait → evidence core → intelligence interface.
+    const portalFrames = [0, 1, 2, 3, 4]; // Identity → architecture → evidence → authority → interface.
     const portalStep = portalFrames.indexOf(artIndex);
     if (portalStep < 0) { setPortalOpening(false); return; }
-    const cue = [1250, 2410, 3200][portalStep];
+    const cue = [1300, 2600, 3900, 5200, 6500][portalStep];
     const deadline = visible
       ? Math.max(clock.start + cue, portalPresented.at + 720)
       : clock.requestedAt + 3200;
@@ -404,7 +407,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
                   onPresented={portalOpening ? setPortalPresented : undefined} classic />
               </div>
               <figcaption>
-                <span aria-live="polite">{classicArt.find(([id]) => id === decodedArt)?.[1]} · {decodedArt === "sovereign-core" ? "Original native UHD concept render · Not physical hardware" : "AI concept"}</span>
+                <span aria-live="polite">{classicArt.find(([id]) => id === decodedArt)?.[1]} · {nativePlates.has(decodedArt) ? "Original native UHD concept render · Not physical hardware" : "Original AI concept"}</span>
                 <a href={base + "?replay=1#califia"}>View evidence story <ClassicLinkArrow /></a>
               </figcaption>
               <div className="qc-classic-film" role="group" aria-label="Artwork sequence">
