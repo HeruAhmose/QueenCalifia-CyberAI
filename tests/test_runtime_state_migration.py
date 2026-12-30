@@ -79,6 +79,7 @@ def _clean_target(url: str) -> None:
         "market_snapshots",
         "source_cache",
         "trusted_sources",
+        "conversation_memory_assertions",
         "memories",
         "turns",
         "sessions",

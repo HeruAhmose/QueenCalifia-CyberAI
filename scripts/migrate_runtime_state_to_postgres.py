@@ -46,7 +46,7 @@ RUNTIME_TOPOLOGY_PATH = ROOT / "config" / "runtime-state-topology.json"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core.database import POSTGRES_SCHEMA  # noqa: E402
+from core.database import POSTGRES_SCHEMA, POSTGRES_CONVERSATION_MEMORY_JOURNAL_DDL  # noqa: E402
 from scripts.migrate_primary_sqlite_to_postgres import (  # noqa: E402
     DYNAMIC_TABLES,
     PRIMARY_TABLES,
@@ -484,7 +484,10 @@ def migrate_runtime_state(*, sources: Sequence[SourceSpec], database_url: str, t
             rows = _source_rows(conn, table, spec); source_rows_by_table[table] = rows
             table_manifest[table] = {"rows": len(rows), "sha256": _digest_rows(rows), "columns": list(spec.columns), "key_columns": list(spec.key_columns)}
         with target.transaction():
-            _ensure_target_schema(target, set(ownership)); _assert_target_empty(target, ownership)
+            _ensure_target_schema(target, set(ownership))
+            target.execute("LOCK TABLE memories, conversation_memory_assertions IN ACCESS EXCLUSIVE MODE")
+            _assert_target_empty(target, set(ownership) | {"conversation_memory_assertions"})
+            target.execute("DROP TRIGGER IF EXISTS qc_conversation_memory_assertion ON memories")
             for table in sorted(ownership): _copy_table(target, table, ownership[table][2], source_rows_by_table[table])
             for table, column in SERIAL_COLUMNS.items():
                 if table in ownership: _reset_sequence(target, table, column)
@@ -493,6 +496,8 @@ def migrate_runtime_state(*, sources: Sequence[SourceSpec], database_url: str, t
                 if len(target_rows) != expected["rows"]: raise RuntimeError(f"verification failed for {table}: source={expected['rows']}, target={len(target_rows)}")
                 actual_digest = _digest_rows(target_rows)
                 if actual_digest != expected["sha256"]: raise RuntimeError(f"content verification failed for {table}: source_sha256={expected['sha256']}, target_sha256={actual_digest}")
+            for statement in POSTGRES_CONVERSATION_MEMORY_JOURNAL_DDL:
+                target.execute(statement)
         return {"version": 1, "kind": "queen-califia-runtime-state-migration", "created_at": datetime.now(timezone.utc).isoformat(), "sources": source_meta, "tables": table_manifest, "cutover_ready": not blockers, "cutover_blockers": blockers, "topology_path": str(RUNTIME_TOPOLOGY_PATH) if topology_path is not None else None}
     finally:
         seen_connections: set[int] = set()

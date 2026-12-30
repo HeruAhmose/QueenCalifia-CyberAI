@@ -133,6 +133,8 @@ def extract_memories(message: str) -> list[tuple[str, str]]:
 
 
 def save_memory(db_path, user_id, key, value, confidence=0.82):
+    # Database journal trigger records each conversation assertion, including
+    # repeated values, in the same transaction as the legacy deduplicated insert.
     with get_db(db_path) as c:
         c.execute(
             "INSERT OR IGNORE INTO memories (user_id,key,value,confidence,source,created_at) "

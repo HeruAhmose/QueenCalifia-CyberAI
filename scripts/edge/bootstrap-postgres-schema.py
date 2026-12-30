@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core.database import POSTGRES_SCHEMA  # noqa: E402
+from core.database import POSTGRES_SCHEMA, POSTGRES_CONVERSATION_MEMORY_JOURNAL_DDL  # noqa: E402
 from scripts.migrate_runtime_state_to_postgres import TARGET_SCHEMA  # noqa: E402
 from scripts.postgres_database_manifest import build_database_manifest  # noqa: E402
 
@@ -104,6 +104,7 @@ REQUIRED_TABLES = frozenset(
         "sessions",
         "turns",
         "memories",
+        "conversation_memory_assertions",
         "trusted_sources",
         "source_cache",
         "market_snapshots",
@@ -166,6 +167,7 @@ def schema_statements() -> list[str]:
         LIVE_SCANNER_SCHEMA,
     ):
         statements.extend(_schema_statements(schema))
+    statements.extend(POSTGRES_CONVERSATION_MEMORY_JOURNAL_DDL)
     return statements
 
 
