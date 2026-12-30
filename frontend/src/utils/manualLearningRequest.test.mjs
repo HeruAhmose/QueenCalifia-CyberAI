@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {createManualLearningClient} from "./manualLearningRequest.mjs";
+import {createManualLearningClient,getManualLearningClient} from "./manualLearningRequest.mjs";
 
 const url="https://example.invalid/api/identity/learning/cycle/run";
 const at="2001-01-01T00:00:00.000Z";
@@ -79,27 +79,65 @@ const main=readFileSync(new URL("../QueenCalifia_Unified_Command_Dashboard.jsx",
 const dock=readFileSync(new URL("../panels/LearningDock.jsx",import.meta.url),"utf8");
 const section=(source,a,b)=>{const start=source.indexOf(a),end=source.indexOf(b,start);assert(start>=0&&end>start);return source.slice(start,end);};
 
-test("both actual UI handlers use one-shot helper, never generic post or mutating state refresh",async()=>{
+test("both UI entry points share the imported one-shot registry rather than dynamically executing source",async t=>{
   const m=section(main,"  const doLearn = async()=>{","  const createM");
   const d=section(dock,"  async function runCycle() {","  return (");
-  let calls=0,queue=0,errors=[],result;
-  const {client}=fixture(async()=>{calls++;return response(502,{});});
-  const state={manualCycle:client,setBusy:()=>{},setLr:v=>result=v,setCycleMessage:x=>errors.push(x),qcH:()=>headers,adminKey:"fictional-fixture",loadQ:async()=>queue++,setCycleState:()=>{},setErr:x=>errors.push(x),setResult:v=>result=v,hdrs:()=>headers};
-  const run=(source,fn)=>new Function("s",`const {manualCycle,setBusy,setLr,setCycleMessage,qcH,adminKey,loadQ,setCycleState,setErr,setResult,hdrs}=s; ${source} return ${fn}();`)(state);
-  assert(!m.includes("qcPost")&&!d.includes("apiPost")&&!m.includes("loadPs"));
-  await run(m,"doLearn");await run(d,"runCycle");assert.equal(calls,1);assert.equal(queue,0);assert.equal(result,null);
-  assert(errors.some(x=>x.includes("outcome unconfirmed")));
-  const ok=fixture(async()=>{calls++;return response(200,valid);});
-  state.manualCycle=ok.client;
-  await run(m,"doLearn");assert.deepEqual(result,valid);assert.equal(queue,1);
-  await run(d,"runCycle");assert.deepEqual(result,valid);assert.equal(calls,3);
+  // Source is inspected as data only. The actual Chrome experience fixture
+  // separately clicks the mounted dashboard and exercises the underlying GET.
+  assert(main.includes('getManualLearningClient(`${QC_API}/api/identity/learning/cycle/run`)'));
+  assert(dock.includes('getManualLearningClient(`${API}/api/identity/learning/cycle/run`)'));
+  assert(m.includes("manualCycle.submit(qcH(adminKey))")&&d.includes("manualCycle.submit(hdrs(adminKey))"));
+  assert(m.includes("await loadQ()")&&!m.includes("loadPs")&&!m.includes("qcPost")&&!d.includes("apiPost"));
+  assert(m.includes("setLr(null)")&&d.includes("setResult(null)"));
+  assert(m.includes("setCycleMessage(e.message)")&&d.includes("setErr(e.message)"));
+  assert(main.includes("disabled={busy||cycleState.blocked||!!cycleState.pendingSince}"));
+  assert(dock.includes("disabled={busy || !adminKey || cycleState.blocked || !!cycleState.pendingSince}"));
+
+  const descriptors=new Map(["fetch","sessionStorage"].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+  t.after(()=>{
+    for(const [key,desc] of descriptors)if(desc)Object.defineProperty(globalThis,key,desc);else delete globalThis[key];
+  });
+  const shared=new Map();
+  Object.defineProperty(globalThis,"sessionStorage",{configurable:true,value:{
+    getItem:key=>shared.get(key)??null,setItem:(key,value)=>shared.set(key,value),removeItem:key=>shared.delete(key)
+  }});
+  let calls=0,finish;
+  Object.defineProperty(globalThis,"fetch",{configurable:true,value:(u,init)=>{
+    assert.equal(init.method,"POST");assert.equal(init.body,"{}");assert.equal(init.redirect,"error");
+    calls++;
+    if(u===url)return new Promise(resolve=>{finish=resolve;});
+    assert.equal(u,"https://confirmed.example.invalid/api/identity/learning/cycle/run");
+    return Promise.resolve(response(200,valid));
+  }});
+  const dashboardClient=getManualLearningClient(url),alternateClient=getManualLearningClient(url);
+  assert.strictEqual(dashboardClient,alternateClient);
+  const first=dashboardClient.submit(headers);
+  await assert.rejects(alternateClient.submit(headers),/already in progress/);
+  finish(response(502,{}));
+  await assert.rejects(first,/outcome unconfirmed/);
+  await assert.rejects(alternateClient.submit(headers),/outcome unconfirmed/);
+  assert.equal(calls,1);
+  assert.match(dashboardClient.snapshot().pendingSince,/Z$/);
+  assert.equal(shared.size,1);
+  assert(!JSON.stringify([...shared]).includes("fictional-fixture"));
+
+  const confirmedURL="https://confirmed.example.invalid/api/identity/learning/cycle/run";
+  const confirmedDashboard=getManualLearningClient(confirmedURL),confirmedAlternate=getManualLearningClient(confirmedURL);
+  assert.strictEqual(confirmedDashboard,confirmedAlternate);
+  assert.deepEqual(await confirmedDashboard.submit(headers),valid);
+  assert.deepEqual(await confirmedAlternate.submit(headers),valid);
+  assert.equal(calls,3);
+  assert.equal(confirmedDashboard.snapshot().pendingSince,null);
 });
 
-test("ordinary dashboard GET still retries transient proxy errors",async()=>{
+test("ordinary dashboard GET still delegates to transient retry; real Chrome certifies 502-to-success",()=>{
   const retry=section(main,"const _qcNetworkish","const qcGet");
   const get=section(main,"const qcGet =","const qcPost");
-  let calls=0;
-  const run=new Function("fetch","_qcSleep","QC_FETCH_RETRIES","QC_FETCH_RETRY_BASE_MS","QC_API","qcH","qcRequestError",`${retry}\n${get}\nreturn qcGet("/read-only-fixture");`);
-  const value=await run(async(_u,init)=>{assert.equal(init.method,undefined);return ++calls===1?response(502,{}):response(200,{fixture:true});},async()=>{},4,0,"https://example.invalid",()=>({}),x=>x);
-  assert.deepEqual(value,{fixture:true});assert.equal(calls,2);
+  assert(get.includes('qcFetchWithRetry(`${QC_API}${p}`, { headers: qcH(ak, apiKey) })'));
+  assert(!get.includes('method: "POST"'));
+  assert(retry.includes("status === 502 || status === 503 || status === 504"));
+  assert(retry.includes("await fetch(url, init)"));
+  assert(retry.includes("_qcStatusRetry(r.status) && attempt < QC_FETCH_RETRIES - 1"));
+  assert(retry.includes("await _qcSleep(QC_FETCH_RETRY_BASE_MS * (attempt + 1))"));
+  assert(retry.includes("_qcNetworkish(e)"));
 });
