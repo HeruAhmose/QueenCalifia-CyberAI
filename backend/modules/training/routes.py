@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from flask import Blueprint, current_app, jsonify
 
-from core.auth import require_api_key
+from core.auth import require_api_permissions
 from modules.training.readiness_engine import build_capabilities_catalog, run_readiness_checks
 
 training_bp = Blueprint("training", __name__)
@@ -25,7 +25,7 @@ def capabilities_catalog():
 
 
 @training_bp.get("/readiness")
-@require_api_key
+@require_api_permissions("read")
 def training_readiness():
     """
     Full subsystem checklist for advanced training modules.
@@ -36,7 +36,7 @@ def training_readiness():
     return jsonify(payload), 200
 
 @training_bp.get("/specialists")
-@require_api_key
+@require_api_permissions("read")
 def specialist_status():
     """Static registered runtime roles, never a claim that an LLM is connected."""
     from modules.conversation.specialists import specialist_catalog

@@ -1,7 +1,7 @@
 """QC OS — Forecast, Portfolio & Quant Routes (complete)"""
 from __future__ import annotations
 from flask import Blueprint, jsonify, request, current_app
-from core.auth import require_api_key, require_admin
+from core.auth import require_api_permissions, require_admin
 from modules.forecast.engine import (
     create_forecast_run, create_paper_portfolio, list_paper_portfolios, compute_risk_budget,
 )
@@ -11,7 +11,7 @@ forecast_bp = Blueprint("forecast", __name__)
 
 
 @forecast_bp.post("/run")
-@require_api_key
+@require_api_permissions("read", "write")
 def run_forecast():
     """Dispatch to regime_detection, telemetry_forecast, scenario, signal_ensemble, risk_budget."""
     payload = request.get_json(silent=True) or {}
@@ -34,7 +34,7 @@ def run_forecast():
 
 
 @forecast_bp.post("/portfolio/create")
-@require_api_key
+@require_api_permissions("write")
 def create_portfolio():
     payload = request.get_json(silent=True) or {}
     if not isinstance(payload, dict):
@@ -52,7 +52,7 @@ def create_portfolio():
 
 
 @forecast_bp.get("/portfolio/list")
-@require_api_key
+@require_api_permissions("read")
 def list_portfolios():
     user_id = request.args.get("user_id", "anonymous")
     settings = current_app.config["settings"]
@@ -60,7 +60,7 @@ def list_portfolios():
 
 
 @forecast_bp.post("/portfolio/risk")
-@require_api_key
+@require_api_permissions("read")
 def risk_budget():
     """Simple risk budget: {holdings: {asset: value}, max_drawdown: 0.15}"""
     payload = request.get_json(silent=True) or {}
@@ -76,7 +76,7 @@ def risk_budget():
 
 
 @forecast_bp.post("/portfolio/analyze")
-@require_api_key
+@require_api_permissions("read")
 def portfolio_analyze():
     """Detailed analysis: [{symbol, asset_type, units, latest_price, cost_basis}]"""
     payload = request.get_json(silent=True) or {}

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from flask import Blueprint, jsonify, request, current_app
-from core.auth import require_api_key, require_admin
+from core.auth import require_api_permissions, require_admin
 
 identity_bp = Blueprint("identity", __name__)
 
@@ -14,7 +14,7 @@ def _db():
 # ── Persona State ─────────────────────────────────────────────
 
 @identity_bp.get("/state")
-@require_api_key
+@require_api_permissions("read")
 def persona_state():
     from modules.identity.engine import get_persona_state, run_learning_cycle_if_due
     try:
@@ -27,7 +27,7 @@ def persona_state():
 # ── Memory Proposals ──────────────────────────────────────────
 
 @identity_bp.get("/memory/pending")
-@require_api_key
+@require_api_permissions("read")
 def pending_proposals():
     lane = request.args.get("lane")
     from modules.identity.engine import list_pending
@@ -51,7 +51,7 @@ def reject_proposal(pid):
 # ── Reflections ───────────────────────────────────────────────
 
 @identity_bp.get("/reflections/pending")
-@require_api_key
+@require_api_permissions("read")
 def pending_reflections():
     from modules.identity.engine import list_pending_reflections
     return jsonify({"items": list_pending_reflections(_db())})
@@ -74,14 +74,14 @@ def reject_reflection(rid):
 # ── Persona Rules ─────────────────────────────────────────────
 
 @identity_bp.get("/rules/pending")
-@require_api_key
+@require_api_permissions("read")
 def pending_rules():
     from modules.identity.engine import list_pending_rules
     return jsonify({"items": list_pending_rules(_db())})
 
 
 @identity_bp.get("/rules/approved")
-@require_api_key
+@require_api_permissions("read")
 def approved_rules():
     from modules.identity.engine import list_approved_rules
     return jsonify({"items": list_approved_rules(_db())})
@@ -104,7 +104,7 @@ def reject_rule(rid):
 # ── Self-Notes ────────────────────────────────────────────────
 
 @identity_bp.get("/self-notes/pending")
-@require_api_key
+@require_api_permissions("read")
 def pending_notes():
     from modules.identity.engine import list_pending_notes
     return jsonify({"items": list_pending_notes(_db())})
@@ -136,7 +136,7 @@ def learning_cycle():
 # ── Provider Management ───────────────────────────────────────
 
 @identity_bp.get("/provider-status")
-@require_api_key
+@require_api_permissions("read")
 def provider_status():
     from modules.identity.provider import get_provider_status
     return jsonify(get_provider_status(_db()))
@@ -158,14 +158,14 @@ def set_provider():
 
 
 @identity_bp.get("/ollama/health")
-@require_api_key
+@require_api_permissions("read")
 def ollama_health():
     from modules.identity.provider import ollama_health as oh
     return jsonify(oh())
 
 
 @identity_bp.get("/ollama/models")
-@require_api_key
+@require_api_permissions("read")
 def ollama_models():
     from modules.identity.provider import ollama_models as om
     return jsonify(om())
@@ -197,14 +197,14 @@ def create_mission():
 
 
 @identity_bp.get("/missions")
-@require_api_key
+@require_api_permissions("read")
 def list_missions():
     from modules.identity.missions import list_missions as lm
     return jsonify({"items": lm(_db())})
 
 
 @identity_bp.get("/missions/<int:mid>")
-@require_api_key
+@require_api_permissions("read")
 def get_mission(mid):
     from modules.identity.missions import get_mission as gm
     result = gm(_db(), mid)

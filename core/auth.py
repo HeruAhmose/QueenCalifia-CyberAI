@@ -19,7 +19,7 @@ import os
 from functools import wraps
 from typing import Callable
 
-from flask import jsonify, request
+from flask import g, jsonify, request
 
 from core.api_key_crypto import (
     API_KEY_HASH_SCHEME,
@@ -148,6 +148,54 @@ def require_api_key(fn: Callable) -> Callable:
         return fn(*args, **kwargs)
 
     return wrapper
+
+
+
+def require_api_permissions(*required: str) -> Callable:
+    """Require explicit capabilities in the existing API-key authorization.
+
+    Mounted routes must satisfy both the gateway grant and the route's existing
+    credential boundary. Standalone blueprints continue to authenticate through
+    the existing structured/legacy authority; no caller-supplied identity or
+    role name implies a permission. This is not subject/principal binding.
+    """
+    if not required or any(permission not in {"read", "write", "execute", "admin"} for permission in required):
+        raise ValueError("explicit supported API permissions are required")
+
+    def grants(meta) -> bool:
+        return (
+            isinstance(meta, dict)
+            and isinstance(meta.get("permissions"), list)
+            and all(isinstance(permission, str) for permission in meta["permissions"])
+            and all(permission in meta["permissions"] for permission in required)
+        )
+
+    def decorate(fn: Callable) -> Callable:
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            # Preserve the deliberate local-development bypass, but never
+            # bypass an authenticated gateway's actual capability grant.
+            if not _development_auth_disabled():
+                provided = request.headers.get("X-QC-API-Key", "")
+                meta = _structured_key_meta(provided)
+                if not meta:
+                    # Existing route fallback is intentionally unavailable
+                    # under the authoritative production PostgreSQL store.
+                    if database_backend() == "postgresql" and os.getenv("QC_PRODUCTION", "0") == "1":
+                        return jsonify({"error": "unauthorized"}), 401
+                    expected = (os.getenv("QC_API_KEY", "") or "").strip()
+                    if not expected or not hmac.compare_digest(provided, expected):
+                        return jsonify({"error": "unauthorized"}), 401
+                    # Match the gateway's existing legacy ordinary API grant.
+                    # The distinct legacy admin header is not an ordinary key.
+                    meta = {"permissions": ["read", "write", "execute"]}
+                if not grants(meta):
+                    return jsonify({"error": "forbidden"}), 403
+            if hasattr(g, "principal") and not grants(g.principal):
+                return jsonify({"error": "forbidden"}), 403
+            return fn(*args, **kwargs)
+        return wrapper
+    return decorate
 
 
 def require_admin(fn: Callable) -> Callable:
