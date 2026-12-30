@@ -16,11 +16,10 @@ def _db():
 @identity_bp.get("/state")
 @require_api_permissions("read")
 def persona_state():
-    from modules.identity.engine import get_persona_state, run_learning_cycle_if_due
-    try:
-        run_learning_cycle_if_due(_db())
-    except Exception:
-        current_app.logger.exception("Automatic identity learning cycle failed")
+    # Reading state must never schedule or perform an identity proposal cycle.
+    # The independently configured background loop and explicit admin POST
+    # are separate entry points; neither is authorized by this GET.
+    from modules.identity.engine import get_persona_state
     return jsonify(get_persona_state(_db()))
 
 

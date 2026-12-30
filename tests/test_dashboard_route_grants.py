@@ -6,6 +6,8 @@ worker is invoked. This tests capabilities, not authenticated user identity.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+
 import json
 import os
 from pathlib import Path
@@ -109,7 +111,6 @@ def service(request, monkeypatch, tmp_path):
                             lambda *_a: dispatch.append("manual") or {"fixture": True})
         monkeypatch.setattr(identity, "run_learning_cycle_if_due",
                             lambda *_a: dispatch.append("scheduler-stub") or {"skipped": True})
-        monkeypatch.setattr(identity, "get_persona_state", lambda *_a: {"fixture": True})
         database.init_db(path)
         from modules.conversation.routes import conversation_bp
         from modules.forecast.routes import forecast_bp
@@ -315,3 +316,200 @@ def test_supported_route_import_uses_canonical_gateway_authority(monkeypatch):
     from modules.training import routes as training_routes
     for module in (conversation_routes, forecast_routes, market_routes, identity_routes, training_routes):
         assert module.require_api_permissions is auth.require_api_permissions
+
+def state_snapshot(path):
+    """Scope: primary application rows and schema, not gateway request logs."""
+    data = snapshot(path)
+    with database.get_db(path) as connection:
+        data["identity_persona_rules"] = [dict(row) for row in connection.execute(
+            "SELECT * FROM identity_persona_rules ORDER BY id").fetchall()]
+        if connection.dialect == "sqlite":
+            tables = connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").fetchall()
+        else:
+            tables = connection.execute(
+                "SELECT table_name AS name FROM information_schema.tables WHERE table_schema=current_schema() ORDER BY table_name").fetchall()
+        names = [row["name"] for row in tables]
+        data["tables"] = names
+        for name in ("identity_cycle_gate", "qc_autonomy_lease"):
+            if name in names:
+                data[name] = [dict(row) for row in connection.execute("SELECT * FROM " + name).fetchall()]
+    return data
+
+
+@pytest.mark.parametrize("enabled", ["0", "1", "unset"])
+def test_identity_state_read_only(service, monkeypatch, enabled):
+    app, path, dispatch, policy = service
+    if policy == "legacy-sqlite":
+        pytest.skip("Structured reader/admin test; other tests retain legacy behavior")
+    if enabled == "unset":
+        monkeypatch.delenv("QC_AUTO_LEARNING_ENABLED", raising=False)
+    else:
+        monkeypatch.setenv("QC_AUTO_LEARNING_ENABLED", enabled)
+    configured = enabled != "0"
+    from modules.identity import engine as identity
+
+    # This inert fixture records invocation and makes a fictional pending-row
+    # change only if wrongly dispatched while configured. It never invokes
+    # the actual proposal cycle, model, scheduler thread or external service.
+    def scheduler_probe(*_args):
+        dispatch.append("scheduler-probe")
+        if configured:
+            with database.get_db(path) as connection:
+                connection.execute(
+                    "INSERT INTO identity_reflections (content,source,status,created_at) VALUES (?,?,'pending',?)",
+                    ("Fictional scheduler dispatch marker", "fixture", database.utc_now()))
+        return {"fixture": True}
+    monkeypatch.setattr(identity, "run_learning_cycle_if_due", scheduler_probe)
+
+    with database.get_db(path) as connection:
+        now = database.utc_now()
+        connection.execute("INSERT INTO identity_persona_rules (rule_text,status,created_at) VALUES (?,'approved',?)",
+                           ("Fictional existing approved rule", now))
+        connection.execute("INSERT INTO identity_self_notes (note_text,status,created_at) VALUES (?,'approved',?)",
+                           ("Fictional existing approved note", now))
+        connection.execute("INSERT INTO identity_reflections (content,source,status,created_at) VALUES (?,?,'pending',?)",
+                           ("Fictional existing draft", "fixture", now))
+    baseline = state_snapshot(path)
+    def get(name):
+        with app.test_client() as client:
+            return client.get("/api/identity/state", headers=headers(name))
+    first = [get("read"), get("admin"), get("read"), get("admin")]
+    observed = [(r.status_code, r.json.get("pending_items")) for r in first]
+    assert dispatch == [], (enabled, observed, dispatch, state_snapshot(path) == baseline)
+    assert state_snapshot(path) == baseline
+    for response in first:
+        assert response.status_code == 200
+        state = response.json
+        assert state["approved_rules_count"] == 1 and state["approved_notes_count"] == 1
+        assert state["latest_approved_note"]["note_text"] == "Fictional existing approved note"
+        assert state["pending_items"] == 1
+        assert state["learning_enabled"] is configured
+        assert state["automatic_proposal_cycle_configured"] is configured
+        assert state["learning_runtime_verified"] is False
+        assert state["state_read_triggers_cycle"] is False
+
+    # A new independent fixture write must be seen on the next read, not a
+    # stale cached dashboard state. No scheduler should run to refresh it.
+    with database.get_db(path) as connection:
+        connection.execute("INSERT INTO identity_self_notes (note_text,status,created_at) VALUES (?,'pending',?)",
+                           ("Fictional newly pending note", database.utc_now()))
+    current = state_snapshot(path)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        responses = list(pool.map(get, ["read", "admin"] * 3))
+    assert all(r.status_code == 200 and r.json["pending_items"] == 2 for r in responses)
+    assert dispatch == [] and state_snapshot(path) == current
+
+    # Fail the actual final persona SELECT after the other real state queries.
+    # Preserve the actual getter and route, then verify the error response
+    # neither dispatches a cycle nor publishes a stale successful projection.
+    original_execute = database.DatabaseConnection.execute
+    def failed_state_query(connection, sql, params=()):
+        if "SELECT note_text, created_at FROM identity_self_notes" in sql:
+            raise RuntimeError("fictional state read error must not leak")
+        return original_execute(connection, sql, params)
+    app.testing = False
+    with monkeypatch.context() as patch:
+        patch.setattr(database.DatabaseConnection, "execute", failed_state_query)
+        failed = get("read")
+    assert failed.status_code == 500 and failed.json == {"error": "internal server error"}
+    assert dispatch == [] and state_snapshot(path) == current
+
+    # The separate admin POST retains its existing admission behavior and
+    # only dispatches the inert manual stub already installed by the fixture.
+    client = app.test_client()
+    assert client.post("/api/identity/learning/cycle/run", headers=headers("read"), json={}).status_code == 403
+    assert dispatch == []
+    assert client.post("/api/identity/learning/cycle/run", headers=headers("admin"), json={}).status_code == 200
+    assert dispatch == ["manual"] and state_snapshot(path) == current
+
+
+def test_identity_state_credential_grant_changes_between_reads(service, monkeypatch):
+    app, path, dispatch, policy = service
+    if policy == "legacy-sqlite":
+        pytest.skip("Structured credential mutation authority is separate from legacy")
+    monkeypatch.setenv("QC_AUTO_LEARNING_ENABLED", "1")
+    data = key_document()
+    baseline = state_snapshot(path)
+
+    # Only the synthetic authority changes. Keep the same credential and role;
+    # no caller-supplied role or new principal binding is inferred.
+    def update_grant(name, permissions, *, revoked=False):
+        key_hash = api_key_fingerprint(KEYS[name], PEPPER)
+        if policy == "postgresql":
+            with database.get_db(path) as connection:
+                changed = connection.execute(
+                    "UPDATE qc_api_keys SET permissions_json=?, revoked=? WHERE key_hash=?",
+                    (json.dumps(permissions), int(revoked), key_hash))
+                assert changed.rowcount == 1
+                row = connection.execute(
+                    "SELECT role,permissions_json,revoked FROM qc_api_keys WHERE key_hash=?",
+                    (key_hash,)).fetchone()
+                assert row["role"] == PERMISSIONS[name][0]
+                assert json.loads(row["permissions_json"]) == permissions
+                assert bool(row["revoked"]) is revoked
+        else:
+            item = next(item for item in data["keys"] if item["key_hash"] == key_hash)
+            assert item["role"] == PERMISSIONS[name][0]
+            item["permissions"] = permissions
+            item["revoked"] = revoked
+            monkeypatch.setenv("QC_API_KEYS_JSON", json.dumps(data))
+
+    with app.test_client() as client:
+        def state(name, expected):
+            response = client.get("/api/identity/state", headers=headers(name))
+            assert response.status_code == expected, (policy, name, response.json)
+            if expected == 200:
+                assert response.json["automatic_proposal_cycle_configured"] is True
+                assert response.json["learning_runtime_verified"] is False
+                assert response.json["state_read_triggers_cycle"] is False
+            assert dispatch == [] and state_snapshot(path) == baseline
+
+        state("read", 200)
+        state("execute", 403)
+        # The initial reader still may not mutate chat despite its "admin"
+        # role label. This is an actually denied valid synthetic chat body.
+        method, route, payload, _ = requests_for("fictional-grant-session")[0]
+        assert call(client, method, route, payload, headers("read")).status_code == 403
+        assert dispatch == [] and state_snapshot(path) == baseline
+
+        # Downgrade the same reader between requests. The independent route
+        # check must deny even if the local gateway retained an older grant.
+        update_grant("read", ["write"])
+        state("read", 403)
+        update_grant("read", ["read"])
+        state("read", 200)
+
+        # Only the current shared PostgreSQL authority can admit a newly
+        # granted read capability immediately. In the local JSON case the
+        # existing gateway's cached execute-only grant still denies.
+        update_grant("execute", ["read"])
+        state("execute", 200 if policy == "postgresql" else 403)
+        state("read", 200)
+
+        # A later route-side write grant cannot broaden an older gateway
+        # reader grant. For PostgreSQL both checks now see read+write; malformed
+        # chat is then rejected by the body validator, not executed.
+        update_grant("read", ["read", "write"])
+        state("read", 200)
+        invalid = client.post("/api/chat/", headers=headers("read"), json={"message": None})
+        assert invalid.status_code == (400 if policy == "postgresql" else 403)
+        assert dispatch == [] and state_snapshot(path) == baseline
+
+        # Revoke the same credential; stale legacy fallback in production
+        # cannot restore its authorization. The local JSON case has no legacy
+        # fallback configured, preserving ordinary local auth semantics.
+        update_grant("read", ["read", "write"], revoked=True)
+        if policy == "postgresql":
+            monkeypatch.setenv("QC_API_KEY", KEYS["read"])
+        state("read", 401)
+        state("admin", 200)
+        # PG gateway rejects the revoked key as unauthenticated; the
+        # stale local gateway admits to the intact admin decorator, which
+        # rejects the missing admin grant as forbidden.
+        assert client.post("/api/identity/learning/cycle/run",
+                           headers=headers("read"), json={}).status_code == (401 if policy == "postgresql" else 403)
+        assert dispatch == []
+        assert client.post("/api/identity/learning/cycle/run",
+                           headers=headers("admin"), json={}).status_code == 200
+        assert dispatch == ["manual"] and state_snapshot(path) == baseline
