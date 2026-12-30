@@ -1803,6 +1803,8 @@ def create_security_api(
     @app.route("/api/vulns/scan/<scan_id>", methods=["GET"])
     @require_permission("read")
     def scan_status(scan_id: str):
+        # Status retrieval is read-only. Completed results remain receipts;
+        # a GET must not ingest them into evolution/learning state.
         scan_id = InputSanitizer.sanitize_string(scan_id, max_length=128)
 
         use_celery = _vuln_async_queue_uses_celery()
@@ -1819,11 +1821,6 @@ def create_security_api(
                 }
                 if res.successful():
                     payload["result"] = _serialize_result(res.result)
-                    if evolution_engine and isinstance(payload["result"], dict):
-                        try:
-                            evolution_engine.learn_from_completed_scan(payload["result"], source="async_scan_poll")
-                        except Exception:
-                            logger.exception("Automatic evolution learning failed for async scan result")
                 elif res.failed():
                     payload["error"] = str(res.result)
                 elif res.state in ("STARTED", "RUNNING", "WAITING"):
@@ -1847,11 +1844,6 @@ def create_security_api(
                     "scan_id": scan_id,
                 }
             ), 404
-        if evolution_engine and isinstance(job, dict) and job.get("status") == "completed" and isinstance(job.get("result"), dict):
-            try:
-                evolution_engine.learn_from_completed_scan(job["result"], source="local_scan_poll")
-            except Exception:
-                logger.exception("Automatic evolution learning failed for local scan result")
         return jsonify({"success": True, "data": job})
 
     @app.route("/api/vulns/status")
