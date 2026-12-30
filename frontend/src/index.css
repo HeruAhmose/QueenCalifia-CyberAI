@@ -794,4 +794,4 @@ body {
  .qc-classic-stage[data-qc-primary-story="true"] .qc-classic-gallery figcaption{min-height:0;padding:.45rem .55rem;font-size:12px}
 }
 
-.qc-classic-rail nav a,.qc-classic-gallery figcaption a{display:inline-flex;align-items:center;gap:.3em;white-space:nowrap}.qc-classic-nav-arrow{font-family:system-ui,sans-serif;line-height:1}
+.qc-classic-rail nav a,.qc-classic-gallery figcaption a{display:inline-flex;align-items:center;gap:.3em;white-space:nowrap}.qc-classic-nav-arrow{display:inline-block;width:.86em;height:.86em;flex:none;vertical-align:middle}

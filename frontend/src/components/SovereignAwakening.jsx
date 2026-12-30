@@ -116,6 +116,12 @@ function ReplayArtwork({ file, reduce, artFrames = frames, onDecoded, onPresente
   );
 }
 
+function ClassicLinkArrow() {
+  return <svg className="qc-classic-nav-arrow" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none">
+    <path d="M3.5 12.5l9-9M6 3.5h6.5V10" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>;
+}
+
 function Evidence({step,choice,setChoice}) {
   const voice = step === 0;
   const row = replay.requests[step === 1 ? 0 : step === 2 ? choice+1 : 3];
@@ -371,10 +377,10 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
           <header className="qc-classic-rail">
             <span>QC / SOVEREIGN COGNITIVE DEFENSE</span>
             <nav aria-label="Queen Califia public experiences">
-              <a href={base + "?replay=1#califia"}>Evidence replay <span className="qc-classic-nav-arrow">↗</span></a>
-              <a href={base + "?classroom=1"}>Classroom <span className="qc-classic-nav-arrow">↗</span></a>
-              <a href={base + "?classroom=1#workshop"}>Workshops <span className="qc-classic-nav-arrow">↗</span></a>
-              <a href={base + "?command=1"}>Command Field <span className="qc-classic-nav-arrow">↗</span></a>
+              <a href={base + "?replay=1#califia"}>Evidence replay <ClassicLinkArrow /></a>
+              <a href={base + "?classroom=1"}>Classroom <ClassicLinkArrow /></a>
+              <a href={base + "?classroom=1#workshop"}>Workshops <ClassicLinkArrow /></a>
+              <a href={base + "?command=1"}>Command Field <ClassicLinkArrow /></a>
               <SovereignTwelve placement="entry" />
             </nav>
           </header>
@@ -402,7 +408,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
               </div>
               <figcaption>
                 <span aria-live="polite">{classicArt.find(([id]) => id === decodedArt)?.[1]} · {decodedArt === "sovereign-core" ? "Original native UHD concept render · Not physical hardware" : "AI concept"}</span>
-                <a href={base + "?replay=1#califia"}>View evidence story <span className="qc-classic-nav-arrow">↗</span></a>
+                <a href={base + "?replay=1#califia"}>View evidence story <ClassicLinkArrow /></a>
               </figcaption>
               <div className="qc-classic-film" role="group" aria-label="Artwork sequence">
                 <button type="button" aria-label="Previous artwork" onClick={() => cycleArt(-1)}>←</button>

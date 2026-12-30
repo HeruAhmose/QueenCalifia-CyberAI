@@ -261,14 +261,50 @@ try {
         visible:visible>=Math.min(r.height*.5,120),
         caption:document.querySelector('.qc-classic-gallery figcaption').innerText.includes('Original native UHD concept render'),
         status:document.querySelector('.qc-classic-cognitive-status')?.innerText.includes('2 unqualified roles'),
-        audio:document.querySelector('[data-qc-sound]')?.dataset.qcSound};
+        audio:document.querySelector('[data-qc-sound]')?.dataset.qcSound,
+        links:[...document.querySelectorAll('.qc-classic-rail nav a,.qc-classic-gallery figcaption a')].map(l=>{
+          const icon=l.querySelector('svg.qc-classic-nav-arrow');
+          const p=new URL(l.href);
+          const rect=icon?.getBoundingClientRect();
+          return {href:p.search+p.hash,icon:!!icon&&icon.getAttribute('aria-hidden')==='true'&&!!icon.querySelector('path')&&rect.width>0&&rect.height>0&&!l.textContent.includes('↗')};
+        })};
     })()`);
     const expected=nativeExpected?
       {width:3840,height:2160,digest:"306781d29f3ad8f94c9b396b3e83b7ef80c3ca1d842e720f8884c8dec8451774"}:
       {width:1600,height:900,digest:"7c94c3e1c754757ddba1e56a7c47886d0ed35dd667d1c634c7843fb5f9919854"};
-    if(!state||Object.keys(expected).some(k=>state[k]!==expected[k])||!state.visible||!state.caption||!state.status||state.audio!=="off")
+    const expectedLinks=["?replay=1#califia","?classroom=1","?classroom=1#workshop","?command=1","?replay=1#califia"];
+    if(!state||Object.keys(expected).some(k=>state[k]!==expected[k])||!state.visible||!state.caption||!state.status||state.audio!=="off"||
+      state.links?.length!==expectedLinks.length||state.links.some((l,i)=>!l.icon||l.href!==expectedLinks[i]))
       throw new Error("Native primary QC opening "+JSON.stringify(state));
     return state;
+  }
+  async function checkManualArchive() {
+    const choose = async (label, file) => {
+      // Fixed program strings only; no dynamic selector or code construction.
+      const clicked=label==="Next artwork"
+        ? await cdp.eval(`(()=>{const b=document.querySelector('.qc-classic-film button[aria-label="Next artwork"]'); if(!b)return false;b.click();return true})()`)
+        : await cdp.eval(`(()=>{const b=document.querySelector('.qc-classic-film button[aria-label="Previous artwork"]'); if(!b)return false;b.click();return true})()`);
+      if(!clicked)throw new Error("Manual artwork control missing");
+      for(let n=0;n<60;n++){
+        const current=await cdp.eval(`document.querySelector('.qc-classic-picture img[data-art-layer="current"]')?.dataset.artFile`);
+        if(current===file)return;
+        await sleep(50);
+      }
+      throw new Error("Manual artwork failed "+file);
+    };
+    await choose("Next artwork","crown");
+    const archive=await cdp.eval(`(async()=>{
+      const e=document.querySelector('.qc-classic-picture img[data-art-layer="current"][data-art-file="crown"]');
+      await e.decode();
+      const b=await(await fetch(e.currentSrc)).arrayBuffer();
+      const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(v=>v.toString(16).padStart(2,"0")).join("");
+      return {width:e.naturalWidth,height:e.naturalHeight,hash,label:document.querySelector('.qc-classic-gallery figcaption').innerText.includes('Archival eclipse concept')};
+    })()`);
+    if(archive.width!==1672||archive.height!==941||archive.hash!=="1f61baf251fc95346d12674c206a48513d2c6c1be684a496c91405cd0148ae72"||!archive.label)
+      throw new Error("Archival artwork changed "+JSON.stringify(archive));
+    await choose("Previous artwork","sovereign-core");
+    const restored=await checkPrimaryCore(false);
+    return {archive,restored};
   }
   const primaryCoreChecks=[];
   await cdp.send("Page.navigate", { url: BASE });
@@ -319,6 +355,7 @@ try {
   if (!initial.scanTop) throw new Error("holographic scan line missing");
   await cdp.send("Emulation.setDeviceMetricsOverride",{width:1440,height:900,mobile:false,deviceScaleFactor:1});
   primaryCoreChecks.push(await checkPrimaryCore());
+  const manualArchive = await checkManualArchive();
   await checkExhibition("entry",1440,900);
 
 
@@ -799,6 +836,7 @@ try {
   const report = {
     exhibitionChecks,
     primaryCoreChecks,
+    manualArchive,
     initial,
     motion: { before: scanTopDuring, after: scanTopAfter },
     afterAwaken,
