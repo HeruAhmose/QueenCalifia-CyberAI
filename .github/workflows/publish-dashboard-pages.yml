@@ -135,8 +135,12 @@ jobs:
           dump_dom "$host" "$review/classic.html"
           require_identity "$review/classic.html"
           require_dom 'data-qc-opening="classic"' "$review/classic.html"
-          require_dom 'data-art-file="crown" data-art-layer="current"' "$review/classic.html"
-          require_dom 'The eclipse · AI concept' "$review/classic.html"
+          require_dom 'data-art-file="sovereign-core" data-art-layer="current"' "$review/classic.html"
+          require_dom 'The Sovereign Core · Original native UHD concept render' "$review/classic.html"
+          require_dom '10 bounded callable roles' "$review/classic.html"
+          require_dom '2 unqualified roles' "$review/classic.html"
+          require_dom 'sovereign-core-1600.webp' "$review/classic.html"
+          require_dom 'sovereign-core-native4k.webp' "$review/classic.html"
           require_dom 'AWAKEN SOVEREIGN INTELLIGENCE' "$review/classic.html"
           require_dom 'aria-label="Previous artwork"' "$review/classic.html"
           require_dom 'aria-label="Next artwork"' "$review/classic.html"
@@ -147,8 +151,13 @@ jobs:
           require_dom 'HUMAN AUTHORITY' "$review/replay.html"
           require_dom 'aria-label="Replay a synthetic decision"' "$review/replay.html"
           require_dom 'data-qc-sound="off"' "$review/replay.html"
+          # Archive remains available for explicit manual selection, never the primary opening.
           curl -fsS "${host}studio/classic/crown.webp" > "$review/crown.webp"
           printf '1f61baf251fc95346d12674c206a48513d2c6c1be684a496c91405cd0148ae72  %s\n' "$review/crown.webp" | sha256sum -c -
+          curl -fsS "${host}qc-assets/cinematic/sovereign-core-1600.webp" > "$review/core-1600.webp"
+          curl -fsS "${host}qc-assets/cinematic/sovereign-core-native4k.webp" > "$review/core-native4k.webp"
+          printf '7c94c3e1c754757ddba1e56a7c47886d0ed35dd667d1c634c7843fb5f9919854  %s\n' "$review/core-1600.webp" | sha256sum -c -
+          printf '306781d29f3ad8f94c9b396b3e83b7ef80c3ca1d842e720f8884c8dec8451774  %s\n' "$review/core-native4k.webp" | sha256sum -c -
           echo 'QC_DASHBOARD_CLASSIC_HOME=PASS'
           echo 'QC_DASHBOARD_EVIDENCE_REPLAY=PASS'
           echo "QC_DASHBOARD_PUBLIC_SHA=$live_sha"

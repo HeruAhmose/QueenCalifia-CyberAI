@@ -270,6 +270,31 @@ try {
       throw new Error("Native primary QC opening "+JSON.stringify(state));
     return state;
   }
+  async function checkManualArchive() {
+    const choose = async (label, file) => {
+      const clicked=await cdp.eval(`(()=>{const b=document.querySelector('.qc-classic-film button[aria-label="'+${JSON.stringify(label)}+'"]'); if(!b)return false;b.click();return true})()`);
+      if(!clicked)throw new Error("Manual artwork control missing");
+      for(let n=0;n<60;n++){
+        const current=await cdp.eval(`document.querySelector('.qc-classic-picture img[data-art-layer="current"]')?.dataset.artFile`);
+        if(current===file)return;
+        await sleep(50);
+      }
+      throw new Error("Manual artwork failed "+file);
+    };
+    await choose("Next artwork","crown");
+    const archive=await cdp.eval(`(async()=>{
+      const e=document.querySelector('.qc-classic-picture img[data-art-layer="current"][data-art-file="crown"]');
+      await e.decode();
+      const b=await(await fetch(e.currentSrc)).arrayBuffer();
+      const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(v=>v.toString(16).padStart(2,"0")).join("");
+      return {width:e.naturalWidth,height:e.naturalHeight,hash,label:document.querySelector('.qc-classic-gallery figcaption').innerText.includes('Archival eclipse concept')};
+    })()`);
+    if(archive.width!==1672||archive.height!==941||archive.hash!=="1f61baf251fc95346d12674c206a48513d2c6c1be684a496c91405cd0148ae72"||!archive.label)
+      throw new Error("Archival artwork changed "+JSON.stringify(archive));
+    await choose("Previous artwork","sovereign-core");
+    const restored=await checkPrimaryCore(false);
+    return {archive,restored};
+  }
   const primaryCoreChecks=[];
   await cdp.send("Page.navigate", { url: BASE });
   await sleep(1200);
@@ -319,6 +344,7 @@ try {
   if (!initial.scanTop) throw new Error("holographic scan line missing");
   await cdp.send("Emulation.setDeviceMetricsOverride",{width:1440,height:900,mobile:false,deviceScaleFactor:1});
   primaryCoreChecks.push(await checkPrimaryCore());
+  const manualArchive = await checkManualArchive();
   await checkExhibition("entry",1440,900);
 
 
@@ -799,6 +825,7 @@ try {
   const report = {
     exhibitionChecks,
     primaryCoreChecks,
+    manualArchive,
     initial,
     motion: { before: scanTopDuring, after: scanTopAfter },
     afterAwaken,
