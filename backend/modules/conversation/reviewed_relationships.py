@@ -199,7 +199,12 @@ def add_relation_provenance(reply, sources):
     for link in reply["proof"]["links"]:
         for record in link["records"]:
             source = sources.get(record["record_id"])
-            if source is None or source["source_id"] != record["source_id"]:
+            if (not isinstance(source, dict)
+                    or source.get("record_id") != record["record_id"]
+                    or source.get("source_id") != record["source_id"]
+                    or not isinstance(source.get("fact_sha256"), str)
+                    or not _SHA.fullmatch(source["fact_sha256"])
+                    or not compare_digest(source["fact_sha256"], record["sha256"])):
                 return {"reply": "I cannot verify the reviewed relationship source.",
                         "engine": "local:specialists:held", "proof_verified": False,
                         "reasoning_trace": [], "specialist_status": "held"}
