@@ -4024,7 +4024,7 @@ export default function QueenCalifiaCommandDashboard() {
   }, [authConfigured]);
 
   const authPrompt = !authConfigured
-    ? "Connect the live backend with your API key to unlock protected routes."
+    ? "Credentials have not been entered. Backend availability is not verified; keys alone cannot restore an unavailable connection."
     : liveDataErrors.length > 0
       ? "Live backend requests are failing or partially degraded. Review auth and backend health below."
       : !backendReady

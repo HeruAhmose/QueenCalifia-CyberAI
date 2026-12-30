@@ -1107,6 +1107,15 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
 }
 `;
 
+  CSS += `
+.trai-v5-companions { box-sizing:border-box; width:min(100%,70rem); min-width:0; padding:.55rem 0 0; border-top:1px solid #92784d58; text-align:center; }
+.trai-v5-companions p { margin:0 0 .25rem; text-transform:uppercase; letter-spacing:.14em; color:#e2c897; font:600 .64rem/1.3 system-ui,sans-serif; }
+.trai-v5-companions ul { display:flex; flex-wrap:wrap; justify-content:center; gap:.25rem .55rem; padding:0; margin:0; list-style:none; }
+.trai-v5-companions li { max-width:100%; min-width:0; }
+.trai-v5-companions a { box-sizing:border-box; display:inline-flex; align-items:center; max-width:100%; min-height:44px; padding:.2rem .55rem; color:#f2deba; font:600 .8rem/1.25 system-ui,sans-serif; text-decoration:underline; text-underline-offset:.2em; overflow-wrap:anywhere; }
+.trai-v5-companions a:focus-visible { outline:2px solid #ffdfaa; outline-offset:2px; border-radius:2px; }
+`;
+
   function injectCss() {
     if (document.getElementById("trai-organism-v5-css")) return;
     var style = document.createElement("style");
@@ -1165,6 +1174,7 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
 
   function updateAnchor(anchor) {
     if (!(anchor instanceof HTMLAnchorElement)) return;
+    if (isEstateCompanionAnchor(anchor)) return;
 
     var raw = anchor.getAttribute("href");
     if (!raw) return;
@@ -1524,6 +1534,57 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
       list.getBoundingClientRect().left - 3, behavior: "instant" });
   }
 
+  // Estate companion contract: public chapter links, never new transport IDs.
+  var ESTATE_COMPANION_REVISION = "TRAI-public-connectivity-r01";
+  var ESTATE_COMPANION_SHA256 = "9a0696f9220419d2a2fa313a4dad9b1c8092a495292f66fc340f0e539ab497c3";
+  var ESTATE_COMPANION_FALLBACK = [{"id":"nu-ta-meri","label":"Nu Ta Meri · Meridian arrival","url":"https://heruahmose.github.io/trai-portfolio/nu-ta-meri/#meridian-arrival"},{"id":"trai-coin","label":"TRAI Coin · Decision ledger","url":"https://heruahmose.github.io/trai-portfolio/trai-coin/#decision-ledger"},{"id":"aether-public-lab","label":"Aether Genesis · Public resonance lab","url":"https://heruahmose.github.io/trai-portfolio/research/#aether-resonance-lab"},{"id":"living-blueprint","label":"The Living Blueprint · Venture directory","url":"https://heruahmose.github.io/trai-portfolio/studio/index.html#ventures"}];
+
+  function getEstateCompanions(manifest) {
+    var items = manifest && manifest.companions;
+    // Mixed-version / invalid registry cannot supply arbitrary navigation.
+    // A baked-in exact public allowlist keeps the native links available.
+    if (manifest && manifest.registryRevision === ESTATE_COMPANION_REVISION &&
+        manifest.registrySha256 === ESTATE_COMPANION_SHA256 &&
+        Array.isArray(items) && items.length === ESTATE_COMPANION_FALLBACK.length &&
+        items.every(function (item, i) {
+          var expected = ESTATE_COMPANION_FALLBACK[i];
+          return item && item.id === expected.id && item.label === expected.label && item.url === expected.url;
+        })) return items.map(function (item) { return { id:item.id, label:item.label, url:item.url }; });
+    return ESTATE_COMPANION_FALLBACK.map(function (item) { return { id:item.id, label:item.label, url:item.url }; });
+  }
+
+  function isEstateCompanionAnchor(anchor) {
+    return !!(anchor && anchor.dataset && anchor.dataset.traiEstateStop === "true" &&
+      anchor.closest(".trai-v5-companions") &&
+      ESTATE_COMPANION_FALLBACK.some(function (item) {
+        return anchor.getAttribute("href") === item.url && anchor.dataset.traiEstateId === item.id;
+      }));
+  }
+
+  function mountEstateCompanions(index) {
+    if (!index) return;
+    var nav = document.createElement("nav");
+    nav.className = "trai-v5-companions";
+    nav.setAttribute("aria-label", "Within the TRAI estate");
+    var heading = document.createElement("p");
+    heading.textContent = "Within the estate";
+    var list = document.createElement("ul");
+    getEstateCompanions(state.manifest).forEach(function (item) {
+      var row = document.createElement("li");
+      var link = document.createElement("a");
+      link.href = item.url;
+      link.textContent = item.label;
+      link.dataset.traiEstateStop = "true";
+      link.dataset.traiEstateId = item.id;
+      // Deliberately native: exact deep path and fragment, no transport envelope.
+      row.appendChild(link);
+      list.appendChild(row);
+    });
+    nav.appendChild(heading);
+    nav.appendChild(list);
+    index.insertAdjacentElement("afterend", nav);
+  }
+
   function buildPortal() {
     var dialog = document.createElement("dialog");
     dialog.className = "trai-v5-dialog trai-v5-observatory";
@@ -1551,6 +1612,7 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
       "</div>";
 
     dialog.appendChild(shell);
+    mountEstateCompanions(shell.querySelector(".trai-v5-index"));
     mountPortalSound(shell);
     document.body.appendChild(dialog);
 
@@ -2176,6 +2238,7 @@ html[data-trai-v5-internal="true"]::view-transition-new(root) {
       return;
     }
 
+    if (isEstateCompanionAnchor(anchor)) return;
     updateAnchor(anchor);
 
     var raw = anchor.getAttribute("href");

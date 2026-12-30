@@ -120,7 +120,10 @@ export default function App() {
     typeof window !== "undefined" &&
     (new URLSearchParams(window.location.search).get("qc_training") === "1" ||
       import.meta?.env?.VITE_QC_TRAINING_CONSOLE === "1");
-  const [introComplete, setIntroComplete] = useState(false);
+  const [introComplete, setIntroComplete] = useState(
+    () => typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("command") === "1",
+  );
   const primeDashboard = useCallback(() => {
     void loadDashboard();
   }, []);
