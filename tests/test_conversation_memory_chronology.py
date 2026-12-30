@@ -126,6 +126,12 @@ def test_upgrade_rolls_back_and_preserves_old_rows(legacy_db, monkeypatch):
     _old_insert(path, "choice", "amber")
     assert _values(path) == {"choice": "amber"}
     assert [r["value"] for r in _rows(path, "conversation_memory_assertions")] == ["amber", "blue", "amber"]
+    # The old reader still observes B from the deduplicated legacy cache.
+    # No old-reader traffic may be reopened after the new chronology is in use.
+    with database.get_db(path) as conn:
+        old=conn.execute("SELECT value FROM memories WHERE user_id=? AND key=? ORDER BY id DESC LIMIT 1",
+                         (USER,"choice")).fetchone()
+    assert old["value"]=="blue" and _values(path)=={"choice":"amber"}
 
 
 def test_assertion_rollback_identity_and_expiry(legacy_db, monkeypatch):
@@ -209,6 +215,35 @@ def test_authenticated_memory_and_chat_entrypoints(legacy_db, monkeypatch):
     })
     assert recall.status_code==200 and "Amber" in recall.json["reply"] and "Blue" not in recall.json["reply"]
     assert [r["value"] for r in _rows(path,"conversation_memory_assertions")]==["Amber","Blue","Amber"]
+    # Combined #288 subject-binding / PR287 chronology boundary. A rejected
+    # session claimant must not append either a legacy value or journal event
+    # and must not update the owner's session or transcript/audit history.
+    tables=("sessions","turns","memories","conversation_memory_assertions","audit_log","telemetry_events")
+    def snapshot():
+        with database.get_db(path) as conn:
+            return {table:[dict(row) for row in conn.execute("SELECT * FROM "+table+" ORDER BY id").fetchall()]
+                    for table in tables}
+    before=snapshot()
+    denial=client.post("/api/chat/",headers=header,json={
+        "user_id":OTHER,"session_id":"fixture-session","mode":"cyber",
+        "message":"Remember this: my primary SIEM is Green.",
+    })
+    assert denial.status_code==409 and denial.json=={"error":"session is not available for this subject"}
+    assert snapshot()==before
+    other=client.get("/api/chat/memories?user_id="+OTHER,headers=header)
+    assert other.json["memories"]==[]
+    # Legacy storage-level writer from the quiesced old reader version still
+    # journals the assertion; it is NOT a reason to permit old API traffic.
+    _old_insert(path,"siem","Blue")
+    assert client.get(url,headers=header).json["memories"][0]["value"]=="Blue"
+    result=client.post("/api/chat/",headers=header,json={
+        "user_id":USER,"session_id":"fixture-session","mode":"cyber",
+        "message":"Remember this: my primary SIEM is Amber.",
+    })
+    assert result.status_code==200
+    assert client.get(url,headers=header).json["memories"][0]["value"]=="Amber"
+    assert [r["value"] for r in _rows(path,"conversation_memory_assertions")]==["Amber","Blue","Amber","Blue","Amber"]
+    assert len([r for r in _rows(path,"memories") if r["user_id"]==USER])==2
 
 
 def test_postgresql_commit_order(legacy_db, monkeypatch, tmp_path):

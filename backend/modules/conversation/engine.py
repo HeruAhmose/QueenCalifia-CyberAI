@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 
 from core.database import get_db, utc_now, audit, log_event
 from .memory_view import load_active_memories
+from .session_boundary import bind_session, SessionOwnershipError
 from .provider_contract import (LOCAL_PORTS, lm_studio_enabled, local_chat_url,
                                 local_request, validate_model_id)
 
@@ -876,14 +877,8 @@ def process_message(db_path, message, user_id, session_id, mode="cyber", *, forc
 
     now = utc_now()
 
-    # Session
-    with get_db(db_path) as c:
-        row = c.execute("SELECT id FROM sessions WHERE id=?", (session_id,)).fetchone()
-        if row:
-            c.execute("UPDATE sessions SET updated_at=? WHERE id=?", (now, session_id))
-        else:
-            c.execute("INSERT INTO sessions (id,user_id,mode,created_at,updated_at) VALUES (?,?,?,?,?)",
-                      (session_id, user_id, mode, now, now))
+    # Bind first, before reading conversation context or storing memory.
+    bind_session(db_path, user_id, session_id, mode)
 
     # Extract and store memories
     extracted = extract_memories(message)
@@ -894,15 +889,21 @@ def process_message(db_path, message, user_id, session_id, mode="cyber", *, forc
     memories = _load_memories(db_path, user_id)
     with get_db(db_path) as c:
         turns = c.execute(
-            "SELECT role,content FROM turns WHERE session_id=? ORDER BY id DESC LIMIT 12",
-            (session_id,),
+            "SELECT t.role,t.content FROM turns AS t JOIN sessions AS s ON s.id=t.session_id "
+            "WHERE t.session_id=? AND s.user_id=? ORDER BY t.id DESC LIMIT 12",
+            (session_id, user_id),
         ).fetchall()
     recent_turns = [dict(t) for t in reversed(turns)]
 
     # NOW save user turn
     with get_db(db_path) as c:
-        c.execute("INSERT INTO turns (session_id,role,content,created_at) VALUES (?,'user',?,?)",
-                  (session_id, message, now))
+        inserted = c.execute(
+            "INSERT INTO turns (session_id,role,content,created_at) "
+            "SELECT id,'user',?,? FROM sessions WHERE id=? AND user_id=?",
+            (message, now, session_id, user_id),
+        )
+        if inserted.rowcount != 1:
+            raise SessionOwnershipError("session is not available for this subject")
 
     # Generate reply
     start = time.time()
@@ -995,8 +996,10 @@ def process_message(db_path, message, user_id, session_id, mode="cyber", *, forc
     with get_db(db_path) as c:
         row = c.execute(
             "INSERT INTO turns (session_id,role,content,tokens_in,tokens_out,latency_ms,created_at) "
-            "VALUES (?,'assistant',?,?,?,?,?) RETURNING id",
-            (session_id, reply, tokens_in, tokens_out, latency_ms, utc_now())).fetchone()
+            "SELECT id,'assistant',?,?,?,?,? FROM sessions WHERE id=? AND user_id=? RETURNING id",
+            (reply, tokens_in, tokens_out, latency_ms, utc_now(), session_id, user_id)).fetchone()
+        if row is None:
+            raise SessionOwnershipError("session is not available for this subject")
     if assistant_turn_ids is not None:
         assistant_turn_ids.append(row["id"])
 

@@ -66,8 +66,8 @@ def test_exact_row_correction_requires_same_session_and_assistant_role(tmp_path,
     other = _insert(path, "other-session", "assistant", "other preserved")
     user = _insert(path, "fixture-session", "user", "user preserved")
     assistant = _insert(path, "fixture-session", "assistant", "correctable")
-    hardening._replace_assistant_turn(path, "fixture-session", other, "incorrect")
-    hardening._replace_assistant_turn(path, "fixture-session", user, "incorrect")
-    hardening._replace_assistant_turn(path, "fixture-session", assistant, "corrected")
+    hardening._replace_assistant_turn(path, "fixture-session", "fixture-user", other, "incorrect")
+    hardening._replace_assistant_turn(path, "fixture-session", "fixture-user", user, "incorrect")
+    hardening._replace_assistant_turn(path, "fixture-session", "fixture-user", assistant, "corrected")
     assert _rows(path, "other-session")[-1] == ("assistant", "other preserved")
     assert _rows(path, "fixture-session")[-2:] == [("user", "user preserved"), ("assistant", "corrected")]

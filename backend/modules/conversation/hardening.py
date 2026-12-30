@@ -22,6 +22,7 @@ from typing import Iterable
 from core.database import get_db
 from . import engine as _engine
 from .memory_view import load_active_memories
+from .session_boundary import bind_session
 from sovereignty.prompt_guard import sanitize_untrusted_text, scan_for_injection
 
 
@@ -76,11 +77,12 @@ def _load_memory_map(db_path: str, user_id: str) -> dict[str, str]:
     }
 
 
-def _recent_user_facts(db_path: str, session_id: str, current_message: str) -> list[str]:
+def _recent_user_facts(db_path: str, session_id: str, user_id: str, current_message: str) -> list[str]:
     with get_db(db_path) as connection:
         rows = connection.execute(
-            "SELECT content FROM turns WHERE session_id=? AND role='user' ORDER BY id DESC LIMIT 12",
-            (session_id,),
+            "SELECT t.content FROM turns AS t JOIN sessions AS s ON s.id=t.session_id "
+            "WHERE t.session_id=? AND s.user_id=? AND t.role='user' ORDER BY t.id DESC LIMIT 12",
+            (session_id, user_id),
         ).fetchall()
 
     facts: list[str] = []
@@ -99,13 +101,14 @@ def _recent_user_facts(db_path: str, session_id: str, current_message: str) -> l
     return facts[-8:]
 
 
-def _replace_assistant_turn(db_path: str, session_id: str, turn_id: int | None, reply: str) -> None:
+def _replace_assistant_turn(db_path: str, session_id: str, user_id: str, turn_id: int | None, reply: str) -> None:
     if turn_id is None:
         return
     with get_db(db_path) as connection:
         connection.execute(
-            "UPDATE turns SET content=? WHERE id=? AND session_id=? AND role='assistant'",
-            (reply, turn_id, session_id),
+            "UPDATE turns SET content=? WHERE id=? AND session_id=? AND role='assistant' "
+            "AND EXISTS (SELECT 1 FROM sessions AS s WHERE s.id=turns.session_id AND s.user_id=?)",
+            (reply, turn_id, session_id, user_id),
         )
 
 
@@ -332,12 +335,15 @@ def _guarded_result(db_path, user_id, session_id, mode, reply, engine="local:pro
         assistant_turn_ids=assistant_turn_ids,
     )
     turn_id = assistant_turn_ids[0] if assistant_turn_ids else None
-    _replace_assistant_turn(db_path, session_id, turn_id, reply)
+    _replace_assistant_turn(db_path, session_id, user_id, turn_id, reply)
     result.update({"reply": reply, "engine": engine, "memories_added": []})
     return result
 
 
 def process_message(db_path, message, user_id, session_id, mode="cyber"):
+    # Check before any guard, context read, memory extraction or write.
+    # The underlying engine independently checks its direct callers as well.
+    bind_session(db_path, user_id, session_id, mode)
     scan = scan_for_injection(message or "")
 
     if scan.injection_attempts:
@@ -374,7 +380,7 @@ def process_message(db_path, message, user_id, session_id, mode="cyber"):
     for key, value in explicit:
         _engine.save_memory(db_path, user_id, key, value, confidence=0.95)
 
-    recent_facts = _recent_user_facts(db_path, session_id, message)
+    recent_facts = _recent_user_facts(db_path, session_id, user_id, message)
     contradiction = _firewall_contradiction(message, recent_facts)
     if contradiction:
         prior, current = contradiction
@@ -419,45 +425,45 @@ def process_message(db_path, message, user_id, session_id, mode="cyber"):
         reply = _threat_triage_reply(message)
         result["reply"] = reply
         result["engine"] = "local:threat-triage"
-        _replace_assistant_turn(db_path, session_id, turn_id, reply)
+        _replace_assistant_turn(db_path, session_id, user_id, turn_id, reply)
 
     if _is_blast_radius_escalation(message, mode):
         reply = _blast_radius_reply(message, recent_facts)
         result["reply"] = reply
         result["engine"] = "local:blast-radius"
-        _replace_assistant_turn(db_path, session_id, turn_id, reply)
+        _replace_assistant_turn(db_path, session_id, user_id, turn_id, reply)
 
     if _is_cyber_market_synthesis(message, mode):
         reply = _cyber_market_synthesis_reply(message)
         result["reply"] = reply
         result["engine"] = "local:cyber-market-synthesis"
-        _replace_assistant_turn(db_path, session_id, turn_id, reply)
+        _replace_assistant_turn(db_path, session_id, user_id, turn_id, reply)
 
     if _is_competitive_cloud_breach_synthesis(message, mode):
         reply = _competitive_cloud_breach_reply()
         result["reply"] = reply
         result["engine"] = "local:competitive-cross-domain"
-        _replace_assistant_turn(db_path, session_id, turn_id, reply)
+        _replace_assistant_turn(db_path, session_id, user_id, turn_id, reply)
 
     if _is_market_source_provenance(message, mode):
         reply = _market_provenance_reply()
         result["reply"] = reply
         result["engine"] = "local:market-provenance"
-        _replace_assistant_turn(db_path, session_id, turn_id, reply)
+        _replace_assistant_turn(db_path, session_id, user_id, turn_id, reply)
 
     if _is_memory_recall(message):
         recall = _memory_reply(_load_memory_map(db_path, user_id))
         if recall:
             result["reply"] = recall
             result["engine"] = "local:memory-recall"
-            _replace_assistant_turn(db_path, session_id, turn_id, recall)
+            _replace_assistant_turn(db_path, session_id, user_id, turn_id, recall)
 
     if _is_context_request(message):
         continuity = _context_reply(message, recent_facts)
         if continuity:
             result["reply"] = continuity
             result["engine"] = "local:context-continuity"
-            _replace_assistant_turn(db_path, session_id, turn_id, continuity)
+            _replace_assistant_turn(db_path, session_id, user_id, turn_id, continuity)
 
     if result.get("engine") != initial_engine:
         # Do not attach a proof about a reply that was subsequently replaced.
