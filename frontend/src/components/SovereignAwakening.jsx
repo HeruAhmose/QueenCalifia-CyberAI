@@ -368,6 +368,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
               <a href={base + "?replay=1#califia"}>Evidence replay ↗</a>
               <a href={base + "?classroom=1"}>Classroom ↗</a>
               <a href={base + "?classroom=1#workshop"}>Workshops ↗</a>
+              <a href={base + "?command=1"}>Command Field ↗</a>
               <SovereignTwelve placement="entry" />
             </nav>
           </header>
