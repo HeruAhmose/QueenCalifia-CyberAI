@@ -1,0 +1,32 @@
+{
+  "title": "Queen Califia — The Sovereign Core",
+  "classification": "Original conceptual sculpture; not physical hardware, a real facility, telemetry, or intelligence qualification",
+  "representation": "10 gold-topped bounded callable channels, 2 graphite unqualified channels, central proof core",
+  "render": {
+    "method": "Original procedural geometry, Blender Cycles CPU direct 100% resolution, 24 samples",
+    "native_dimensions": [
+      3840,
+      2160
+    ],
+    "input_raster": false,
+    "upscaled": false,
+    "native_png_sha256": "9290a012b7dc938a6421d9c1d9d166a43cd10c9e103fe49737f303ef377da61b"
+  },
+  "delivery": {
+    "native": {
+      "file": "sovereign-core-native4k.webp",
+      "width": 3840,
+      "height": 2160,
+      "bytes": 2083486,
+      "sha256": "306781d29f3ad8f94c9b396b3e83b7ef80c3ca1d842e720f8884c8dec8451774"
+    },
+    "responsive": {
+      "file": "sovereign-core-1600.webp",
+      "width": 1600,
+      "height": 900,
+      "bytes": 158768,
+      "sha256": "7c94c3e1c754757ddba1e56a7c47886d0ed35dd667d1c634c7843fb5f9919854",
+      "derived_from_native": true
+    }
+  }
+}

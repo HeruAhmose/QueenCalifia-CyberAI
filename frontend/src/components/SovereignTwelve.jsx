@@ -16,6 +16,16 @@ export function SovereignHall({ className = "" }) {
   );
 }
 
+function SovereignCoreBanner() {
+  return <picture className="qc-twelve-core-art" data-qc-core-banner>
+    <img src={ART_ROOT + "sovereign-core-1600.webp"}
+      srcSet={ART_ROOT + "sovereign-core-1600.webp 1600w, " + ART_ROOT + "sovereign-core-native4k.webp 3840w"}
+      sizes="(max-width: 760px) 100vw, (max-width: 1625px) 60vw, 975px"
+      alt="Conceptual Sovereign Core sculpture: ten gold-topped bounded-role channels and two graphite unqualified channels orbit an illuminated proof core."
+      width={1600} height={900} decoding="async" loading="lazy" />
+  </picture>;
+}
+
 export default function SovereignTwelve({ placement = "entry" }) {
   const dialog = useRef(null);
   const trigger = useRef(null);
@@ -47,14 +57,14 @@ export default function SovereignTwelve({ placement = "entry" }) {
           <button type="button" onClick={() => dialog.current?.close()} ref={closeButton}
             aria-label="Close Sovereign Twelve exhibition">Close ×</button>
         </header>
-        <section className="qc-twelve-banner">
-          <SovereignHall className="qc-twelve-banner-art" />
+        <section className="qc-twelve-banner qc-twelve-banner-native">
           <div className="qc-twelve-banner-copy">
             <p>QUEEN CALIFIA / SOVEREIGN CYBERAI</p>
             <h2 id={titleId}>The Sovereign Twelve</h2>
             <p className="qc-twelve-thesis">Intelligence does not confer authority.</p>
-            <p className="qc-twelve-provenance">AI-generated concept architecture · Not an operating facility. Source 1672 × 941; responsive crops are not native 4K.</p>
+            <p className="qc-twelve-provenance">Original Sovereign Core concept sculpture · Direct native 3840 × 2160 render, responsive 1600 × 900 derivative. Not physical hardware, an operating facility or live telemetry.</p>
           </div>
+          <SovereignCoreBanner />
         </section>
         <p className="qc-twelve-boundary">
           A read-only exhibition of Queen Califia’s cognitive architecture, governance controls and source-backed test cases.
