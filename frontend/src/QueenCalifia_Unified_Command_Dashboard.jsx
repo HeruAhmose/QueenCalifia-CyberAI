@@ -1,12 +1,13 @@
 import { buildForecastInput, forecastSampleText, formatResearchPercent } from "./utils/researchForecast.mjs";
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo, useSyncExternalStore } from "react";
 import { motion } from "framer-motion";
 import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Cell, PieChart, Pie } from "recharts";
 import QueenCalifiaAvatar from "./components/QueenCalifiaAvatar.jsx";
 import { useSound } from "./contexts/SoundContext.jsx";
 import { normalizeRemediationPlan, enrichScanResultForUi } from "./utils/qcNormalize.js";
 import { getQcApiBase } from "./utils/qcApiBase.js";
-import { validateConversationConfig, submitConversationOnce } from "./utils/conversationResponse.mjs";
+import { submitConversationOnce } from "./utils/conversationResponse.mjs";
+import { createConversationSession } from "./utils/conversationSession.mjs";
 import { getManualLearningClient } from "./utils/manualLearningRequest.mjs";
 import { boundedPercent, currentDashboardRequest, evaluateOverviewEvidence, overviewHeadline, unknownOverviewEvidence } from "./utils/qcMetrics.js";
 
@@ -2301,6 +2302,13 @@ const qcConversationPost = (b) => submitConversationOnce(fetch, `${QC_API}/api/c
   headers: qcH(),
   body: JSON.stringify(b || {}),
 });
+const newDashboardConversation = () => createConversationSession({
+  credentialConfigured:Boolean(loadStoredDashboardAuth().apiKey),
+  randomUUID:()=>globalThis.crypto.randomUUID(),
+  loadConfig:()=>qcGet("/api/config"),
+  loadActive:subject=>qcGet("/api/chat/memories?user_id="+encodeURIComponent(subject)),
+  submit:qcConversationPost,
+});
 
 const EMPTY_MESH = {
   mesh_id: "unavailable",
@@ -2541,54 +2549,13 @@ const FORECAST_TYPES = ["regime_detection","telemetry_forecast","scenario","sign
 
 // ─── QC CONSOLE TAB (Queen Califia conversational brain) ─────────────────
 
-function QCConsoleTab() {
-  const [mode,setMode] = useState("cyber");
-  const [messages,setMsgs] = useState([]);
-  const [input,setInput] = useState("");
-  const [busy,setBusy] = useState(false);
-  const [err,setErr] = useState("");
-  const [memories,setMems] = useState([]);
-  const [config,setConfig] = useState(null);
-  const [configPending,setConfigPending] = useState(true);
-  const [configError,setConfigError] = useState("");
-  const [sessionId] = useState(() => `ses-${globalThis.crypto.randomUUID()}`);
-  const [userId] = useState(() => `usr-${globalThis.crypto.randomUUID()}`);
-  const streamRef = useRef(null);
-
-  useEffect(()=>{
-    let active = true;
-    (async()=>{
-      try{
-        const c=validateConversationConfig(await qcGet("/api/config"));
-        if (!active) return;
-        setConfig(c);
-        const welcome = typeof c?.welcome_message === "string" ? c.welcome_message.trim() : "";
-        // A late configuration reply must not overwrite a conversation
-        // the visitor has already started.
-        if (welcome) setMsgs(current => current.length ? current : [{id:"w",role:"assistant",text:welcome}]);
-      }catch{
-        if (!active) return;
-        setConfigError("Configuration unavailable. Live capability is not verified; connect and check the backend before relying on this console.");
-      }finally{
-        if (active) setConfigPending(false);
-      }
-    })();
-    return () => { active = false; };
-  },[]);
-
+function QCConsoleTab({conversation}) {
+  const state=useSyncExternalStore(conversation.subscribe,conversation.getSnapshot,conversation.getSnapshot);
+  const {mode,messages,input,busy,err,config,configPending,configError,sessionId,memory,credentialConfigured,confirmedConversation}=state;
+  const {setMode,setInput,send,refresh}=conversation;
+  const streamRef=useRef(null);
+  useEffect(()=>{conversation.open();return ()=>conversation.suspendView();},[conversation]);
   useEffect(()=>{streamRef.current?.scrollTo({top:streamRef.current.scrollHeight,behavior:"smooth"});},[messages]);
-
-  const send = async()=>{
-    const t=input.trim();if(!t||busy)return;
-    setErr("");setBusy(true);
-    setMsgs(m=>[...m,{id:"u-"+Date.now(),role:"user",text:t}]);setInput("");
-    try{
-      const d=await qcConversationPost({message:t,session_id:sessionId,user_id:userId,mode});
-      if(d.memories_added?.length) setMems(p=>[...d.memories_added,...p].slice(0,12));
-      setMsgs(m=>[...m,{id:"a-"+Date.now(),role:"assistant",text:d.reply,engine:typeof d.engine==="string"&&d.engine.length<=160?d.engine:null,inference:d.inference&&typeof d.inference==="object"?d.inference:null}]);
-    }catch(e){setErr(e.message);setMsgs(m=>[...m,{id:"e-"+Date.now(),role:"assistant",text:`Error: ${e.message}`}]);}
-    finally{setBusy(false);}
-  };
 
   const modeInfo = QC_MODES[mode];
   const qcAvatarState = mode === "cyber" ? "active" : mode === "research" ? "ascended" : "energy_spiral";
@@ -2652,36 +2619,48 @@ function QCConsoleTab() {
           <textarea aria-label="Message Queen Califia" value={input} onChange={e=>setInput(e.target.value)}
             onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}}
             placeholder={mode==="cyber"?"Ask about threats, vulnerabilities, architecture…":mode==="research"?"Query market data, economic indicators…":"Design experiments, run scenarios…"}
-            rows={2} disabled={busy}
+            rows={2} disabled={busy||!credentialConfigured||!sessionId}
             style={{flex:1,padding:"10px 12px",background:C.surface,border:`1px solid ${C.border}`,borderRadius:6,color:C.text,fontFamily:FONT,fontSize:12,resize:"none",outline:"none",lineHeight:1.5}}
           />
-          <button aria-label="Send message" onClick={send} disabled={busy||!input.trim()} style={{
+          <button aria-label="Send message" onClick={send} disabled={busy||!credentialConfigured||!sessionId||!input.trim()} style={{
             width:42,height:42,borderRadius:8,border:"none",
-            background:busy||!input.trim()?C.textDim:`linear-gradient(135deg,${modeInfo.color},${C.accent})`,
+            background:busy||!credentialConfigured||!sessionId||!input.trim()?C.textDim:`linear-gradient(135deg,${modeInfo.color},${C.accent})`,
             color:"#fff",fontSize:16,fontWeight:700,cursor:busy?"wait":"pointer",
             display:"flex",alignItems:"center",justifyContent:"center",
           }}>→</button>
         </div>
+        {!credentialConfigured&&<div role="status" style={{marginTop:6,fontSize:10,color:C.textDim}}>Save an API credential to start a temporary conversation. This is not a verified personal identity.</div>}
         {err&&<div role="alert" style={{marginTop:6,fontSize:10,color:C.red,fontFamily:MONO}}>{err}</div>}
         {configError&&<div role="status" style={{marginTop:6,fontSize:10,color:C.textDim,fontFamily:MONO}}>{configError}</div>}
       </Panel>
 
       {/* Memory sidebar */}
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:16}}>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,240px),1fr))",gap:16}}>
         <Panel title="Active Memories" icon="🧠" accent={C.purple}>
-          {memories.length===0?<span style={{fontSize:11,color:C.textDim}}>No memories yet. Tell QC your name, goals, or portfolio.</span>
-          :memories.map((m,i)=>(
-            <div key={i} style={{display:"flex",gap:8,padding:"4px 0",borderBottom:`1px solid ${C.border}`,fontSize:11}}>
-              <span style={{fontFamily:MONO,fontSize:10,color:C.purple,minWidth:60}}>{m.key}</span>
-              <span style={{color:C.text}}>{m.value}</span>
+          <div data-testid="qc-memory-status" role="status" style={{fontSize:11,color:C.textSoft,overflowWrap:"anywhere"}}>
+            {memory.status==="confirmed"?`Last confirmed backend snapshot: ${memory.observedAt}. Not a receipt for an individual message.`:
+              memory.status==="checking"?"Checking the active memory projection…":
+              memory.status==="credentials-unavailable"?"Active memory unavailable without a saved API credential.":
+              memory.status==="awaiting-confirmation"?"Active memory unavailable until a conversation response is confirmed in this temporary session.":
+              memory.status==="unconfirmed"?"Active memory not confirmed after this message. Prior rows are hidden until the backend projection is refreshed.":
+              memory.status==="stale"?"The previous tab’s memory snapshot is hidden until a fresh backend projection is confirmed.":
+              "Active memory unavailable. Prior rows are hidden because the current projection could not be confirmed."}
+          </div>
+          <button onClick={refresh} disabled={busy||!confirmedConversation||memory.status==="checking"}
+            style={{margin:"8px 0",padding:"6px 10px",background:C.surface,border:`1px solid ${C.border}`,color:C.textSoft,borderRadius:6,cursor:"pointer"}}>Refresh active memories</button>
+          {memory.status==="confirmed"&&(memory.rows.length===0?<span style={{fontSize:11,color:C.textDim}}>No active memories returned for this temporary subject.</span>
+          :memory.rows.map(m=>(
+            <div key={m.key} data-testid="qc-active-memory-row" style={{display:"flex",flexWrap:"wrap",gap:8,padding:"4px 0",borderBottom:`1px solid ${C.border}`,fontSize:11,overflowWrap:"anywhere",minWidth:0}}>
+              <span style={{fontFamily:MONO,fontSize:10,color:C.purple,minWidth:60,maxWidth:"100%"}}>{m.key}</span>
+              <span style={{color:C.text,minWidth:0,maxWidth:"100%"}}>{m.value}</span>
             </div>
-          ))}
+          )))}
         </Panel>
         <Panel title="Engine Status" icon="⚡" accent={C.green}>
           <div style={{display:"flex",flexDirection:"column",gap:4}}>
             <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Backend config</span><code style={{fontFamily:MONO,fontSize:10,color:config?C.green:configPending?C.amber:C.textDim}}>{config?"LOADED":configPending?"CHECKING":"UNAVAILABLE"}</code></div>
             <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Mode</span><code style={{fontFamily:MONO,fontSize:10,color:modeInfo.color}}>{modeInfo.label}</code></div>
-            <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Session</span><code style={{fontFamily:MONO,fontSize:10,color:C.textDim}}>{sessionId.slice(0,12)}</code></div>
+            <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Session</span><code style={{fontFamily:MONO,fontSize:10,color:C.textDim}}>{sessionId?sessionId.slice(0,12):"UNAVAILABLE"}</code></div>
             <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Persona</span><code style={{fontFamily:MONO,fontSize:10,color:C.textSoft}}>{config?.persona?.slice(0,50)||"—"}</code></div>
             {config?.capabilities&&<div style={{marginTop:4,display:"flex",gap:4,flexWrap:"wrap"}}>
               {config.capabilities.map(c=><Badge key={c} color={C.cyan}>{c}</Badge>)}
@@ -3833,6 +3812,19 @@ export default function QueenCalifiaCommandDashboard() {
   const [showAuthPanel, setShowAuthPanel] = useState(false);
   const [authSavedAt, setAuthSavedAt] = useState(0);
   const [authForm, setAuthForm] = useState(() => loadStoredDashboardAuth());
+  const [conversation,setConversation] = useState(newDashboardConversation);
+  const conversationRef=useRef(conversation);
+  const rotateConversation=useCallback(()=>{
+    conversationRef.current.close();
+    const next=newDashboardConversation();
+    conversationRef.current=next;
+    setConversation(next);
+  },[]);
+  useEffect(()=>{
+    // React development's effect replay can retire the first unused scope.
+    if(conversationRef.current.getSnapshot().closed)rotateConversation();
+    return ()=>conversationRef.current.close();
+  },[rotateConversation]);
   const [isNarrow, setIsNarrow] = useState(() => {
     try { return window.innerWidth <= 980; } catch { return false; }
   });
@@ -4015,22 +4007,26 @@ export default function QueenCalifiaCommandDashboard() {
   const saveAuth = useCallback(async () => {
     ++overviewRequestRef.current;
     setOverviewEvidence(unknownOverviewEvidence());
+    conversationRef.current.close();
     saveStoredDashboardAuth(authForm);
+    rotateConversation();
     setAuthSavedAt(Date.now());
     play("button_click");
     await loadLiveData();
-  }, [authForm, loadLiveData, play]);
+  }, [authForm, loadLiveData, play, rotateConversation]);
 
   const clearAuth = useCallback(() => {
     const cleared = { apiKey: "", adminKey: "" };
     ++overviewRequestRef.current;
     setOverviewEvidence(unknownOverviewEvidence());
     setAuthForm(cleared);
+    conversationRef.current.close();
     saveStoredDashboardAuth(cleared);
+    rotateConversation();
     setAuthSavedAt(Date.now());
     play("button_click");
     setLiveDataErrors(["Backend auth cleared. Re-enter a real API key to load protected routes."]);
-  }, [play]);
+  }, [play, rotateConversation]);
 
   useEffect(() => {
     if (!authConfigured) setShowAuthPanel(true);
@@ -4065,7 +4061,7 @@ export default function QueenCalifiaCommandDashboard() {
     if (activeTab === "mesh" && expertMode) return <MeshTab mesh={mesh} iocs={iocs} />;
     if (activeTab === "incidents") return <IncidentsTab incidents={incidents} onRefresh={loadLiveData} />;
     if (activeTab === "vulns") return <VulnsTab onAvatarStateChange={setQcAvatarState} onSound={play} />;
-    if (activeTab === "qc" && expertMode) return <QCConsoleTab />;
+    if (activeTab === "qc" && expertMode) return <QCConsoleTab conversation={conversation} />;
     if (activeTab === "research" && expertMode) return <ResearchLabTab />;
     if (activeTab === "identity" && expertMode) return <IdentityTab />;
     if (activeTab === "devops" && expertMode) return <DevOpsTab />;

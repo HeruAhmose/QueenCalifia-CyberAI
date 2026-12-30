@@ -652,6 +652,274 @@ try {
     for(const k of Object.keys(sessionStorage))if(k.startsWith("qc.manual-proposal-cycle:")||k.startsWith("qc.fixture.manual-learning"))sessionStorage.removeItem(k);
     true`);
   await cdp.send("Page.removeScriptToEvaluateOnNewDocument",{identifier:learningInit.identifier});
+  // Mounted conversation controls, isolated fictional API responses only.
+  // Previous fixture left the actual API host blocked at CDP network level.
+  // All synthetic subjects, transcripts, keys and pending deliveries live only
+  // in this temporary test page; no real credential or service request.
+  const conversationFixture = `(() => {
+    const original=window.fetch.bind(window);
+    const acceptedKeys=new Set(["fictional-memory-fixture-A","fictional-memory-fixture-B",
+      "fictional-memory-fixture-C","fictional-memory-fixture-D"]);
+    const p={posts:[],gets:[],bySubject:new Map(),holdPost:false,holdGet:false,
+      pendingPost:null,pendingGet:null,failGet:false,bad:0,unexpectedMutation:0,externalBlocked:0};
+    window.__qcConversationFixture=p;
+    window.__qcRestoreConversationFetch=()=>{window.fetch=original;delete window.__qcConversationFixture;delete window.__qcRestoreConversationFetch;};
+    const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json"}});
+    const textReply=value=>({reply:"Fixture reply "+value,engine:"fixture:local",memories_added:[{key:"siem",value}]});
+    window.fetch=async(input,init={})=>{
+      const u=new URL(typeof input==="string"?input:input.url,location.href);
+      const method=(init.method||input.method||"GET").toUpperCase();
+      if(!u.pathname.includes("/api/")&&!u.pathname.endsWith("/healthz")){
+        if(u.origin===location.origin)return original(input,init);
+        p.externalBlocked++;return json({error:"fixture blocked external URL"},403);
+      }
+      const headers=new Headers(init.headers||{}),key=headers.get("X-QC-API-Key");
+      if((key&&!acceptedKeys.has(key))||headers.has("X-QC-Admin-Key")){p.bad++;return json({error:"fixture denied credential"},403);}
+      if(u.pathname.endsWith("/api/config")&&method==="GET")
+        return json({name:"Fixture QC",persona:"Fictional",welcome_message:"Fixture welcome",capabilities:["fixture"]});
+      if(u.pathname.endsWith("/api/chat/")&&method==="POST"){
+        let b;
+        try{b=JSON.parse(init.body);}catch{p.bad++;return json({error:"invalid fixture body"},400);}
+        const value=typeof b.message==="string"?b.message.split(" ").at(-1):"";
+        if(!acceptedKeys.has(key)||typeof b.user_id!=="string"||typeof b.session_id!=="string"||
+           !b.user_id.startsWith("usr-")||!b.session_id.startsWith("ses-")||init.redirect==="follow"||
+           !["Amber","Blue","Violet","Cobalt","LatePostClear","LatePostSave","Gold"].includes(value)){
+          p.bad++;return json({error:"invalid fixture contract"},400);
+        }
+        p.posts.push({subject:b.user_id,session:b.session_id,value,key});
+        p.bySubject.set(b.user_id,value);
+        if(p.holdPost){
+          p.holdPost=false;
+          return new Promise(resolve=>{p.pendingPost=()=>{p.pendingPost=null;resolve(json(textReply(value)));};});
+        }
+        return json(textReply(value));
+      }
+      if(u.pathname.endsWith("/api/chat/memories")&&method==="GET"){
+        const subject=u.searchParams.get("user_id");
+        if(!acceptedKeys.has(key)||!subject||!subject.startsWith("usr-")||!p.bySubject.has(subject)){
+          p.bad++;return json({error:"fixture denied memory subject"},403);
+        }
+        p.gets.push({subject,key});
+        const value=p.bySubject.get(subject),response=json({memories:[{key:"siem",value,source:"fictional",confidence:1}]});
+        if(p.failGet)return json({error:"fixture unavailable"},403);
+        if(p.holdGet){
+          p.holdGet=false;
+          return new Promise(resolve=>{p.pendingGet=()=>{p.pendingGet=null;resolve(response);};});
+        }
+        return response;
+      }
+      if(method!=="GET"){p.unexpectedMutation++;return json({error:"unexpected fixture mutation"},403);}
+      // Other dashboard calls are synthetic denied reads, not observed live data.
+      return json({error:"only fictional conversation endpoints are available"},401);
+    };
+  })();`;
+  await cdp.eval(conversationFixture);
+  let actualConversationNetworkRequests=0;
+  const conversationNetworkObserver=({data})=>{
+    const e=JSON.parse(data);
+    if(e.method!=="Network.requestWillBeSent")return;
+    const url=new URL(e.params.request.url);
+    if(url.hostname==="qc.tamerian-materials.com"||
+       ((url.hostname==="localhost"||url.hostname==="127.0.0.1")&&url.port==="5000")||
+       url.pathname.includes("/api/"))actualConversationNetworkRequests++;
+  };
+  cdp.ws.addEventListener("message",conversationNetworkObserver);
+  const waitConversation=async(expression,label,attempts=80)=>{
+    for(let i=0;i<attempts;i++){if(await cdp.eval(expression))return;await sleep(100);}
+    throw new Error("Conversation browser fixture: "+label);
+  };
+  const conversationState=()=>cdp.eval(`(() => {
+    const p=window.__qcConversationFixture,panel=document.querySelector('#tabpanel-qc');
+    return {posts:p.posts,gets:p.gets,bad:p.bad,unexpectedMutation:p.unexpectedMutation,
+      pendingPost:Boolean(p.pendingPost),pendingGet:Boolean(p.pendingGet),
+      rows:[...panel.querySelectorAll('[data-testid="qc-active-memory-row"]')].map(x=>x.textContent),
+      status:panel.querySelector('[data-testid="qc-memory-status"]')?.innerText||"",
+      transcript:panel.querySelector('[role="log"]')?.innerText||"",
+      sendDisabled:panel.querySelector('button[aria-label="Send message"]')?.disabled,
+      inputDisabled:panel.querySelector('textarea[aria-label="Message Queen Califia"]')?.disabled};
+  })()`);
+  const openConversation=async()=>{
+    await cdp.eval(`document.querySelector('#tab-qc').click(); true`);
+    await waitConversation(`Boolean(document.querySelector('#tabpanel-qc [data-testid="qc-memory-status"]'))`,"console not mounted");
+  };
+  const enterFixtureKey=async suffix=>{
+    await cdp.eval(`(() => {
+      const field=document.querySelector('[data-testid="qc-auth-api-key"]');
+      if(!field)document.querySelector('button[title="Enter backend API and admin keys"]')?.click();
+      return true;
+    })()`);
+    // The no-auth dashboard normally displays the key form. Button label
+    // fallback opens it if it was collapsed during the previous test.
+    if(!await cdp.eval(`Boolean(document.querySelector('[data-testid="qc-auth-api-key"]'))`)){
+      await cdp.eval(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Enter Keys')?.click(); true`);
+    }
+    await waitConversation(`Boolean(document.querySelector('[data-testid="qc-auth-api-key"]'))`,"key input unavailable");
+    await cdp.eval(`(() => {const f=document.querySelector('[data-testid="qc-auth-api-key"]');f.focus();f.select();return true;})()`);
+    const key="fictional-memory-fixture-"+suffix;
+    await cdp.send("Input.insertText",{text:key});
+    await waitConversation(`document.querySelector('[data-testid="qc-auth-api-key"]')?.value===${JSON.stringify(key)}`,"fictional key input not updated");
+    await cdp.eval(`document.querySelector('[data-testid="qc-auth-save"]').click(); true`);
+    await waitConversation(`document.querySelector('#tabpanel-qc textarea')?.disabled===false &&
+      document.querySelector('#tabpanel-qc [data-testid="qc-memory-status"]')?.innerText.includes('until a conversation response is confirmed')`,
+      "saved-key epoch did not become a fresh temporary scope");
+  };
+  const clearFixtureKey=async()=>{
+    await cdp.eval(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Clear')?.click(); true`);
+    await waitConversation(`document.querySelector('#tabpanel-qc textarea')?.disabled===true &&
+      document.querySelector('#tabpanel-qc [data-testid="qc-memory-status"]')?.innerText.includes('without a saved API credential') &&
+      document.querySelector('[data-testid="qc-auth-api-key"]')?.value===""`,"cleared-key epoch did not disable old scope");
+  };
+  const typeConversation=async value=>{
+    await waitConversation(`document.querySelector('#tabpanel-qc textarea')?.disabled===false`,"input unavailable before test send");
+    await cdp.eval(`(() => {const f=document.querySelector('#tabpanel-qc textarea');f.focus();f.select();return true;})()`);
+    await cdp.send("Input.insertText",{text:"Fixture "+value});
+    await waitConversation(`document.querySelector('#tabpanel-qc textarea')?.value===${JSON.stringify("Fixture "+value)} &&
+      document.querySelector('#tabpanel-qc button[aria-label="Send message"]')?.disabled===false`,"fixture input did not arm send");
+    await cdp.eval(`document.querySelector('#tabpanel-qc button[aria-label="Send message"]').click(); true`);
+  };
+  const waitActive=async value=>{
+    await waitConversation(`(() => {
+      const rows=[...document.querySelectorAll('#tabpanel-qc [data-testid="qc-active-memory-row"]')];
+      return rows.length===1&&rows[0].textContent.includes(${JSON.stringify(value)})&&
+        document.querySelector('#tabpanel-qc [data-testid="qc-memory-status"]')?.innerText.includes('Last confirmed backend snapshot');
+    })()`,"newest active projection missing or duplicate");
+  };
+  const refreshConversation=()=>cdp.eval(`[...document.querySelectorAll('#tabpanel-qc button')].find(b=>b.textContent.trim()==='Refresh active memories').click(); true`);
+  const requireCleanEpoch=state=>{
+    if(state.rows.length||/Fixture reply|Fixture Amber|Fixture Blue|LatePost/i.test(state.transcript))
+      throw new Error("Credential epoch exposed retired data: "+JSON.stringify({rows:state.rows,transcript:state.transcript}));
+  };
+  await openConversation();
+  let cv=await conversationState();
+  if(cv.posts.length||cv.gets.length||!cv.inputDisabled||cv.rows.length)throw new Error("Unauthenticated console attempted conversation memory");
+  await enterFixtureKey("A");
+  cv=await conversationState();
+  if(cv.posts.length||cv.gets.length||cv.rows.length)throw new Error("Saving an unconfirmed credential exposed memory");
+  await cdp.eval("window.__qcConversationFixture.holdPost=true; true");
+  await typeConversation("Amber");
+  await waitConversation("Boolean(window.__qcConversationFixture.pendingPost)","first synthetic POST did not become pending");
+  cv=await conversationState();
+  if(cv.posts.length!==1||cv.gets.length||cv.rows.length)throw new Error("Unconfirmed response initiated memory GET");
+  await cdp.eval("window.__qcConversationFixture.pendingPost(); true");
+  await waitActive("Amber");
+  await typeConversation("Blue");await waitActive("Blue");
+  await typeConversation("Amber");await waitActive("Amber");
+  const chronology=await conversationState();
+  const originalScope=chronology.posts[0];
+  if(chronology.posts.length!==3||chronology.gets.length!==3||
+     chronology.posts.some(x=>x.subject!==originalScope.subject||x.session!==originalScope.session)||
+     chronology.gets.some(x=>x.subject!==originalScope.subject)||chronology.rows.length!==1)
+    throw new Error("A→B→A authoritative chronology/scope failed");
+
+  await cdp.eval("window.__qcConversationFixture.failGet=true; true");
+  await refreshConversation();
+  await waitConversation(`document.querySelector('#tabpanel-qc [data-testid="qc-memory-status"]')?.innerText.includes('Prior rows are hidden because') &&
+    !document.querySelector('#tabpanel-qc [data-testid="qc-active-memory-row"]')`,"failed memory GET exposed a stale row");
+  await cdp.eval("window.__qcConversationFixture.failGet=false; true");
+  await refreshConversation();await waitActive("Amber");
+  const beforeRemount=await conversationState();
+  await cdp.eval(`document.querySelector('#tab-research').click(); true`);
+  await waitConversation(`Boolean(document.querySelector('#tabpanel-research'))`,"console did not detach");
+  await openConversation();await waitActive("Amber");
+  const afterRemount=await conversationState();
+  if(afterRemount.transcript!==beforeRemount.transcript||afterRemount.posts.length!==3||
+     afterRemount.gets.length!==beforeRemount.gets.length+1||
+     afterRemount.gets.at(-1).subject!==originalScope.subject)
+    throw new Error("Same-epoch tab remount did not preserve the actual conversation");
+
+  // Save rotates away from a deferred old GET; no old row may return.
+  await cdp.eval("window.__qcConversationFixture.holdGet=true; true");
+  await refreshConversation();
+  await waitConversation("Boolean(window.__qcConversationFixture.pendingGet)","old synthetic GET did not become pending");
+  await enterFixtureKey("B");
+  requireCleanEpoch(await conversationState());
+  await cdp.eval("window.__qcConversationFixture.pendingGet(); true");
+  await sleep(150);
+  requireCleanEpoch(await conversationState());
+  await typeConversation("Violet");await waitActive("Violet");
+  const second=await conversationState(), secondScope=second.posts.at(-1);
+  if(secondScope.subject===originalScope.subject||secondScope.session===originalScope.session||
+     second.gets.at(-1).subject!==secondScope.subject)
+    throw new Error("Save failed to rotate subject/session");
+
+  // Clear rotates away from a deferred old POST; no old reply or follow-on GET.
+  await cdp.eval("window.__qcConversationFixture.holdPost=true; true");
+  await typeConversation("LatePostClear");
+  await waitConversation("Boolean(window.__qcConversationFixture.pendingPost)","old POST did not become pending");
+  const beforeClear=await conversationState();
+  await clearFixtureKey();requireCleanEpoch(await conversationState());
+  await cdp.eval("window.__qcConversationFixture.pendingPost(); true");
+  await sleep(150);
+  const afterClear=await conversationState();
+  requireCleanEpoch(afterClear);
+  if(afterClear.gets.length!==beforeClear.gets.length)throw new Error("Retired POST initiated memory GET after Clear");
+
+  // Exercise Save with a pending POST as well, then Clear with a pending GET.
+  await enterFixtureKey("C");await typeConversation("Cobalt");await waitActive("Cobalt");
+  await cdp.eval("window.__qcConversationFixture.holdPost=true; true");
+  await typeConversation("LatePostSave");
+  await waitConversation("Boolean(window.__qcConversationFixture.pendingPost)","Save-race POST did not become pending");
+  const beforeSavePost=await conversationState();
+  await enterFixtureKey("D");requireCleanEpoch(await conversationState());
+  await cdp.eval("window.__qcConversationFixture.pendingPost(); true");await sleep(150);
+  const afterSavePost=await conversationState();requireCleanEpoch(afterSavePost);
+  if(afterSavePost.gets.length!==beforeSavePost.gets.length)throw new Error("Retired POST initiated memory GET after Save");
+  await typeConversation("Gold");await waitActive("Gold");
+  const finalScope=await conversationState();
+  const scopes=finalScope.posts.filter(x=>["Amber","Violet","Cobalt","Gold"].includes(x.value));
+  if(new Set(scopes.map(x=>x.subject)).size!==4||new Set(scopes.map(x=>x.session)).size!==4)
+    throw new Error("Credential epochs reused a temporary subject/session");
+
+  // With an active authoritative snapshot, verify actual console controls and
+  // memory status can be reached without horizontal clipping or overlap.
+  const memoryLayout=[];
+  for(const width of [320,390,1440]){
+    const height=width===320?568:width===390?844:900;
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width,height,mobile:width<500,deviceScaleFactor:1});
+    await sleep(160);
+    const result=await cdp.eval(`(() => {
+      const panel=document.querySelector('#tabpanel-qc'),status=panel.querySelector('[data-testid="qc-memory-status"]');
+      const row=panel.querySelector('[data-testid="qc-active-memory-row"]');
+      const controls=[panel.querySelector('textarea'),panel.querySelector('button[aria-label="Send message"]'),
+        [...panel.querySelectorAll('button')].find(b=>b.textContent.trim()==='Refresh active memories'),
+        ...panel.querySelectorAll('button[aria-pressed]')];
+      if(!status||!row||controls.some(x=>!x))return {missing:true};
+      const check=element=>{
+        element.scrollIntoView({block:"center",behavior:"instant"});
+        const r=element.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+        return r.width>0&&r.height>0&&r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1&&element.contains(hit);
+      };
+      const fits=controls.map(check);
+      const n=status.getBoundingClientRect(),m=row.getBoundingClientRect();
+      const nr=controls[2].getBoundingClientRect();
+      return {width:innerWidth,height:innerHeight,controls:fits,
+        statusFits:n.left>=-1&&n.right<=innerWidth+1&&status.scrollWidth<=status.clientWidth+1,
+        rowFits:m.left>=-1&&m.right<=innerWidth+1&&row.scrollWidth<=row.clientWidth+1,
+        noOverlap:n.bottom<=nr.top+1&&nr.bottom<=m.top+1,
+        noDocumentOverflow:document.documentElement.scrollWidth<=innerWidth+1};
+    })()`);
+    if(result.width!==width||result.height!==height||!result.controls?.every(Boolean)||!result.statusFits||!result.rowFits||
+       !result.noOverlap||!result.noDocumentOverflow)
+      throw new Error("Mounted conversation controls clipped or overlapping: "+JSON.stringify(result));
+    memoryLayout.push(result);
+  }
+  await cdp.eval("window.__qcConversationFixture.holdGet=true; true");
+  await refreshConversation();
+  await waitConversation("Boolean(window.__qcConversationFixture.pendingGet)","Clear-race GET did not become pending");
+  await clearFixtureKey();requireCleanEpoch(await conversationState());
+  await cdp.eval("window.__qcConversationFixture.pendingGet(); true");await sleep(150);
+  const finalConversation=await conversationState();requireCleanEpoch(finalConversation);
+  if(finalConversation.bad||finalConversation.unexpectedMutation||actualConversationNetworkRequests||
+     !await cdp.eval(`[localStorage,sessionStorage].every(storage=>[...Object.keys(storage)].every(k=>!(storage.getItem(k)||"").includes("fictional-memory-fixture")))`))
+    throw new Error("Fictional conversation fixture attempted an unexpected operation or retained a credential");
+  const conversationMemory={noGETBeforeConfirmed:true,chronology:["Amber","Blue","Amber"],oneNewestRow:true,
+    failedGETHidesPrior:true,sameEpochRemount:true,saveRotatesGET:true,clearRotatesPOST:true,saveRotatesPOST:true,clearRotatesGET:true,
+    distinctTemporaryScopes:4,lateScopeResponsesIgnored:true,memoryLayout,
+    actualBackendCalls:actualConversationNetworkRequests,unexpectedMutations:finalConversation.unexpectedMutation,
+    storedCredentials:false,scope:"Mounted Chrome UI with synthetic fetch and fictional saved keys; HTTP success under a saved credential is not principal binding or an independent server receipt."};
+  await cdp.eval("window.__qcRestoreConversationFetch(); true");
+  cdp.ws.removeEventListener("message",conversationNetworkObserver);
+
 
   await cdp.eval(`document.querySelector('button[title="Switch to Simple Mode"]')?.click(); true`);
 
@@ -1027,6 +1295,7 @@ try {
     unauthenticatedDataTabs,
     rapidTabSwitch,
     manualLearning,
+    conversationMemory,
     credentials: { legacyCredentialsCleared, credentialsMemoryOnly },
     reduced,
     worldPortal,
