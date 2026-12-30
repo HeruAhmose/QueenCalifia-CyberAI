@@ -6,31 +6,37 @@
  * Requires adminKey.
  */
 import { useState } from "react";
-import { apiPost } from "../lib/api";
+import { API, hdrs } from "../lib/api";
+import { getManualLearningClient } from "../utils/manualLearningRequest.mjs";
 
 export default function LearningDock({ adminKey }) {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const manualCycle = getManualLearningClient(`${API}/api/identity/learning/cycle/run`);
+  const [cycleState,setCycleState] = useState(()=>manualCycle.snapshot());
 
   async function runCycle() {
+    if (manualCycle.snapshot().busy) return;
     if (!adminKey) { setErr("Admin key required"); return; }
     setBusy(true); setErr(""); setResult(null);
     try {
-      const d = await apiPost("/api/identity/learning/cycle/run", {}, adminKey);
+      const d = await manualCycle.submit(hdrs(adminKey));
       setResult(d);
     } catch (e) { setErr(e.message); }
-    finally { setBusy(false); }
+    finally { setCycleState(manualCycle.snapshot()); setBusy(false); }
   }
 
   return (
     <div className="ld-panel">
       <div className="ld-head">
         <h2 className="ld-title">🧬 Learning Dock</h2>
-        <button className="ld-run-btn" disabled={busy || !adminKey}
-          onClick={runCycle}>{busy ? "Running…" : "Run Proposal Cycle"}</button>
+        <button className="ld-run-btn" disabled={busy || !adminKey || cycleState.blocked || !!cycleState.pendingSince}
+          onClick={runCycle}>{busy ? "Working…" : "Run Proposal Cycle"}</button>
       </div>
 
+      {cycleState.pendingSince&&<p role="status">A local attempt began at <code>{cycleState.pendingSince}</code>. This is not a backend receipt. This tab holds further submissions. Have an authorized administrator independently reconcile this outcome before initiating a new cycle in a separately verified session. Exact request-status verification is unavailable here.</p>}
+      {cycleState.blocked&&<p role="status">Safe request storage unavailable. No proposal cycle can be submitted here.</p>}
       {result && (
         <div className="ld-result">
           <div className="ld-row"><span className="ld-label">Run</span><code className="ld-val">{result.run_at}</code></div>
@@ -53,7 +59,7 @@ export default function LearningDock({ adminKey }) {
         </div>
       )}
 
-      {!result && !err && <p className="muted">Trigger a reviewed proposal cycle. It does not train or promote a model.</p>}
+      {!result && !err && !cycleState.pendingSince && !cycleState.blocked && <p className="muted">Trigger a reviewed proposal cycle. It does not train or promote a model.</p>}
       {err && <div className="ld-error">{err}</div>}
     </div>
   );

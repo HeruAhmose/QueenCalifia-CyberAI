@@ -7,6 +7,7 @@ import { useSound } from "./contexts/SoundContext.jsx";
 import { normalizeRemediationPlan, enrichScanResultForUi } from "./utils/qcNormalize.js";
 import { getQcApiBase } from "./utils/qcApiBase.js";
 import { validateConversationConfig, submitConversationOnce } from "./utils/conversationResponse.mjs";
+import { getManualLearningClient } from "./utils/manualLearningRequest.mjs";
 import { boundedPercent, currentDashboardRequest, evaluateOverviewEvidence, overviewHeadline, unknownOverviewEvidence } from "./utils/qcMetrics.js";
 
 /*
@@ -2941,6 +2942,9 @@ function IdentityTab() {
   const [pullN,setPullN] = useState("");
   const [pullM,setPullM] = useState("");
   const [lr,setLr] = useState(null); // learning result
+  const manualCycle = getManualLearningClient(`${QC_API}/api/identity/learning/cycle/run`);
+  const [cycleState,setCycleState] = useState(()=>manualCycle.snapshot());
+  const [cycleMessage,setCycleMessage] = useState("");
   const [missions,setMissions] = useState([]);
   const [selM,setSelM] = useState(null);
   const [mName,setMName] = useState("");
@@ -2978,7 +2982,13 @@ function IdentityTab() {
   const revokeContext = async(id)=>{if(!adminKey)return;setReviewPending(true);setReviewErr("");try{await qcPost(`/api/identity/approved-context/${encodeURIComponent(id)}/revoke`,{},adminKey);await loadReviewContext();}catch(e){setReviewErr(e.message);}finally{setReviewPending(false);}};
   const checkOllama = async()=>{try{const[h,m]=await Promise.all([qcGet("/api/identity/ollama/health"),qcGet("/api/identity/ollama/models")]);setOHealth(h);setOModels(m.models||[]);}catch(e){setErr(e.message);}};
   const doPull = async()=>{if(!pullN.trim())return;setBusy(true);setPullM("Pulling…");try{const d=await qcPost("/api/identity/ollama/pull",{model:pullN.trim()},adminKey);setPullM(d.ok?`✓ ${d.model}`:`✗ ${d.error}`);if(d.ok){setPullN("");checkOllama();}}catch(e){setPullM("");setErr(e.message);}finally{setBusy(false);}};
-  const doLearn = async()=>{setBusy(true);setLr(null);try{setLr(await qcPost("/api/identity/learning/cycle/run",{},adminKey)); await loadPs(); await loadQ();}catch(e){setErr(e.message);}finally{setBusy(false);}};
+  const doLearn = async()=>{
+    if(manualCycle.snapshot().busy)return;
+    setBusy(true);setLr(null);setCycleMessage("");
+    try{setLr(await manualCycle.submit(qcH(adminKey))); await loadQ();}
+    catch(e){setCycleMessage(e.message);}
+    finally{setCycleState(manualCycle.snapshot());setBusy(false);}
+  };
   const createM = async()=>{if(!mName.trim()||!mObj.trim()){setErr("Name & objective required");return;}setBusy(true);try{const d=await qcPost("/api/identity/missions",{name:mName.trim(),objective:mObj.trim()},adminKey);setMName("");setMObj("");await loadMissions();try{setSelM(await qcGet(`/api/identity/missions/${d.id}`));}catch{}}catch(e){setErr(e.message);}finally{setBusy(false);}};
   const loadMD = async(id)=>{try{setSelM(await qcGet(`/api/identity/missions/${id}`));}catch(e){setErr(e.message);}};
   const addFind = async()=>{if(!selM||!fSum.trim())return;setBusy(true);try{await qcPost(`/api/identity/missions/${selM.id}/findings`,{severity:fSev,summary:fSum.trim()},adminKey);setFSum("");await loadMD(selM.id);await loadMissions();}catch(e){setErr(e.message);}finally{setBusy(false);}};
@@ -3200,9 +3210,12 @@ function IdentityTab() {
       {sub==="learning"&&(
         <Panel title="Learning Dock — Biomimetic Cycle" icon="🧬" accent={C.magenta} glow>
           <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:12}}>
-            <button disabled={busy} onClick={doLearn} style={abtn(C.magenta,busy)}>{busy?"Running…":"Run Proposal Cycle"}</button>
+            <button disabled={busy||cycleState.blocked||!!cycleState.pendingSince} onClick={doLearn} style={abtn(C.magenta,busy||cycleState.blocked||!!cycleState.pendingSince)}>{busy?"Working…":"Run Proposal Cycle"}</button>
             <span style={{fontSize:10,color:C.textDim}}>Sense → Interpret → Propose (metadata, not neural training)</span>
           </div>
+          {cycleState.pendingSince&&<p style={{fontSize:11,color:C.textSoft}} role="status">A local attempt began at <code>{cycleState.pendingSince}</code>. This is not a backend receipt. This tab holds further submissions. Have an authorized administrator independently reconcile this outcome before initiating a new manual cycle in a separately verified session. Exact request-status verification is unavailable here.</p>}
+          {cycleState.blocked&&<p role="status" style={{fontSize:11,color:C.textSoft}}>Safe request storage unavailable. No proposal cycle can be submitted here.</p>}
+          {cycleMessage&&<p role="status" style={{fontSize:11,color:C.textSoft}}>{cycleMessage}</p>}
           {lr&&(
             <div style={{display:"flex",flexDirection:"column",gap:8}}>
               <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Run</span><code style={{fontFamily:MONO,fontSize:11,color:C.text}}>{lr.run_at}</code></div>
@@ -3222,7 +3235,7 @@ function IdentityTab() {
               </div>
             </div>
           )}
-          {!lr&&!err&&<span style={{fontSize:11,color:C.textDim}}>Trigger a reviewed proposal cycle. This does not train or promote a model.</span>}
+          {!lr&&!err&&!cycleMessage&&!cycleState.pendingSince&&!cycleState.blocked&&<span style={{fontSize:11,color:C.textDim}}>Trigger a reviewed proposal cycle. This does not train or promote a model.</span>}
         </Panel>
       )}
     </div>
