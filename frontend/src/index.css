@@ -783,7 +783,7 @@ body {
  .qc-research-lab textarea{font-size:12px!important}
 }
 
-/* Queen Califia direct opening exposes the original native Sovereign Core on the first screen. The portal sequence retains its cue timing while using the same new primary QC core. */
+/* Queen Califia opens with the original portrait. The native Sovereign Core remains the second, technical plate in the curated story. */
 .qc-classic-cognitive-status{color:#d5c4a0;font:600 clamp(11px,.9vw,16px)/1.55 "Relay Sans",system-ui,sans-serif;max-width:38ch;margin:.9rem auto 0}
 .qc-classic-stage[data-qc-primary-story="true"] .qc-classic-picture img[data-art-file="sovereign-core"]{object-fit:contain;background:#0b151e}
 @media(max-width:760px),(max-aspect-ratio:1/1){

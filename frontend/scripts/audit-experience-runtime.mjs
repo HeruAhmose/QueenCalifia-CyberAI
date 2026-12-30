@@ -247,9 +247,9 @@ try {
     exhibitionChecks.push({placement,width,height,nativeExpected,chapters,cognitiveRoles:cognition.results.flatMap(r=>r.roles),cognitiveJump:cognition.jump,focusRestored:closed,artworkUnmounted:true,silent:true});
   }
 
-  async function checkPrimaryCore(nativeExpected=false) {
+  async function checkGalleryArt(file, nativeExpected=false) {
     const state=await cdp.eval(`(async()=>{
-      const e=document.querySelector('.qc-classic-picture img[data-art-layer="current"][data-art-file="sovereign-core"]');
+      const e=document.querySelector('.qc-classic-picture img[data-art-layer="current"]');
       if(!e)return null;
       await e.decode();
       const b=await(await fetch(e.currentSrc)).arrayBuffer();
@@ -257,9 +257,11 @@ try {
       const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b))).map(v=>v.toString(16).padStart(2,'0')).join('');
       const r=e.getBoundingClientRect();
       const visible=Math.max(0,Math.min(r.bottom,innerHeight)-Math.max(r.top,0));
-      return {width:image.width,height:image.height,digest,
+      return {file:e.dataset.artFile,width:image.width,height:image.height,digest,
         visible:visible>=Math.min(r.height*.5,120),
-        caption:document.querySelector('.qc-classic-gallery figcaption').innerText.includes('Original native UHD concept render'),
+        caption:document.querySelector('.qc-classic-gallery figcaption').innerText,
+        galleryCount:document.querySelector('.qc-classic-film')?.innerText.includes('/ 03'),
+        noFantasy:[...document.querySelectorAll('.qc-classic-picture img')].every(i=>!['vow','ridge','motion'].includes(i.dataset.artFile)),
         status:document.querySelector('.qc-classic-cognitive-status')?.innerText.includes('2 unqualified roles'),
         audio:document.querySelector('[data-qc-sound]')?.dataset.qcSound,
         links:[...document.querySelectorAll('.qc-classic-rail nav a,.qc-classic-gallery figcaption a')].map(l=>{
@@ -269,16 +271,18 @@ try {
           return {href:p.search+p.hash,icon:!!icon&&icon.getAttribute('aria-hidden')==='true'&&!!icon.querySelector('path')&&rect.width>0&&rect.height>0&&!l.textContent.includes('↗')};
         })};
     })()`);
-    const expected=nativeExpected?
+    const core=nativeExpected?
       {width:3840,height:2160,digest:"306781d29f3ad8f94c9b396b3e83b7ef80c3ca1d842e720f8884c8dec8451774"}:
       {width:1600,height:900,digest:"7c94c3e1c754757ddba1e56a7c47886d0ed35dd667d1c634c7843fb5f9919854"};
+    const expected=file==="crown"?{width:1672,height:941,digest:"1f61baf251fc95346d12674c206a48513d2c6c1be684a496c91405cd0148ae72"}:file==="califia"?{width:1672,height:941,digest:"bca6c9052743c860bbf3ab2df3b3e89d1a426eea06158b8a580aaa2398fb62d0"}:core;
+    const caption=file==="crown"?"Sovereign portrait":file==="califia"?"The intelligence behind the interface":"Original native UHD concept render";
     const expectedLinks=["?replay=1#califia","?classroom=1","?classroom=1#workshop","?command=1","?replay=1#califia"];
-    if(!state||Object.keys(expected).some(k=>state[k]!==expected[k])||!state.visible||!state.caption||!state.status||state.audio!=="off"||
+    if(!state||state.file!==file||Object.keys(expected).some(k=>state[k]!==expected[k])||!state.visible||!state.caption.includes(caption)||!state.galleryCount||!state.noFantasy||!state.status||state.audio!=="off"||
       state.links?.length!==expectedLinks.length||state.links.some((l,i)=>!l.icon||l.href!==expectedLinks[i]))
-      throw new Error("Native primary QC opening "+JSON.stringify(state));
+      throw new Error("Curated QC gallery "+JSON.stringify(state));
     return state;
   }
-  async function checkManualArchive() {
+  async function checkCuratedSequence(nativeExpected=false) {
     const choose = async (label, file) => {
       // Fixed program strings only; no dynamic selector or code construction.
       const clicked=label==="Next artwork"
@@ -292,21 +296,19 @@ try {
       }
       throw new Error("Manual artwork failed "+file);
     };
+    const portrait=await checkGalleryArt("crown");
+    await choose("Next artwork","sovereign-core");
+    const core=await checkGalleryArt("sovereign-core",nativeExpected);
+    await choose("Next artwork","califia");
+    const reflection=await checkGalleryArt("califia");
     await choose("Next artwork","crown");
-    const archive=await cdp.eval(`(async()=>{
-      const e=document.querySelector('.qc-classic-picture img[data-art-layer="current"][data-art-file="crown"]');
-      await e.decode();
-      const b=await(await fetch(e.currentSrc)).arrayBuffer();
-      const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b))).map(v=>v.toString(16).padStart(2,"0")).join("");
-      return {width:e.naturalWidth,height:e.naturalHeight,hash,label:document.querySelector('.qc-classic-gallery figcaption').innerText.includes('Archival eclipse concept')};
-    })()`);
-    if(archive.width!==1672||archive.height!==941||archive.hash!=="1f61baf251fc95346d12674c206a48513d2c6c1be684a496c91405cd0148ae72"||!archive.label)
-      throw new Error("Archival artwork changed "+JSON.stringify(archive));
+    const wrapped=await checkGalleryArt("crown");
+    await choose("Previous artwork","califia");
     await choose("Previous artwork","sovereign-core");
-    const restored=await checkPrimaryCore(false);
-    return {archive,restored};
+    await choose("Previous artwork","crown");
+    return {portrait,core,reflection,wrapped,restored:await checkGalleryArt("crown")};
   }
-  const primaryCoreChecks=[];
+  const curatedGalleryChecks=[];
   await cdp.send("Page.navigate", { url: BASE });
   await sleep(1200);
   await cdp.eval(
@@ -339,7 +341,7 @@ try {
   }))()`);
   if (
     initial.opening !== "classic" ||
-    initial.startingArt !== "sovereign-core" ||
+    initial.startingArt !== "crown" ||
     initial.scanMotion !== "none" ||
     initial.sound !== "off" ||
     initial.pressed !== "false" ||
@@ -354,8 +356,7 @@ try {
   }
   if (!initial.scanTop) throw new Error("holographic scan line missing");
   await cdp.send("Emulation.setDeviceMetricsOverride",{width:1440,height:900,mobile:false,deviceScaleFactor:1});
-  primaryCoreChecks.push(await checkPrimaryCore());
-  const manualArchive = await checkManualArchive();
+  curatedGalleryChecks.push(await checkCuratedSequence());
   await checkExhibition("entry",1440,900);
 
 
@@ -714,7 +715,7 @@ try {
     await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true});
     await cdp.send("Page.navigate",{url:BASE});
     await sleep(1200);
-    primaryCoreChecks.push(await checkPrimaryCore());
+    curatedGalleryChecks.push(await checkCuratedSequence());
     await checkExhibition("entry",width,844);
     await cdp.send("Page.navigate",{url:BASE+"?replay=1#califia"});
     await sleep(1200);
@@ -726,7 +727,7 @@ try {
   await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:false});
   await cdp.send("Page.navigate",{url:BASE});
   await sleep(1200);
-  primaryCoreChecks.push(await checkPrimaryCore(true));
+  curatedGalleryChecks.push(await checkCuratedSequence(true));
   await checkExhibition("entry",1440,900,true);
   await cdp.send("Emulation.setDeviceMetricsOverride",{width:390,height:844,mobile:true,deviceScaleFactor:1});
   await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true});
@@ -835,8 +836,7 @@ try {
 
   const report = {
     exhibitionChecks,
-    primaryCoreChecks,
-    manualArchive,
+    curatedGalleryChecks,
     initial,
     motion: { before: scanTopDuring, after: scanTopAfter },
     afterAwaken,

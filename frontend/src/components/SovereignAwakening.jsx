@@ -21,15 +21,12 @@ const frames = [
    "A reviewer looks at the monitor beside a portrait of Califia.", "Review"],
 ];
 
-// Original native Sovereign Core opens both direct and recognized portal arrivals.
-// Earlier authored concepts remain manual archival/continuation scenes.
+// Preserve the owner's original portrait as the opening. The active sequence
+// follows QC's own intelligence and human oversight; fantasy scenes stay out.
 const classicArt = [
+  ["crown", "Queen Califia · Sovereign portrait", "", "Queen Califia in her original filigree crown and folded indigo mantle."],
   ["sovereign-core", "The Sovereign Core", "", "Original conceptual QC sculpture: ten gold-topped bounded-role channels and two graphite unqualified channels surround the proof core."],
-  ["crown", "Archival eclipse concept", "", "Queen Califia in a filigree crown and folded indigo mantle as the sun returns over the Blue Ridge."],
-  ["vow", "The encounter", "", "Queen Califia meets the eye of a blue dragon above a misty valley."],
-  ["califia", "The reflection", "", "Queen Califia in a blue and gold diadem reflected in a server cabinet."],
-  ["ridge", "The watch", "", "Califia surveys the Blue Ridge at sunrise in a dark woven cloak."],
-  ["motion", "The crossing", "", "Califia runs through the rain on a timber bridge."],
+  ["califia", "The intelligence behind the interface", "", "Queen Califia in a blue and gold diadem beside a server cabinet."],
 ];
 const base = import.meta.env.BASE_URL;
 const replayMode = () => new URLSearchParams(window.location.search).get("replay") === "1" ||
@@ -153,7 +150,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
   const [phase, setPhase] = useState("sealed");
   const [replaying, setReplaying] = useState(replayMode);
   const [artIndex, setArtIndex] = useState(0);
-  const [decodedArt, setDecodedArt] = useState("sovereign-core");
+  const [decodedArt, setDecodedArt] = useState("crown");
   const [portalOpening, setPortalOpening] = useState(
     () => document.documentElement.dataset.traiAuthoredEntry === "califia" && !replayMode()
   );
@@ -175,7 +172,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
     }
     portalClock.current = clock;
     const visible = portalPresented?.file === classicArt[artIndex][0];
-    const portalFrames = [0, 2, 3]; // Core → encounter → reflection; eclipse remains archival only.
+    const portalFrames = [0, 1, 2]; // Portrait → evidence core → intelligence interface.
     const portalStep = portalFrames.indexOf(artIndex);
     if (portalStep < 0) { setPortalOpening(false); return; }
     const cue = [1250, 2410, 3200][portalStep];
@@ -438,8 +435,8 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
           <Evidence step={step} choice={choice} setChoice={setChoice} />
           {command}
           <SovereignTwelve placement="replay" />
-          <a className="replay-link" href={"https://heruahmose.github.io/trai-portfolio/studio/index.html#"+sceneIds[step]}>
-            Inspect scene artwork &nbsp; ↗
+          <a className="replay-link" href={base + "studio/" + file + "-uhd.webp"}>
+            Inspect evidence artwork <ClassicLinkArrow />
           </a>
         </motion.section>
         <nav aria-label="Replay a synthetic decision" className="policy-line">
