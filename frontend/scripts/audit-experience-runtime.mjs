@@ -128,7 +128,7 @@ try {
   });
 
   const exhibitionChecks = [];
-  async function checkExhibition(placement, width, height) {
+  async function checkExhibition(placement, width, height, nativeExpected=false) {
     const trigger = '[data-qc-exhibition-trigger="' + placement + '"]';
     const dialog = '[data-qc-exhibition="' + placement + '"]';
     const target = dialog + '[open]';
@@ -151,20 +151,24 @@ try {
     if(!opened) throw new Error("Exhibition keyboard open failed " + placement);
     const opening=await cdp.eval(`(async()=>{
       const d=document.querySelector(${JSON.stringify(target)});
-      const img=d.querySelector('[data-qc-hall] img');
+      const img=d.querySelector('[data-qc-core-banner] img');
       await img.decode();
+      const pixels=await (await fetch(img.currentSrc)).arrayBuffer();
+      const bitmap=await createImageBitmap(new Blob([pixels]));
+      const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",pixels))).map(v=>v.toString(16).padStart(2,"0")).join("");
       return {count:d.querySelectorAll('[data-qc-principle]').length,
         focus:document.activeElement===d.querySelector('.qc-twelve-header button'),
         grid:getComputedStyle(d.querySelector('.qc-twelve-index')).gridTemplateColumns.split(' ').length,
         width:innerWidth, height:innerHeight,
-        decoded:img.naturalWidth===(innerWidth<=760?720:1600)&&img.naturalHeight===900,
+        decoded:bitmap.width===(${nativeExpected}?3840:1600)&&bitmap.height===(${nativeExpected}?2160:900)&&digest===(${nativeExpected}?"306781d29f3ad8f94c9b396b3e83b7ef80c3ca1d842e720f8884c8dec8451774":"7c94c3e1c754757ddba1e56a7c47886d0ed35dd667d1c634c7843fb5f9919854"),
+        fullArt:getComputedStyle(img).objectFit==='contain',
         overflow:Math.max(d.scrollWidth-d.clientWidth,document.documentElement.scrollWidth-innerWidth),
         boundary:d.innerText.includes('No live telemetry, authentication, approval, or action execution'),
-        disclosure:d.innerText.includes('not native 4K')
+        disclosure:d.innerText.includes('Direct native 3840 × 2160 render')&&d.innerText.includes('Not physical hardware')&&img.loading==='lazy'&&img.alt.includes('Conceptual Sovereign Core sculpture')
       };
     })()`);
     if(opening.count!==12||!opening.focus||opening.width!==width||opening.height!==height||!opening.decoded||
-      opening.overflow>1||!opening.boundary||!opening.disclosure||(width<=760&&opening.grid!==2)) throw new Error("Exhibition open " + JSON.stringify(opening));
+      opening.overflow>1||!opening.boundary||!opening.disclosure||!opening.fullArt||(width<=760&&opening.grid!==2)) throw new Error("Exhibition open " + JSON.stringify(opening));
     const cognition = await cdp.eval(`(async()=>{
       const d=document.querySelector(${JSON.stringify(target)});
       const section=d.querySelector('[data-qc-cognitive-journey]');
@@ -230,8 +234,8 @@ try {
     await cdp.eval(`document.querySelector(${JSON.stringify(target)}).scrollTop=0`);
     const screen=await cdp.send("Page.captureScreenshot",{format:"png",fromSurface:true,captureBeyondViewport:false});
     const data=Buffer.from(screen.data,"base64");
-    if(data.readUInt32BE(16)!==width||data.readUInt32BE(20)!==height) throw new Error("Screenshot dimensions");
-    await fs.writeFile("qc-sovereign-"+placement+"-"+width+".png",data);
+    if(data.readUInt32BE(16)!==width*(nativeExpected?3:1)||data.readUInt32BE(20)!==height*(nativeExpected?3:1)) throw new Error("Screenshot dimensions");
+    await fs.writeFile("qc-sovereign-"+placement+"-"+width+(nativeExpected?"-native4k":"")+".png",data);
     await cdp.send("Input.dispatchKeyEvent",{type:"keyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
     await cdp.send("Input.dispatchKeyEvent",{type:"keyUp",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
     await sleep(100);
@@ -240,9 +244,33 @@ try {
       return !d.open && !d.querySelector('img') && document.activeElement===document.querySelector(${JSON.stringify(trigger)});
     })()`);
     if(!closed||await cdp.eval("JSON.stringify(window.__qcAudioProbe)")!==before) throw new Error("Exhibition closure/consent failure");
-    exhibitionChecks.push({placement,width,height,chapters,cognitiveRoles:cognition.results.flatMap(r=>r.roles),cognitiveJump:cognition.jump,focusRestored:closed,artworkUnmounted:true,silent:true});
+    exhibitionChecks.push({placement,width,height,nativeExpected,chapters,cognitiveRoles:cognition.results.flatMap(r=>r.roles),cognitiveJump:cognition.jump,focusRestored:closed,artworkUnmounted:true,silent:true});
   }
 
+  async function checkPrimaryCore(nativeExpected=false) {
+    const state=await cdp.eval(`(async()=>{
+      const e=document.querySelector('.qc-classic-picture img[data-art-layer="current"][data-art-file="sovereign-core"]');
+      if(!e)return null;
+      await e.decode();
+      const b=await(await fetch(e.currentSrc)).arrayBuffer();
+      const image=await createImageBitmap(new Blob([b]));
+      const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b))).map(v=>v.toString(16).padStart(2,'0')).join('');
+      const r=e.getBoundingClientRect();
+      const visible=Math.max(0,Math.min(r.bottom,innerHeight)-Math.max(r.top,0));
+      return {width:image.width,height:image.height,digest,
+        visible:visible>=Math.min(r.height*.5,120),
+        caption:document.querySelector('.qc-classic-gallery figcaption').innerText.includes('Original native UHD concept render'),
+        status:document.querySelector('.qc-classic-cognitive-status')?.innerText.includes('2 unqualified roles'),
+        audio:document.querySelector('[data-qc-sound]')?.dataset.qcSound};
+    })()`);
+    const expected=nativeExpected?
+      {width:3840,height:2160,digest:"306781d29f3ad8f94c9b396b3e83b7ef80c3ca1d842e720f8884c8dec8451774"}:
+      {width:1600,height:900,digest:"7c94c3e1c754757ddba1e56a7c47886d0ed35dd667d1c634c7843fb5f9919854"};
+    if(!state||Object.keys(expected).some(k=>state[k]!==expected[k])||!state.visible||!state.caption||!state.status||state.audio!=="off")
+      throw new Error("Native primary QC opening "+JSON.stringify(state));
+    return state;
+  }
+  const primaryCoreChecks=[];
   await cdp.send("Page.navigate", { url: BASE });
   await sleep(1200);
   await cdp.eval(
@@ -275,7 +303,7 @@ try {
   }))()`);
   if (
     initial.opening !== "classic" ||
-    initial.startingArt !== "crown" ||
+    initial.startingArt !== "sovereign-core" ||
     initial.scanMotion !== "none" ||
     initial.sound !== "off" ||
     initial.pressed !== "false" ||
@@ -290,7 +318,9 @@ try {
   }
   if (!initial.scanTop) throw new Error("holographic scan line missing");
   await cdp.send("Emulation.setDeviceMetricsOverride",{width:1440,height:900,mobile:false,deviceScaleFactor:1});
+  primaryCoreChecks.push(await checkPrimaryCore());
   await checkExhibition("entry",1440,900);
+
 
 
   await cdp.eval(
@@ -647,11 +677,22 @@ try {
     await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true});
     await cdp.send("Page.navigate",{url:BASE});
     await sleep(1200);
+    primaryCoreChecks.push(await checkPrimaryCore());
     await checkExhibition("entry",width,844);
     await cdp.send("Page.navigate",{url:BASE+"?replay=1#califia"});
     await sleep(1200);
     await checkExhibition("replay",width,844);
   }
+
+  // High-density hero is verified after all ordinary-DPR exhibitions to avoid cache-biased source selection.
+  await cdp.send("Emulation.setDeviceMetricsOverride",{width:1440,height:900,mobile:false,deviceScaleFactor:3});
+  await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:false});
+  await cdp.send("Page.navigate",{url:BASE});
+  await sleep(1200);
+  primaryCoreChecks.push(await checkPrimaryCore(true));
+  await checkExhibition("entry",1440,900,true);
+  await cdp.send("Emulation.setDeviceMetricsOverride",{width:390,height:844,mobile:true,deviceScaleFactor:1});
+  await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true});
 
   // Navigation intake is tested in Chromium against the built entry HTML.
   // Intercept only the known fixture documents; never fetch an input URL server-side.
@@ -757,6 +798,7 @@ try {
 
   const report = {
     exhibitionChecks,
+    primaryCoreChecks,
     initial,
     motion: { before: scanTopDuring, after: scanTopAfter },
     afterAwaken,

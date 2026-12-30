@@ -21,10 +21,11 @@ const frames = [
    "A reviewer looks at the monitor beside a portrait of Califia.", "Review"],
 ];
 
-// Original sequence and authored captions restored from the public
-// eclipse-portrait opening, rather than rewritten as policy scenes.
+// Original native Sovereign Core opens both direct and recognized portal arrivals.
+// Earlier authored concepts remain manual archival/continuation scenes.
 const classicArt = [
-  ["crown", "The eclipse", "", "Queen Califia in a filigree crown and folded indigo mantle as the sun returns over the Blue Ridge."],
+  ["sovereign-core", "The Sovereign Core", "", "Original conceptual QC sculpture: ten gold-topped bounded-role channels and two graphite unqualified channels surround the proof core."],
+  ["crown", "Archival eclipse concept", "", "Queen Califia in a filigree crown and folded indigo mantle as the sun returns over the Blue Ridge."],
   ["vow", "The encounter", "", "Queen Califia meets the eye of a blue dragon above a misty valley."],
   ["califia", "The reflection", "", "Queen Califia in a blue and gold diadem reflected in a server cabinet."],
   ["ridge", "The watch", "", "Califia surveys the Blue Ridge at sunrise in a dark woven cloak."],
@@ -98,14 +99,16 @@ function ReplayArtwork({ file, reduce, artFrames = frames, onDecoded, onPresente
         const current = name === deck.current;
         const loading = !current && name === file;
         const alt = current && name === file ? artFrames.find(([id]) => id === name)?.[3] : "";
+        const isCore = classic && name === "sovereign-core";
         const source = base + "studio/" + (classic ? "classic/" : "") + name;
+        const coreRoot = base + "qc-assets/cinematic/sovereign-core-";
         return (
           <img key={name} ref={loading ? pending : current ? front : null}
             data-studio="califia" data-art-file={name}
             data-art-layer={current ? "current" : loading ? "pending" : "previous"}
-            width={classic ? 1672 : 3840} height={classic ? 941 : 2160} src={source + ".webp"}
-            srcSet={classic ? undefined : source + ".webp 1672w, " + source + "-uhd.webp 3840w"}
-            sizes={classic ? undefined : "100vw"} fetchPriority="high" alt={alt}
+            width={isCore ? 1600 : classic ? 1672 : 3840} height={isCore ? 900 : classic ? 941 : 2160} src={isCore ? coreRoot + "1600.webp" : source + ".webp"}
+            srcSet={isCore ? coreRoot + "1600.webp 1600w, " + coreRoot + "native4k.webp 3840w" : classic ? undefined : source + ".webp 1672w, " + source + "-uhd.webp 3840w"}
+            sizes={isCore ? "(max-width: 760px) 88vw, (max-aspect-ratio: 1/1) 88vw, (max-width: 2790px) 52vw, 1330px" : classic ? undefined : "100vw"} fetchPriority="high" alt={alt}
             aria-hidden={alt ? undefined : true} />
         );
       })}
@@ -144,7 +147,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
   const [phase, setPhase] = useState("sealed");
   const [replaying, setReplaying] = useState(replayMode);
   const [artIndex, setArtIndex] = useState(0);
-  const [decodedArt, setDecodedArt] = useState("crown");
+  const [decodedArt, setDecodedArt] = useState("sovereign-core");
   const [portalOpening, setPortalOpening] = useState(
     () => document.documentElement.dataset.traiAuthoredEntry === "califia" && !replayMode()
   );
@@ -166,13 +169,16 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
     }
     portalClock.current = clock;
     const visible = portalPresented?.file === classicArt[artIndex][0];
-    const cue = [1250, 2410, 3200][artIndex];
+    const portalFrames = [0, 2, 3]; // Core → encounter → reflection; eclipse remains archival only.
+    const portalStep = portalFrames.indexOf(artIndex);
+    if (portalStep < 0) { setPortalOpening(false); return; }
+    const cue = [1250, 2410, 3200][portalStep];
     const deadline = visible
       ? Math.max(clock.start + cue, portalPresented.at + 720)
       : clock.requestedAt + 3200;
     const timer = setTimeout(() => {
-      if (artIndex < 2) {
-        setArtIndex(artIndex + 1);
+      if (portalStep < portalFrames.length - 1) {
+        setArtIndex(portalFrames[portalStep + 1]);
       } else {
         if (!visible) setArtIndex(classicArt.findIndex(([id]) => id === decodedArt));
         setPortalOpening(false);
@@ -365,14 +371,14 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
           <header className="qc-classic-rail">
             <span>QC / SOVEREIGN COGNITIVE DEFENSE</span>
             <nav aria-label="Queen Califia public experiences">
-              <a href={base + "?replay=1#califia"}>Evidence replay ↗</a>
-              <a href={base + "?classroom=1"}>Classroom ↗</a>
-              <a href={base + "?classroom=1#workshop"}>Workshops ↗</a>
-              <a href={base + "?command=1"}>Command Field ↗</a>
+              <a href={base + "?replay=1#califia"}>Evidence replay <span className="qc-classic-nav-arrow">↗</span></a>
+              <a href={base + "?classroom=1"}>Classroom <span className="qc-classic-nav-arrow">↗</span></a>
+              <a href={base + "?classroom=1#workshop"}>Workshops <span className="qc-classic-nav-arrow">↗</span></a>
+              <a href={base + "?command=1"}>Command Field <span className="qc-classic-nav-arrow">↗</span></a>
               <SovereignTwelve placement="entry" />
             </nav>
           </header>
-          <div className="qc-classic-stage">
+          <div className="qc-classic-stage" data-qc-primary-story="true">
             <motion.section className="qc-classic-awaken"
               animate={phase === "entering" && !reduce ? { opacity:0, y:-18 } : { opacity:1, y:0 }}>
               {portrait}
@@ -383,8 +389,9 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
               </p>
               <h1>Queen Califia</h1>
               <p className="qc-classic-description">
-                Sovereign cybersecurity intelligence. Evidence for human decisions.
+                Sovereign cybersecurity intelligence. Evidence first. Human authority remains.
               </p>
+              <p className="qc-classic-cognitive-status">10 bounded callable roles · 2 unqualified roles.<br/>Public experience; runtime authorization is separate.</p>
               {command}
             </motion.section>
             <figure className="qc-classic-gallery" aria-label="Queen Califia artwork">
@@ -394,8 +401,8 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
                   onPresented={portalOpening ? setPortalPresented : undefined} classic />
               </div>
               <figcaption>
-                <span aria-live="polite">{classicArt.find(([id]) => id === decodedArt)?.[1]} · AI concept</span>
-                <a href="https://heruahmose.github.io/trai-portfolio/studio/index.html#califia">View story ↗</a>
+                <span aria-live="polite">{classicArt.find(([id]) => id === decodedArt)?.[1]} · {decodedArt === "sovereign-core" ? "Original native UHD concept render · Not physical hardware" : "AI concept"}</span>
+                <a href={base + "?replay=1#califia"}>View evidence story <span className="qc-classic-nav-arrow">↗</span></a>
               </figcaption>
               <div className="qc-classic-film" role="group" aria-label="Artwork sequence">
                 <button type="button" aria-label="Previous artwork" onClick={() => cycleArt(-1)}>←</button>

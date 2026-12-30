@@ -111,3 +111,11 @@
 .qc-twelve-governance-title{margin:0;padding:18px clamp(16px,3vw,32px);font:400 clamp(25px,3vw,36px)/1.15 Georgia,serif;color:#f2e2bd;background:#101820;border-bottom:1px solid #5c5343}
 
 .qc-twelve-governance-title{scroll-margin-top:74px}.qc-twelve-governance-title:focus-visible{outline:2px solid #eac994;outline-offset:-3px}
+
+/* Native conceptual sculpture: display the complete authored composition; avoid cropping the proof core or masking text with the art. */
+.qc-twelve-banner-native{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);align-items:center;min-height:0;background:#0b151e;gap:0}
+.qc-twelve-banner-native::after{content:none}
+.qc-twelve-banner-native .qc-twelve-banner-copy{max-width:none;padding:clamp(18px,3vw,44px);position:relative;z-index:1}
+.qc-twelve-core-art{display:block;min-width:0;width:100%;overflow:hidden;border-left:1px solid #816c42}
+.qc-twelve-core-art img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;background:#08121a}
+@media(max-width:760px){.qc-twelve-banner-native{grid-template-columns:minmax(0,1fr);min-height:0}.qc-twelve-core-art{border-left:0;border-top:1px solid #816c42}}
