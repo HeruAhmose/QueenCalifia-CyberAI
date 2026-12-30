@@ -1,0 +1,36 @@
+{
+  "adaptive_threshold": 0.06,
+  "delivery_encoding": "WebP 94 native and Lanczos 1600\u00d7900 derivative 93",
+  "denoiser": "Intel Open Image Denoise 2.3.3 RT CPU high quality, sRGB LDR, at original 3840\u00d72160; no scaling",
+  "denoiser_archive_sha256": "3c385230d9e6f63527ba72f2229594dbac5051674219d72e0044b5d0b841796f",
+  "denoiser_source": "https://github.com/RenderKit/oidn/releases/tag/v2.3.3",
+  "dimensions": {
+    "native": [
+      3840,
+      2160
+    ],
+    "responsive": [
+      1600,
+      900
+    ]
+  },
+  "native_tile_dimensions": [
+    1920,
+    1080
+  ],
+  "native_webp_sha256": "1457d6ab396cd8568538b6e61a898b474075d136aa07ee912ad7c45c90a5d03e",
+  "raw_native_png_sha256": "6336c8a33042f8e8dea64eab05093325d5826715a7dd93313beeeda6dcc517b1",
+  "renderer": "Blender 4.3.2 Cycles CPU",
+  "responsive_webp_sha256": "c96e7bab29edd719ec213bf15bfbda1dab6d74bb78cd0367249329ae72e905f9",
+  "samples": 32,
+  "scope": "Original conceptual QC technical illustration; not a depiction of actual hardware or qualified runtime. Native 4K ray-traced pixels, not image upscale.",
+  "source_blend_sha256": "f95c4f53792fc7e5077cc97662ad90226911736941755a2d4d63c90ad6044be0",
+  "stitch": "Exact native quadrant placement, no interpolation or upscale",
+  "tile_sha256": {
+    "authority-gate-tile00.png": "cc5401c6213c56603ae023f9a884b8630b9da9dccc97310a596fea48594792cf",
+    "authority-gate-tile01.png": "df3f0e6a626b0fac894bc25761ba8014d5a3102d10671be13414c394939733e5",
+    "authority-gate-tile10.png": "6bfe233da263de2ae07b9b7fac8ee21d623ddf8023c08f74c177aa43df6a0e99",
+    "authority-gate-tile11.png": "dee0f680a18738556b1e0ac556bdca088f0b65296df6301c1db533f34998b31b"
+  },
+  "title": "authority-gate"
+}

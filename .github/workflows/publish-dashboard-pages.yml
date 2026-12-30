@@ -136,7 +136,7 @@ jobs:
           require_identity "$review/classic.html"
           require_dom 'data-qc-opening="classic"' "$review/classic.html"
           require_dom 'data-art-file="crown" data-art-layer="current"' "$review/classic.html"
-          require_dom 'Queen Califia · Sovereign portrait · AI concept' "$review/classic.html"
+          require_dom 'Queen Califia · Sovereign portrait · Original AI concept' "$review/classic.html"
           require_dom '10 bounded callable roles' "$review/classic.html"
           require_dom '2 unqualified roles' "$review/classic.html"
           require_dom 'studio/classic/crown.webp' "$review/classic.html"
@@ -161,6 +161,14 @@ jobs:
           curl -fsS "${host}qc-assets/cinematic/sovereign-core-native4k.webp" > "$review/core-native4k.webp"
           printf '7c94c3e1c754757ddba1e56a7c47886d0ed35dd667d1c634c7843fb5f9919854  %s\n' "$review/core-1600.webp" | sha256sum -c -
           printf '306781d29f3ad8f94c9b396b3e83b7ef80c3ca1d842e720f8884c8dec8451774  %s\n' "$review/core-native4k.webp" | sha256sum -c -
+          curl -fsS "${host}qc-assets/cinematic/evidence-weave-1600.webp" > "$review/evidence-weave-1600.webp"
+          printf '4eceaf09f9924da833080eb1c2c0c7b8e2cbae82e5d972056122eef10ae18107  %s\n' "$review/evidence-weave-1600.webp" | sha256sum -c -
+          curl -fsS "${host}qc-assets/cinematic/evidence-weave-native4k.webp" > "$review/evidence-weave-native4k.webp"
+          printf '9da2e83f3de995a98c4ae8ee5c840b1cd912b0478baf43c8ebd5af0fd8e5f4f4  %s\n' "$review/evidence-weave-native4k.webp" | sha256sum -c -
+          curl -fsS "${host}qc-assets/cinematic/authority-gate-1600.webp" > "$review/authority-gate-1600.webp"
+          printf 'c96e7bab29edd719ec213bf15bfbda1dab6d74bb78cd0367249329ae72e905f9  %s\n' "$review/authority-gate-1600.webp" | sha256sum -c -
+          curl -fsS "${host}qc-assets/cinematic/authority-gate-native4k.webp" > "$review/authority-gate-native4k.webp"
+          printf '1457d6ab396cd8568538b6e61a898b474075d136aa07ee912ad7c45c90a5d03e  %s\n' "$review/authority-gate-native4k.webp" | sha256sum -c -
           echo 'QC_DASHBOARD_CLASSIC_HOME=PASS'
           echo 'QC_DASHBOARD_EVIDENCE_REPLAY=PASS'
           echo "QC_DASHBOARD_PUBLIC_SHA=$live_sha"
