@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { PRINCIPLES, SOURCE_ROOT, MOVEMENT_ART } from "../lib/sovereignTwelve.mjs";
 import "./SovereignTwelve.css";
 import PrinciplePlate from "./PrinciplePlate.jsx";
+import SovereignCognitiveJourney from "./SovereignCognitiveJourney.jsx";
 
 const ART_ROOT = `${import.meta.env.BASE_URL}qc-assets/cinematic/`;
 
@@ -20,6 +21,7 @@ export default function SovereignTwelve({ placement = "entry" }) {
   const trigger = useRef(null);
   const titleId = useId();
   const closeButton = useRef(null);
+  const governanceHeading = useRef(null);
   const [selected, setSelected] = useState(0);
   const [exhibitionOpen, setExhibitionOpen] = useState(false);
   useEffect(() => { if (exhibitionOpen) closeButton.current?.focus(); }, [exhibitionOpen]);
@@ -48,18 +50,23 @@ export default function SovereignTwelve({ placement = "entry" }) {
         <section className="qc-twelve-banner">
           <SovereignHall className="qc-twelve-banner-art" />
           <div className="qc-twelve-banner-copy">
-            <p>THE LIVING BLUEPRINT / EXHIBITION 01</p>
+            <p>QUEEN CALIFIA / SOVEREIGN CYBERAI</p>
             <h2 id={titleId}>The Sovereign Twelve</h2>
             <p className="qc-twelve-thesis">Intelligence does not confer authority.</p>
             <p className="qc-twelve-provenance">AI-generated concept architecture · Not an operating facility. Source 1672 × 941; responsive crops are not native 4K.</p>
           </div>
         </section>
         <p className="qc-twelve-boundary">
-          A read-only exhibition of governance concepts and source-backed test cases.
+          A read-only exhibition of Queen Califia’s cognitive architecture, governance controls and source-backed test cases.
           No live telemetry, authentication, approval, or action execution occurs here.
           Source tests can be reproduced in a configured development environment;
           they are not executed by this exhibition.
         </p>
+        <SovereignCognitiveJourney onGoToGovernance={() => {
+          governanceHeading.current?.focus({preventScroll:true});
+          governanceHeading.current?.scrollIntoView({behavior:"instant",block:"start"});
+        }} />
+        <h3 tabIndex={-1} ref={governanceHeading} className="qc-twelve-governance-title">The twelve governance controls</h3>
         <div className="qc-twelve-layout">
           <nav aria-label="Twelve governance principles" className="qc-twelve-index">
             {PRINCIPLES.map((item, index) => (
@@ -106,9 +113,7 @@ export default function SovereignTwelve({ placement = "entry" }) {
           </article>
         </div>
         <footer className="qc-twelve-footer">
-          Biomimetic and fictional parallels remain interpretive; canonical cranial-nerve
-          assignments are not asserted here. The Prodigal Spark explores related themes
-          of personhood, consent and the right to interrupt.
+          Biomimetic parallels remain interpretive; canonical cranial-nerve assignments are not asserted here. Queen Califia’s cognitive registry and these governance controls are distinct engineering structures.
         </footer>
         </>}
       </dialog>

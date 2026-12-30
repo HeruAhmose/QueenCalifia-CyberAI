@@ -165,6 +165,39 @@ try {
     })()`);
     if(opening.count!==12||!opening.focus||opening.width!==width||opening.height!==height||!opening.decoded||
       opening.overflow>1||!opening.boundary||!opening.disclosure||(width<=760&&opening.grid!==2)) throw new Error("Exhibition open " + JSON.stringify(opening));
+    const cognition = await cdp.eval(`(async()=>{
+      const d=document.querySelector(${JSON.stringify(target)});
+      const section=d.querySelector('[data-qc-cognitive-journey]');
+      if(!section)return null;
+      const selectors=[...section.querySelectorAll('.qc-cognitive-selector button')];
+      const results=[];
+      for(const b of selectors){
+        b.focus();b.click();
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        results.push({roles:[...section.querySelectorAll('[data-qc-cognitive-role]')].map(r=>r.dataset.qcCognitiveRole),
+          selected:section.querySelectorAll('.qc-cognitive-selector button[aria-pressed="true"]').length,
+          link:section.querySelector('.qc-cognitive-detail a')?.href,
+          overflow:Math.max(section.scrollWidth-section.clientWidth,d.scrollWidth-d.clientWidth)});
+      }
+      section.querySelector('.qc-cognitive-governance-jump')?.click();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      return {results,
+        brand:d.querySelector('.qc-twelve-banner-copy>p:first-child')?.textContent,
+        architecture:section.querySelector('.qc-cognitive-fact')?.textContent.includes('10 bounded callable roles')&&section.querySelector('.qc-cognitive-fact')?.textContent.includes('2 unqualified roles'),
+        noLive:section.innerText.includes('not a claim of biological consciousness')&&section.innerText.includes('not a claim of physical neural wiring'),
+        vector:section.querySelector('svg.qc-cognitive-circuit')?.getAttribute('viewBox')==='0 0 680 480',
+        jump:document.activeElement===d.querySelector('.qc-twelve-governance-title')};
+    })()`);
+    const expectedCognition=[
+      ["input_router","scope_guard"],
+      ["arithmetic","provenance","entity_grounding","evidence_retrieval","conflict_review","relation_deduction"],
+      ["answer_synthesis","independent_verification"],["open_domain_reasoning","learning_promotion"]
+    ];
+    if(!cognition||cognition.results.length!==4||!cognition.architecture||!cognition.noLive||!cognition.vector||!cognition.jump||
+      cognition.brand!=="QUEEN CALIFIA / SOVEREIGN CYBERAI"||
+      cognition.results.some((r,i)=>JSON.stringify(r.roles)!==JSON.stringify(expectedCognition[i])||
+        r.selected!==1||r.overflow>1||!r.link?.startsWith("https://github.com/HeruAhmose/QueenCalifia-CyberAI/blob/4314fd90a517f33561ea939f2841100df15c68fa/tests/test_specialists_runtime.py#L")))
+      throw new Error("Cognitive exhibition "+JSON.stringify(cognition));
     const chapters=[];
     for(let n=1;n<=12;n++){
       const id=String(n).padStart(2,"0");
@@ -207,7 +240,7 @@ try {
       return !d.open && !d.querySelector('img') && document.activeElement===document.querySelector(${JSON.stringify(trigger)});
     })()`);
     if(!closed||await cdp.eval("JSON.stringify(window.__qcAudioProbe)")!==before) throw new Error("Exhibition closure/consent failure");
-    exhibitionChecks.push({placement,width,height,chapters,focusRestored:closed,artworkUnmounted:true,silent:true});
+    exhibitionChecks.push({placement,width,height,chapters,cognitiveRoles:cognition.results.flatMap(r=>r.roles),cognitiveJump:cognition.jump,focusRestored:closed,artworkUnmounted:true,silent:true});
   }
 
   await cdp.send("Page.navigate", { url: BASE });
