@@ -214,8 +214,9 @@ def _detect_intent(message, mode, recent_turns=None):
         ]
     ):
         return "user_frustration"
-    # Only standalone opening greetings; embedded "hi" is not a greeting.
-    if re.match(r"^(?:hello|hi|hey|good morning|good evening)\b", low.strip()):
+    # A greeting is an entire utterance, not an opening word that may
+    # introduce a substantive request. The latter keeps its normal route.
+    if re.fullmatch(r"(?:hello|hi|hey|good morning|good evening)(?:[\s,]+(?:qc|queen califia|there))?[\s.!?,]*", low):
         return "greeting"
     if any(p in low for p in ["no finances", "no finance", "not finance", "skip finance", "don't care about finance"]):
         return "financial_opt_out"
@@ -333,6 +334,26 @@ def _detect_intent(message, mode, recent_turns=None):
     if low.endswith("?"):
         return "question"
     return "general"
+
+
+def _bounded_command_after_salutation(message: str) -> str:
+    """Remove only a clearly separated opening salutation for typed handlers.
+
+    Keep the original user turn for policy checks, storage and ordinary
+    inference. The remainder still has to satisfy the exact bounded grammar.
+    Ambiguous, multiline or unseparated openings are not rewritten.
+    """
+    original = message.strip()
+    if "\n" in original or "\r" in original:
+        return original
+    match = re.fullmatch(
+        r"(?:hello|hi|hey|good morning|good evening)"
+        r"(?:\s+(?:qc|queen califia|there))?\s*[,!:.]\s*(\S.*)",
+        original, flags=re.I,
+    )
+    if not match:
+        return original
+    return re.sub(r"^please\s+", "", match.group(1), count=1, flags=re.I).strip()
 
 
 def _local_reply(message, mode, memories, recent_turns, *, external_ready=None):
@@ -467,9 +488,10 @@ def _local_reply(message, mode, memories, recent_turns, *, external_ready=None):
 
     if intent == "authorization_confirmation":
         return (
-            "Understood. I cannot launch the scanner from this chat pane directly, but you are cleared to use the live workflow. "
-            "For a safe local run, set the target to `127.0.0.1`, confirm authorization in `Quick Scan` or `Vulnerability Scanner`, "
-            "then choose `Launch Scan` or `One-Click Remediate`. If you want, I can walk you through those exact clicks step by step."
+            "A statement or question about authorization in chat cannot verify permission or grant clearance, "
+            "and I have not launched a scanner. Quick Scan or Vulnerability Scanner may provide a loopback example "
+            "such as `127.0.0.1`, but a configured target is not permission or an instruction to run a scan. "
+            "Any live operation requires independently established authorization and runtime readiness."
         )
 
     if intent == "context_recovery":
@@ -517,9 +539,13 @@ def _local_reply(message, mode, memories, recent_turns, *, external_ready=None):
         )
 
     if intent == "learning_cycle":
+        configured = os.environ.get("QC_AUTO_LEARNING_ENABLED", "1") == "1"
+        state = "configured enabled" if configured else "configured disabled"
         return (
-            "The biomimetic learning cycle is live. It senses recent conversation, market history, forecasts, and audit activity, "
-            "then generates proposals, reflections, and self-notes for review. Run it from Identity Core -> Learning -> Run Cycle."
+            f"Automatic identity proposal-cycle scheduling is {state}. This setting is not evidence that a cycle is running, "
+            "has executed, or that a live backend or model is active. Identity Core has a separate admin-gated proposal handler "
+            "that can create pending reflections, proposals, and self-notes from bounded activity for review. "
+            "This is not neural training or autonomous promotion; I have not run a cycle in this chat."
         )
 
     if intent == "scan_and_learning":
@@ -949,10 +975,13 @@ def process_message(db_path, message, user_id, session_id, mode="cyber", *, forc
     # cache alone was previously passed to this entry point, leaving relation
     # paths unreachable. Never derive trusted facts from the request or LLM.
     relationship_facts, relationship_sources = (), {}
-    if not force_local and re.match(r"^evidence(?: path)?\s*:", message.strip(), re.I):
+    # Policy and persistence use the original message. Only the exact typed
+    # specialist parser may receive a separated salutation's remainder.
+    specialist_message = _bounded_command_after_salutation(message)
+    if not force_local and re.match(r"^evidence(?: path)?\s*:", specialist_message, re.I):
         relationship_facts, relationship_sources = load_reviewed_relationships(db_path, mode)
     specialist = None if force_local else add_relation_provenance(
-        try_specialist_reply(message, approved_facts=approved["facts"],
+        try_specialist_reply(specialist_message, approved_facts=approved["facts"],
                              evidence=relationship_facts), relationship_sources)
     specialist_details = {}
     if specialist is not None:
