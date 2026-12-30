@@ -503,6 +503,156 @@ try {
     await sleep(100);
   }
   if (!rapidTabSwitch) throw new Error("Rapid tab selection retained the previous command panel");
+  // A real Chrome control-path test, but all API responses below are synthetic.
+  // Never send a credential, a manual cycle, or a status query to any live host.
+  const learningFlag = "qc.fixture.manual-learning";
+  const learningCounts = "qc.fixture.manual-learning.counts";
+  const learningMode = "qc.fixture.manual-learning.mode";
+  const learningFixture = `(() => {
+    if (sessionStorage.getItem("qc.fixture.manual-learning") !== "1") return;
+    const original = window.fetch.bind(window);
+    window.__qcRestoreLearningFetch = () => { window.fetch = original; };
+    const read = () => JSON.parse(sessionStorage.getItem("qc.fixture.manual-learning.counts") || "{}");
+    const bump = name => { const c = read(); c[name] = (c[name] || 0) + 1;
+      sessionStorage.setItem("qc.fixture.manual-learning.counts", JSON.stringify(c)); return c[name]; };
+    const json = (value,status=200) => Promise.resolve(new Response(JSON.stringify(value),
+      {status,headers:{"Content-Type":"application/json"}}));
+    window.fetch = (input,init={}) => {
+      const u = new URL(typeof input === "string" ? input : input.url, location.href);
+      const method = (init.method || input.method || "GET").toUpperCase();
+      if (!u.pathname.includes("/api/") && !u.pathname.endsWith("/healthz")) return original(input,init);
+      if (u.pathname.endsWith("/api/identity/learning/cycle/run")) {
+        bump("manual");
+        if (method !== "POST" || init.body !== "{}" || init.redirect !== "error") bump("badContract");
+        if (new Headers(init.headers || {}).has("X-QC-Admin-Key") ||
+            new Headers(init.headers || {}).has("X-QC-API-Key")) bump("credentialHeaders");
+        if (sessionStorage.getItem("qc.fixture.manual-learning.mode") === "ambiguous")
+          return json({error:"synthetic response lost after accepted invocation"},502);
+        return json({ok:true,run_at:"2001-01-01T00:00:00.000Z",
+          generated:{proposals:0,reflections:1,rules:0,self_notes:1},
+          sensed:{conversation_turns:0,market_snapshots:0,forecast_runs:0,audit_events:0}});
+      }
+      if (method !== "GET") { bump("unexpectedMutation"); return json({error:"fixture-denied"},403); }
+      if (u.pathname.endsWith("/api/identity/state")) {
+        bump("state");
+        return json({pending_items:0,approved_rules_count:0,approved_notes_count:0,
+          memory_lanes:{},identity_summary:"Fictional browser state, no proposal executed."});
+      }
+      if (u.pathname.endsWith("/api/identity/memory/pending")) {
+        const n=bump("readQueue"); return n===1 ? json({error:"synthetic transient GET"},502) : json({items:[]});
+      }
+      if (u.pathname.endsWith("/api/identity/provider-status")) return json({current:{}});
+      if (u.pathname.endsWith("/api/identity/missions")) return json({items:[]});
+      return json({error:"only synthetic identity endpoints are available"},401);
+    };
+  })();`;
+  const readLearningCounts = () => cdp.eval(`JSON.parse(sessionStorage.getItem(${JSON.stringify(learningCounts)}) || "{}")`);
+  const waitLearning = async (expression, label, attempts=80) => {
+    for (let i=0;i<attempts;i++) {
+      if (await cdp.eval(expression)) return;
+      await sleep(100);
+    }
+    throw new Error("Manual proposal-cycle browser fixture: "+label);
+  };
+  const clickLearning = async () => {
+    await waitLearning(`Boolean(document.querySelector('#tab-identity'))`, "expert identity tab missing");
+    await cdp.eval(`document.querySelector('#tab-identity').click(); true`);
+    await waitLearning(`[...document.querySelectorAll('#tabpanel-identity button')].some(b=>b.textContent.trim().endsWith('Learning'))`, "Learning navigation missing");
+    await cdp.eval(`[...document.querySelectorAll('#tabpanel-identity button')].find(b=>b.textContent.trim().endsWith('Learning')).click(); true`);
+    await waitLearning(`[...document.querySelectorAll('#tabpanel-identity button')].some(b=>b.textContent.trim()==='Run Proposal Cycle')`, "manual cycle button missing");
+  };
+  // Prevent any real backend request even if a regression bypasses the fetch fixture.
+  await cdp.send("Network.enable");
+  await cdp.send("Network.setBlockedURLs", {urls:["*://qc.tamerian-materials.com/*","*://localhost:5000/*","*://127.0.0.1:5000/*"]});
+  await cdp.eval(`sessionStorage.setItem(${JSON.stringify(learningFlag)},"1");
+    sessionStorage.removeItem(${JSON.stringify(learningCounts)});
+    sessionStorage.setItem(${JSON.stringify(learningMode)},"confirmed"); true`);
+  const learningInit = await cdp.send("Page.addScriptToEvaluateOnNewDocument",{source:learningFixture});
+  await cdp.eval(learningFixture);
+  await clickLearning();
+  await waitLearning(`JSON.parse(sessionStorage.getItem(${JSON.stringify(learningCounts)}) || "{}").readQueue===2`,
+    "ordinary pending-queue GET did not retry the 502");
+  const confirmedBefore = await readLearningCounts();
+  await cdp.eval(`(() => {
+    const b=[...document.querySelectorAll('#tabpanel-identity button')].find(x=>x.textContent.trim()==='Run Proposal Cycle');
+    b.click(); b.click(); return true;
+  })()`);
+  await waitLearning(`document.querySelector('#tabpanel-identity')?.innerText.includes('2001-01-01T00:00:00.000Z')`,
+    "valid synthetic response was not displayed");
+  await waitLearning(`JSON.parse(sessionStorage.getItem(${JSON.stringify(learningCounts)}) || "{}").readQueue===3`,
+    "confirmed action did not refresh the ordinary queue");
+  const confirmedAfter=await readLearningCounts();
+  if(confirmedAfter.manual!==1 || confirmedAfter.state!==confirmedBefore.state ||
+     confirmedAfter.badContract || confirmedAfter.credentialHeaders || confirmedAfter.unexpectedMutation)
+    throw new Error("Confirmed synthetic action unexpectedly repeated or refreshed cycle-scheduling state: "+JSON.stringify(confirmedAfter));
+  // Now an ambiguous proxy response, with two immediate user clicks.
+  await waitLearning(`[...document.querySelectorAll('#tabpanel-identity button')].some(b=>b.textContent.trim()==='Run Proposal Cycle' && !b.disabled)`,
+    "confirmed action did not re-enable the button");
+  await cdp.eval(`sessionStorage.setItem(${JSON.stringify(learningMode)},"ambiguous"); true`);
+  await cdp.eval(`(() => {
+    const b=[...document.querySelectorAll('#tabpanel-identity button')].find(x=>x.textContent.trim()==='Run Proposal Cycle');
+    b.click(); b.click(); return true;
+  })()`);
+  await waitLearning(`document.querySelector('#tabpanel-identity')?.innerText.includes('outcome unconfirmed') &&
+    [...document.querySelectorAll('#tabpanel-identity button')].find(x=>x.textContent.trim()==='Run Proposal Cycle')?.disabled`,
+    "ambiguous outcome was not held truthfully");
+  await sleep(1800); // exceeds the normal first transient retry interval
+  const ambiguousAfter=await readLearningCounts();
+  if(ambiguousAfter.manual!==2 || ambiguousAfter.state!==confirmedAfter.state ||
+     ambiguousAfter.readQueue!==confirmedAfter.readQueue || ambiguousAfter.badContract ||
+     ambiguousAfter.credentialHeaders || ambiguousAfter.unexpectedMutation)
+    throw new Error("Ambiguous synthetic action retried or initiated other calls: "+JSON.stringify(ambiguousAfter));
+  // Remount the actual panel, then a full same-tab navigation/reload.
+  await cdp.eval(`document.querySelector('#tab-research').click(); true`);
+  await waitLearning(`Boolean(document.querySelector('#tabpanel-research'))`, "tab did not remount");
+  await clickLearning();
+  await waitLearning(`[...document.querySelectorAll('#tabpanel-identity button')].find(x=>x.textContent.trim()==='Run Proposal Cycle')?.disabled &&
+    document.querySelector('#tabpanel-identity')?.innerText.includes('not a backend receipt')`,
+    "same-tab remount lost the hold");
+  await cdp.send("Page.navigate",{url:BASE+"?command=1"});
+  await waitLearning(`Boolean(document.querySelector('#tab-identity') && window.__qcRestoreLearningFetch)`,
+    "same-tab reload did not restore the expert command field",120);
+  await clickLearning();
+  await waitLearning(`[...document.querySelectorAll('#tabpanel-identity button')].find(x=>x.textContent.trim()==='Run Proposal Cycle')?.disabled &&
+    document.querySelector('#tabpanel-identity')?.innerText.includes('not a backend receipt')`,
+    "same-tab reload lost the hold");
+  const heldLayout=[];
+  for(const width of [320,390,1440]){
+    const height=width===320?568:width===390?844:900;
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width,height,mobile:width<500,deviceScaleFactor:1});
+    await sleep(160);
+    const visible=await cdp.eval(`(() => {
+      const panel=document.querySelector('#tabpanel-identity');
+      const button=[...panel.querySelectorAll('button')].find(x=>x.textContent.trim()==='Run Proposal Cycle');
+      const notice=[...panel.querySelectorAll('[role="status"]')].find(x=>x.textContent.includes('not a backend receipt'));
+      if(!button||!notice)return {missing:true};
+      button.scrollIntoView({block:'center'});
+      const b=button.getBoundingClientRect(),n=notice.getBoundingClientRect();
+      const hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+      return {width:innerWidth,height:innerHeight,disabled:button.disabled,
+        buttonReachable:b.width>0&&b.height>0&&b.left>=-1&&b.right<=innerWidth+1&&b.top>=-1&&b.bottom<=innerHeight+1&&button.contains(hit),
+        noticeFits:n.left>=-1&&n.right<=innerWidth+1&&notice.scrollWidth<=notice.clientWidth+1,
+        noOverlap:(n.top>=b.bottom-1||n.bottom<=b.top+1||n.left>=b.right-1||n.right<=b.left+1),
+        noDocumentOverflow:document.documentElement.scrollWidth<=innerWidth+1};
+    })()`);
+    if(visible.width!==width||visible.height!==height||!visible.disabled||!visible.buttonReachable||
+       !visible.noticeFits||!visible.noOverlap||!visible.noDocumentOverflow)
+      throw new Error("Held manual-cycle controls clipped or overlapping: "+JSON.stringify(visible));
+    heldLayout.push(visible);
+  }
+  const reloaded=await readLearningCounts();
+  if(reloaded.manual!==2||reloaded.credentialHeaders||reloaded.unexpectedMutation||reloaded.badContract)
+    throw new Error("Reloaded manual-cycle hold made an unexpected call: "+JSON.stringify(reloaded));
+  const manualLearning = {confirmedCalls:confirmedAfter.manual,
+    ambiguousCalls:ambiguousAfter.manual-confirmedAfter.manual, getRetryCalls:confirmedBefore.readQueue,
+    noStateRefreshAfterSubmission:true,remountHold:true,reloadHold:true,heldLayout,
+    actualBackendCalls:0,credentialHeaders:0,scope:"Chrome UI with synthetic fetch; no server cycle executed."};
+  // Clean only this isolated browser fixture; no application storage changes in a live user session.
+  await cdp.eval(`window.__qcRestoreLearningFetch?.();
+    for(const k of Object.keys(sessionStorage))if(k.startsWith("qc.manual-proposal-cycle:")||k.startsWith("qc.fixture.manual-learning"))sessionStorage.removeItem(k);
+    true`);
+  await cdp.send("Page.removeScriptToEvaluateOnNewDocument",{identifier:learningInit.identifier});
+
   await cdp.eval(`document.querySelector('button[title="Switch to Simple Mode"]')?.click(); true`);
 
   await cdp.eval(`document.querySelector('#tab-vulns')?.click(); true`);
@@ -876,6 +1026,7 @@ try {
     unauthenticatedPosture,
     unauthenticatedDataTabs,
     rapidTabSwitch,
+    manualLearning,
     credentials: { legacyCredentialsCleared, credentialsMemoryOnly },
     reduced,
     worldPortal,
