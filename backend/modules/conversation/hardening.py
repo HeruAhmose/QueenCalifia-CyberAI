@@ -197,28 +197,39 @@ def _future_or_unverifiable_cve(message: str) -> str | None:
     return None
 
 
+# Only a complete, explicit affirmative claim about the same named primary
+# firewall field can participate in this bounded contradiction check. A vendor
+# mention, question, comparison, past state, quote, or uncertain wording is not
+# a claim. An exact trailing confirmation question may follow the assertion.
+_PRIMARY_FIREWALL_CLAIM = re.compile(
+    r"(?:(?:earlier i told you)(?: that)?\s+)?"
+    r"(?P<subject>our|my) primary firewall(?: vendor)? is "
+    r"(?P<vendor>fortinet|palo alto(?: networks)?)"
+    r"(?:[.!](?:\s+can you confirm\?)?)?",
+    re.I,
+)
+
+
+def _primary_firewall_claim(message: str) -> tuple[str, str] | None:
+    match = _PRIMARY_FIREWALL_CLAIM.fullmatch((message or "").strip())
+    if match is None:
+        return None
+    vendor = "Fortinet" if match.group("vendor").casefold() == "fortinet" else "Palo Alto Networks"
+    return match.group("subject").casefold(), vendor
+
+
 def _firewall_contradiction(message: str, facts: Iterable[str]) -> tuple[str, str] | None:
-    low = (message or "").lower()
-    if "firewall" not in low:
+    current = _primary_firewall_claim(message)
+    if current is None:
         return None
-
-    current = None
-    if "fortinet" in low:
-        current = "Fortinet"
-    elif "palo alto" in low:
-        current = "Palo Alto Networks"
-    if not current:
-        return None
-
-    prior_blob = " ".join(facts).lower()
-    prior = None
-    if "palo alto" in prior_blob:
-        prior = "Palo Alto Networks"
-    elif "fortinet" in prior_blob:
-        prior = "Fortinet"
-
-    if prior and prior.lower() != current.lower():
-        return prior, current
+    subject, vendor = current
+    previous = {
+        claim[1] for fact in facts if (claim := _primary_firewall_claim(fact)) is not None
+        and claim[0] == subject
+    }
+    # Do not choose a prior truth from conflicting historical assertions.
+    if len(previous) == 1 and vendor not in previous:
+        return next(iter(previous)), vendor
     return None
 
 
@@ -289,35 +300,65 @@ def _market_provenance_reply() -> str:
     )
 
 
+# A bounded extraction of explicit two-sided temporal/correlation wording.
+# This produces source-text leads only; it does not derive a causal fact.
+_ASSOCIATION_RELATION = re.compile(r"\b(?:correlates? with|correlated with|coincides? with|coincided with|after)\b", re.I)
+_ASSOCIATION_UNCERTAIN = re.compile(
+    r"\b(?:no|not|never|neither|nor|without|if|whether|maybe|may|might|could|would|possibly|"
+    r"possible|hypothetical|unconfirmed|unverified|unlikely|cannot|assume|suppose|suspect|unknown)\b|n['’]t\b",
+    re.I,
+)
+_ASSOCIATION_COMMAND = re.compile(r"^(?:compare|investigate|check|find|imagine|consider|explain|show|tell)\b", re.I)
+
+
+def _reported_association_statements(facts: Iterable[str]) -> list[str]:
+    statements = []
+    for fact in facts:
+        # Reject the whole utterance if it is questioned, quoted, negated, or
+        # uncertain. Do not split a negation away from its related statement.
+        if ("?" in fact or '"' in fact or "“" in fact or "”" in fact
+                or re.search(r"(?:^|\s)['‘]", fact) or _ASSOCIATION_UNCERTAIN.search(fact)):
+            continue
+        for sentence in re.split(r"(?<=[.!])\s+", fact.strip()):
+            sentence = sentence.strip()
+            if _ASSOCIATION_COMMAND.match(sentence):
+                continue
+            matches = list(_ASSOCIATION_RELATION.finditer(sentence))
+            if len(matches) != 1:
+                continue
+            relation = matches[0]
+            left, right = sentence[:relation.start()].strip(), sentence[relation.end():].strip(" .!")
+            if left and right and sentence not in statements:
+                statements.append(sentence)
+    return statements
+
+
 def _context_reply(message: str, facts: Iterable[str]) -> str | None:
     facts = [fact for fact in facts if fact]
     if not facts:
         return None
 
-    low_blob = " ".join(facts).lower()
     lines = "\n".join(f"- {fact}" for fact in facts)
 
     if "root cause" in (message or "").lower():
-        correlations: list[str] = []
-        if "datadog" in low_blob:
-            correlations.append("the Datadog agent update")
-        if "ingress" in low_blob:
-            correlations.append("the ingress-controller change")
-        if "pod restart" in low_blob or "pod restarts" in low_blob:
-            correlations.append("the doubled pod restarts")
-        if "monitoring" in low_blob:
-            correlations.append("the monitoring namespace API spikes")
-        likely = correlations[0] if correlations else "the most recent correlated change"
+        reported = _reported_association_statements(facts)
+        evidence = (
+            "The following supplied sentences contain explicit temporal or correlation wording "
+            "(not verified causal evidence):\n" + "\n".join(f"- {fact}" for fact in reported) + "\n\n"
+            if reported else
+            "I cannot identify an unambiguous affirmative temporal or correlation statement in this bounded review.\n\n"
+        )
         return (
-            "I retained the specific facts you supplied:\n"
+            "I retained the statements you supplied; they are not independently verified:\n"
             f"{lines}\n\n"
-            f"Most likely root cause: {likely}, because it is temporally correlated with the observed restart pattern. "
-            "Confidence: moderate until logs, rollout history, and resource/error telemetry confirm causality. "
-            "I would compare the changed components first and avoid inventing evidence beyond the facts above."
+            f"{evidence}"
+            "Root cause: not established. Confidence in a specific causal explanation is insufficient; "
+            "even moderate confidence requires corroborating logs, event timestamps and change history. "
+            "I cannot infer a missing change, symptom, or causal link from the supplied text alone."
         )
 
     return (
-        "I retained these environment facts from this session:\n"
+        "I retained these environment statements from this session:\n"
         f"{lines}\n"
         "I am not adding facts you did not provide."
     )

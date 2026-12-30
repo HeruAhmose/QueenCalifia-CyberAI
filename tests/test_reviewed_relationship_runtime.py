@@ -177,3 +177,18 @@ def test_admin_review_revoke_and_no_resurrection(service):
     records[0]=make_record(1,"Atlas Building","located_in","Other City")
     bind(approve=False)
     assert not chat("Evidence path: Atlas Building | located_in")["proof_verified"]
+
+
+def test_separated_salutation_preserves_explicit_reviewed_proof_contract(service):
+    bind, chat, _, _, path, _ = service
+    question="Hello QC, please Evidence path: Atlas Building | located_in | located_in | part_of"
+    pending=chat(question,session_id="salutation-pending",user_id="fixture-salutation")
+    assert pending.get("proof_verified") is False
+    bind()
+    verified=chat(question,session_id="salutation-verified",user_id="fixture-salutation")
+    assert verified.get("proof_verified") is True
+    assert verified["proof"]["links"][-1]["object"]=="Fictional Union"
+    assert all(link["records"][0]["reviewed_source"]["fact_sha256"] for link in verified["proof"]["links"])
+    with database.get_db(path) as connection:
+        row=connection.execute("SELECT content FROM turns WHERE session_id=? AND role='user'",("salutation-verified",)).fetchone()
+    assert row["content"]==question
