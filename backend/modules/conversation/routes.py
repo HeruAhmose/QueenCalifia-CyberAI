@@ -2,7 +2,7 @@
 from __future__ import annotations
 import uuid
 from flask import Blueprint, jsonify, request, current_app
-from core.auth import require_api_key
+from core.auth import require_api_permissions
 from .hardening import process_message
 from .session_boundary import SessionOwnershipError
 from .memory_view import load_active_memories
@@ -11,7 +11,7 @@ conversation_bp = Blueprint("conversation", __name__)
 
 
 @conversation_bp.post("/")
-@require_api_key
+@require_api_permissions("read", "write")
 def chat():
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
@@ -43,7 +43,7 @@ def chat():
 
 
 @conversation_bp.get("/memories")
-@require_api_key
+@require_api_permissions("read")
 def get_memories():
     user_id = request.args.get("user_id", "anonymous")
     s = current_app.config["settings"]
