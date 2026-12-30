@@ -513,3 +513,157 @@ def test_identity_state_credential_grant_changes_between_reads(service, monkeypa
         assert client.post("/api/identity/learning/cycle/run",
                            headers=headers("admin"), json={}).status_code == 200
         assert dispatch == ["manual"] and state_snapshot(path) == baseline
+
+
+@pytest.mark.parametrize("queue_mode", ["local", "queued"])
+def test_scan_status_receipt_read_only(service, monkeypatch, tmp_path, queue_mode):
+    """Real authenticated status route over inert fictional receipt sources."""
+    from copy import deepcopy
+    import sys
+    from types import ModuleType
+    from threading import Lock
+
+    _app, path, identity_dispatch, policy = service
+    guard = Lock()
+    lookups, learner_dispatch = [], []
+    report = {"scan_id": "fictional-completed", "status": "completed",
+              "fixture": {"origin": "fictional receipt", "items": []}}
+    local_records = {
+        "fictional-completed": {"scan_id": "fictional-completed", "status": "completed",
+                                "result": deepcopy(report), "error": None},
+        "fictional-pending": {"scan_id": "fictional-pending", "status": "queued", "result": None},
+        "fictional-failed": {"scan_id": "fictional-failed", "status": "failed",
+                             "error": "fictional failure", "result": None},
+    }
+    original_records = deepcopy(local_records)
+
+    class LocalReceiptReader:
+        def get_scan_job(self, scan_id):
+            with guard:
+                lookups.append(("local", scan_id))
+            return deepcopy(local_records.get(scan_id))
+
+    class QueueReceipt:
+        def __init__(self, scan_id):
+            self.state = {"fictional-completed": "SUCCESS", "fictional-failed": "FAILURE",
+                          "fictional-running": "RUNNING", "fictional-started": "STARTED",
+                          "fictional-waiting": "WAITING"}.get(scan_id, "PENDING")
+            self.result = deepcopy(report) if self.state == "SUCCESS" else "fictional failure" if self.state == "FAILURE" else None
+            self.info = {"fixture": "fictional progress metadata"}
+
+        def ready(self):
+            return self.state in ("SUCCESS", "FAILURE")
+
+        def successful(self):
+            return self.state == "SUCCESS"
+
+        def failed(self):
+            return self.state == "FAILURE"
+
+    class QueueReceiptReader:
+        def AsyncResult(self, scan_id):
+            with guard:
+                lookups.append(("queued", scan_id))
+            if scan_id == "fictional-completed" and unavailable["value"]:
+                raise RuntimeError("fictional receipt authority unavailable")
+            return QueueReceipt(scan_id)
+
+    class InertLearnerProbe:
+        def learn_from_completed_scan(self, receipt, source):
+            # A synthetic marker makes the old forbidden coupling observable.
+            # This is not an actual evolution engine, training or scanner.
+            with guard:
+                learner_dispatch.append((receipt["scan_id"], source))
+            with database.get_db(path) as connection:
+                connection.execute(
+                    "INSERT INTO telemetry_events (category,kind,subject,payload_json,created_at) VALUES (?,?,?,?,?)",
+                    ("fixture", "learner-dispatch", "fictional-receipt", json.dumps({"fixture": True}), database.utc_now()))
+            return {"fixture": True}
+
+    unavailable = {"value": False}
+    fake_celery = ModuleType("celery_app")
+    fake_celery.celery_app = QueueReceiptReader()
+    monkeypatch.setitem(sys.modules, "celery_app", fake_celery)
+    monkeypatch.setenv("QC_USE_CELERY", "1" if queue_mode == "queued" else "0")
+    monkeypatch.setenv("QC_ALLOW_LOCAL_SCAN_FALLBACK", "0")
+
+    # Reuse the isolated credential authority and primary database configured
+    # by service, but build the actual gateway with receipt-only doubles.
+    # Neither reader implements any scanning or enqueue operation.
+    app = gateway.create_security_api(None, LocalReceiptReader(), None,
+                                      gateway.SecurityConfig(audit_all_requests=False,
+                                                             audit_log_file=str(tmp_path / "fixture-status-audit.jsonl")),
+                                      evolution_engine=InertLearnerProbe())
+    app.testing = True
+    reader = ({"X-QC-API-Key": "synthetic-legacy-api"} if policy == "legacy-sqlite" else headers("read"))
+    base = "/api/vulns/scan/"
+    baseline = state_snapshot(path)
+    def get(scan_id, hdr=reader):
+        with app.test_client() as client:
+            return client.get(base + scan_id, headers=hdr)
+
+    before_lookups = list(lookups)
+    assert get("fictional-completed", {}).status_code == 401
+    assert get("fictional-completed", {"X-QC-API-Key": "synthetic-unknown"}).status_code == 401
+    if policy != "legacy-sqlite":
+        assert get("fictional-completed", headers("revoked")).status_code == 401
+        for name in ("write", "execute"):
+            assert get("fictional-completed", headers(name)).status_code == 403
+    assert lookups == before_lookups and learner_dispatch == []
+    assert state_snapshot(path) == baseline
+
+    if queue_mode == "local":
+        expected = {name: {"success": True, "data": data} for name, data in original_records.items()}
+    else:
+        expected = {
+            "fictional-completed": {"success": True, "data": {"scan_id": "fictional-completed",
+               "state": "SUCCESS", "ready": True, "result": report}},
+            "fictional-failed": {"success": True, "data": {"scan_id": "fictional-failed",
+               "state": "FAILURE", "ready": True, "error": "fictional failure"}},
+            "fictional-pending": {"success": True, "data": {"scan_id": "fictional-pending",
+               "state": "PENDING", "ready": False}},
+        }
+        for name, state in (("fictional-running", "RUNNING"), ("fictional-started", "STARTED"),
+                            ("fictional-waiting", "WAITING")):
+            expected[name] = {"success": True, "data": {"scan_id": name, "state": state, "ready": False,
+                                                        "meta": {"fixture": "fictional progress metadata"}}}
+    # Both completed status reads must have exactly the same authorized receipt
+    # and no dispatch or primary state changes.
+    for _ in range(2):
+        result = get("fictional-completed")
+        assert result.status_code == 200 and result.json == expected["fictional-completed"]
+    assert learner_dispatch == [], (queue_mode, learner_dispatch, state_snapshot(path) == baseline)
+    assert state_snapshot(path) == baseline
+
+    for name, receipt in expected.items():
+        result = get(name)
+        assert result.status_code == 200 and result.json == receipt
+
+    unknown = get("fictional-unknown")
+    if queue_mode == "local":
+        assert unknown.status_code == 404 and unknown.json["error"] == "scan not found"
+    else:
+        # A queue result backend reports pending for an unknown receipt ID.
+        # Do not invent a missing-job decision or a completed result.
+        assert unknown.status_code == 200 and unknown.json == {
+            "success": True, "data": {"scan_id": "fictional-unknown", "state": "PENDING", "ready": False}}
+
+    names = ["fictional-completed", "fictional-pending", "fictional-failed"] * 2
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(get, names))
+    assert all(response.status_code == 200 and response.json == expected[name]
+               for name, response in zip(names, results))
+    assert learner_dispatch == [] and state_snapshot(path) == baseline
+
+    if queue_mode == "queued":
+        # Receipt authority failure retains the existing explicit fallback
+        # policy. Both branches still only read status.
+        unavailable["value"] = True
+        result = get("fictional-completed")
+        assert result.status_code == 503 and result.json["error"] == "celery_status_unavailable"
+        monkeypatch.setenv("QC_ALLOW_LOCAL_SCAN_FALLBACK", "1")
+        result = get("fictional-completed")
+        assert result.status_code == 200 and result.json == {"success": True, "data": original_records["fictional-completed"]}
+
+    assert local_records == original_records
+    assert learner_dispatch == [] and identity_dispatch == [] and state_snapshot(path) == baseline
