@@ -107,3 +107,7 @@
  .qc-twelve-detail{padding:16px;letter-spacing:normal}
  .qc-twelve-display-number{font-size:60px}
 }
+
+.qc-twelve-governance-title{margin:0;padding:18px clamp(16px,3vw,32px);font:400 clamp(25px,3vw,36px)/1.15 Georgia,serif;color:#f2e2bd;background:#101820;border-bottom:1px solid #5c5343}
+
+.qc-twelve-governance-title{scroll-margin-top:74px}.qc-twelve-governance-title:focus-visible{outline:2px solid #eac994;outline-offset:-3px}
