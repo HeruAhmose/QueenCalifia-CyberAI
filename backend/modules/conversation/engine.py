@@ -861,7 +861,7 @@ def _call_external_llm(system, messages, route=None):
 #  MAIN PIPELINE
 # ═══════════════════════════════════════════════════════════════
 
-def process_message(db_path, message, user_id, session_id, mode="cyber", *, force_local=False):
+def process_message(db_path, message, user_id, session_id, mode="cyber", *, force_local=False, assistant_turn_ids: list[int] | None = None):
     """
     Full pipeline: safety → session → memory → context → reply → store.
     User turn is saved AFTER context is loaded to prevent duplication.
@@ -989,12 +989,14 @@ def process_message(db_path, message, user_id, session_id, mode="cyber", *, forc
                  "actual_model": actual_model, "fallback_reason": fallback_reason}
     latency_ms = int((time.time() - start) * 1000)
 
-    # Save assistant turn
+    # Save assistant turn and capture this request's committed row identity.
     with get_db(db_path) as c:
-        c.execute(
+        row = c.execute(
             "INSERT INTO turns (session_id,role,content,tokens_in,tokens_out,latency_ms,created_at) "
-            "VALUES (?,'assistant',?,?,?,?,?)",
-            (session_id, reply, tokens_in, tokens_out, latency_ms, utc_now()))
+            "VALUES (?,'assistant',?,?,?,?,?) RETURNING id",
+            (session_id, reply, tokens_in, tokens_out, latency_ms, utc_now())).fetchone()
+    if assistant_turn_ids is not None:
+        assistant_turn_ids.append(row["id"])
 
     audit(db_path, "chat", user_id, session_id, {
         "mode": mode, "engine": engine_used, "tokens_in": tokens_in, "tokens_out": tokens_out,

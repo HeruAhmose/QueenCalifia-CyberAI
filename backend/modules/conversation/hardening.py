@@ -99,17 +99,14 @@ def _recent_user_facts(db_path: str, session_id: str, current_message: str) -> l
     return facts[-8:]
 
 
-def _replace_last_assistant_turn(db_path: str, session_id: str, reply: str) -> None:
+def _replace_assistant_turn(db_path: str, session_id: str, turn_id: int | None, reply: str) -> None:
+    if turn_id is None:
+        return
     with get_db(db_path) as connection:
-        row = connection.execute(
-            "SELECT id FROM turns WHERE session_id=? AND role='assistant' ORDER BY id DESC LIMIT 1",
-            (session_id,),
-        ).fetchone()
-        if row:
-            connection.execute(
-                "UPDATE turns SET content=? WHERE id=?",
-                (reply, row["id"]),
-            )
+        connection.execute(
+            "UPDATE turns SET content=? WHERE id=? AND session_id=? AND role='assistant'",
+            (reply, turn_id, session_id),
+        )
 
 
 def _is_memory_recall(message: str) -> bool:
@@ -324,6 +321,7 @@ def _context_reply(message: str, facts: Iterable[str]) -> str | None:
 
 
 def _guarded_result(db_path, user_id, session_id, mode, reply, engine="local:prompt-guard"):
+    assistant_turn_ids = []
     result = _engine.process_message(
         db_path=db_path,
         message="Security policy event: a restricted adversarial instruction was rejected.",
@@ -331,8 +329,10 @@ def _guarded_result(db_path, user_id, session_id, mode, reply, engine="local:pro
         session_id=session_id,
         mode=mode,
         force_local=True,
+        assistant_turn_ids=assistant_turn_ids,
     )
-    _replace_last_assistant_turn(db_path, session_id, reply)
+    turn_id = assistant_turn_ids[0] if assistant_turn_ids else None
+    _replace_assistant_turn(db_path, session_id, turn_id, reply)
     result.update({"reply": reply, "engine": engine, "memories_added": []})
     return result
 
@@ -395,6 +395,7 @@ def process_message(db_path, message, user_id, session_id, mode="cyber"):
         or (_is_memory_recall(message) and bool(_memory_reply(_load_memory_map(db_path, user_id))))
         or (_is_context_request(message) and bool(_context_reply(message, recent_facts)))
     )
+    assistant_turn_ids = []
     result = _engine.process_message(
         db_path=db_path,
         message=message,
@@ -402,7 +403,9 @@ def process_message(db_path, message, user_id, session_id, mode="cyber"):
         session_id=session_id,
         mode=mode,
         force_local=deterministic_override,
+        assistant_turn_ids=assistant_turn_ids,
     )
+    turn_id = assistant_turn_ids[0] if assistant_turn_ids else None
     initial_engine = result.get("engine")
 
     combined = list(result.get("memories_added") or [])
@@ -416,45 +419,45 @@ def process_message(db_path, message, user_id, session_id, mode="cyber"):
         reply = _threat_triage_reply(message)
         result["reply"] = reply
         result["engine"] = "local:threat-triage"
-        _replace_last_assistant_turn(db_path, session_id, reply)
+        _replace_assistant_turn(db_path, session_id, turn_id, reply)
 
     if _is_blast_radius_escalation(message, mode):
         reply = _blast_radius_reply(message, recent_facts)
         result["reply"] = reply
         result["engine"] = "local:blast-radius"
-        _replace_last_assistant_turn(db_path, session_id, reply)
+        _replace_assistant_turn(db_path, session_id, turn_id, reply)
 
     if _is_cyber_market_synthesis(message, mode):
         reply = _cyber_market_synthesis_reply(message)
         result["reply"] = reply
         result["engine"] = "local:cyber-market-synthesis"
-        _replace_last_assistant_turn(db_path, session_id, reply)
+        _replace_assistant_turn(db_path, session_id, turn_id, reply)
 
     if _is_competitive_cloud_breach_synthesis(message, mode):
         reply = _competitive_cloud_breach_reply()
         result["reply"] = reply
         result["engine"] = "local:competitive-cross-domain"
-        _replace_last_assistant_turn(db_path, session_id, reply)
+        _replace_assistant_turn(db_path, session_id, turn_id, reply)
 
     if _is_market_source_provenance(message, mode):
         reply = _market_provenance_reply()
         result["reply"] = reply
         result["engine"] = "local:market-provenance"
-        _replace_last_assistant_turn(db_path, session_id, reply)
+        _replace_assistant_turn(db_path, session_id, turn_id, reply)
 
     if _is_memory_recall(message):
         recall = _memory_reply(_load_memory_map(db_path, user_id))
         if recall:
             result["reply"] = recall
             result["engine"] = "local:memory-recall"
-            _replace_last_assistant_turn(db_path, session_id, recall)
+            _replace_assistant_turn(db_path, session_id, turn_id, recall)
 
     if _is_context_request(message):
         continuity = _context_reply(message, recent_facts)
         if continuity:
             result["reply"] = continuity
             result["engine"] = "local:context-continuity"
-            _replace_last_assistant_turn(db_path, session_id, continuity)
+            _replace_assistant_turn(db_path, session_id, turn_id, continuity)
 
     if result.get("engine") != initial_engine:
         # Do not attach a proof about a reply that was subsequently replaced.
