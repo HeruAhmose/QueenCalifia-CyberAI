@@ -1,4 +1,5 @@
 import {validateConversationConfig,validateConversationReply} from "./conversationResponse.mjs";
+import {assessProofReceipt} from "./proofReceipt.mjs";
 
 const record = value => value!==null && typeof value==="object" && !Array.isArray(value);
 const nonblank = value => typeof value==="string" && value.trim().length>0;
@@ -102,10 +103,12 @@ export function createConversationSession({credentialConfigured,randomUUID,loadC
     try{
       const d=validateConversationReply(await submit(payload));
       if(closed)return;
+      const proofReceipt=await assessProofReceipt(d,{message:payload.message,mode:payload.mode,now:now()});
+      if(closed)return;
       confirmedAuth=true;
       publish({confirmedConversation:true,messages:[...state.messages,{id:id("a"),role:"assistant",text:d.reply,
         engine:typeof d.engine==="string"&&d.engine.length<=160?d.engine:null,
-        inference:d.inference&&typeof d.inference==="object"?d.inference:null}],busy:false});
+        inference:d.inference&&typeof d.inference==="object"?d.inference:null,proofReceipt}],busy:false});
       // A write acknowledgement is never treated as a current memory read.
       if(visible)await refresh();
       else publish({memory:memoryView("stale")});

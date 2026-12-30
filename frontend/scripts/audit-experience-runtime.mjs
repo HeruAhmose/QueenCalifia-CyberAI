@@ -921,6 +921,166 @@ try {
   cdp.ws.removeEventListener("message",conversationNetworkObserver);
 
 
+  // Mounted bounded-proof receipts: exact fictional authenticated route exemplar.
+  // Only the dates are moved to the isolated browser clock. The reported source
+  // and review digest remain opaque; the fixture does not claim signatures or
+  // source review. Never fetch the fictional citation.
+  const proofExemplars = {"approved":{"message":"Evidence path: Atlas Building | located_in | located_in | part_of","response":{"engine":"local:specialists:evidence","inference":{"actual_model":null,"actual_provider":"local_specialists","configured":false,"fallback_reason":"bounded_specialist","reason":"synthetic proof","requested_model":null,"requested_provider":"fixture","resolved_model":null,"resolved_provider":"local_symbolic_core"},"latency_ms":2,"memories_added":[],"mode":"research","proof":{"kind":"reviewed_relation_path","links":[{"object":"Azure City","records":[{"record_id":"r1","reviewed_source":{"bundle_sha256":"8b7a6721552ccc7dd85945d9355a40ba295c18584f19ea5b2e4963f9a02f4166","evidence_end":37,"evidence_start":0,"expires_at":"2026-12-30T18:11:55.315658+00:00","fact_sha256":"d3e4be075d7a54813c0fa6870de1053520165d9867c9a024c9991cc75016e06f","record_id":"r1","review_digest":"481025d4232b6cedd50d36657672faff2b6001dc24174a3414d14ea8204fb970","review_id":"9295035f87854d708a678ad78e1be7cc","reviewed_at":"2026-12-30T18:00:55.315658+00:00","source_id":"source1","source_sha256":"41825cb29d81d9ff255a5c1522c13efb664f369420b464f586b71135f151fb92","source_url":"https://example.invalid/fixture/1"},"sha256":"d3e4be075d7a54813c0fa6870de1053520165d9867c9a024c9991cc75016e06f","source_id":"source1"}],"relation":"located_in","subject":"Atlas Building"},{"object":"Ember Region","records":[{"record_id":"r2","reviewed_source":{"bundle_sha256":"8b7a6721552ccc7dd85945d9355a40ba295c18584f19ea5b2e4963f9a02f4166","evidence_end":35,"evidence_start":0,"expires_at":"2026-12-30T18:11:55.315658+00:00","fact_sha256":"992703af26d8291f4dc468f747e91afe36b7311fbc5a4e5466884d83b7d49861","record_id":"r2","review_digest":"161cf08a02792c6e493f544c38df8cd9f9a77c42ce0e2ebc600bda1b0e67522c","review_id":"800a9d3c0bf541f9a0db5b420a883dd1","reviewed_at":"2026-12-30T18:00:55.315658+00:00","source_id":"source2","source_sha256":"0b8644a4bd1b719ad66056585bd5a286a96acc43baecb0c2e08a117629a35c99","source_url":"https://example.invalid/fixture/2"},"sha256":"992703af26d8291f4dc468f747e91afe36b7311fbc5a4e5466884d83b7d49861","source_id":"source2"}],"relation":"located_in","subject":"Azure City"},{"object":"Fictional Union","records":[{"record_id":"r3","reviewed_source":{"bundle_sha256":"8b7a6721552ccc7dd85945d9355a40ba295c18584f19ea5b2e4963f9a02f4166","evidence_end":37,"evidence_start":0,"expires_at":"2026-12-30T18:11:55.315658+00:00","fact_sha256":"2a43d853d5c4877a71281366a1276a0920bbba894127d029180dd20ed7771421","record_id":"r3","review_digest":"ac34483594d9c18658c541508c769e9ddbffe6b9c8ee62001d70e244ebc72e0e","review_id":"1cfe85ba663d40a4b6dbf50c3a16493c","reviewed_at":"2026-12-30T18:00:55.315658+00:00","source_id":"source3","source_sha256":"88b18609059260eb48c8870a82bb176cdd312e4e080020d4b18d5ac11379f8f4","source_url":"https://example.invalid/fixture/3"},"sha256":"2a43d853d5c4877a71281366a1276a0920bbba894127d029180dd20ed7771421","source_id":"source3"}],"relation":"part_of","subject":"Ember Region"}]},"proof_verified":true,"reasoning_trace":[{"specialist":"input_router","status":"matched"},{"specialist":"scope_guard","status":"passed"},{"eligible_records":3,"specialist":"provenance","status":"passed"},{"specialist":"entity_grounding","status":"passed"},{"specialist":"evidence_retrieval","status":"passed"},{"specialist":"conflict_review","status":"passed"},{"specialist":"relation_deduction","status":"passed"},{"specialist":"independent_verification","status":"passed"},{"specialist":"answer_synthesis","status":"rendered"}],"reply":"Reviewed evidence supports: Fictional Union. Sources: source1, source2, source3.","specialist_status":"verified"}},"arithmetic":{"message":"Calculate 0.1 plus 0.2","response":{"engine":"local:specialists:arithmetic","inference":{"actual_model":null,"actual_provider":"local_specialists","configured":false,"fallback_reason":"bounded_specialist","reason":"synthetic proof","requested_model":null,"requested_provider":"fixture","resolved_model":null,"resolved_provider":"local_symbolic_core"},"latency_ms":10,"memories_added":[],"mode":"research","proof":{"denominator":"10","kind":"exact_rational","numerator":"3"},"proof_verified":true,"reasoning_trace":[{"specialist":"input_router","status":"matched"},{"specialist":"scope_guard","status":"passed"},{"specialist":"arithmetic","status":"computed"},{"specialist":"independent_verification","status":"passed"},{"specialist":"answer_synthesis","status":"rendered"}],"reply":"0.1 + 0.2 = 3/10 (exact).","specialist_status":"verified"}},"ordinary":{"message":"Which region contains Atlas Building?","response":{"engine":"local","inference":{"actual_model":null,"actual_provider":"local_symbolic_core","configured":false,"fallback_reason":"synthetic proof","reason":"synthetic proof","requested_model":null,"requested_provider":"fixture","resolved_model":null,"resolved_provider":"local_symbolic_core"},"latency_ms":5,"memories_added":[],"mode":"research","reply":"Ask for a specific research deliverable: snapshot, comparison, or risk framing \u2014 with a symbol or macro series if relevant. I will stay within trusted-source, non-advice guardrails."}},"conditional":{"message":"Which region contains Atlas Building?","response":{"status":"conditional_path_verified","answer_verified":false,"semantic_interpretation_qualified":false,"conditional_proof":{"kind":"reviewed_relation_path","links":[{"subject":"Atlas Building","relation":"located_in","object":"Azure City","records":[{"record_id":"r1","source_id":"source1","sha256":"d3e4be075d7a54813c0fa6870de1053520165d9867c9a024c9991cc75016e06f","reviewed_source":{"record_id":"r1","source_id":"source1","source_url":"https://example.invalid/fixture/1","source_sha256":"41825cb29d81d9ff255a5c1522c13efb664f369420b464f586b71135f151fb92","evidence_start":0,"evidence_end":37,"reviewed_at":"2026-12-30T18:00:55.315658+00:00","expires_at":"2026-12-30T18:11:55.315658+00:00","bundle_sha256":"8b7a6721552ccc7dd85945d9355a40ba295c18584f19ea5b2e4963f9a02f4166","fact_sha256":"d3e4be075d7a54813c0fa6870de1053520165d9867c9a024c9991cc75016e06f","review_id":"9295035f87854d708a678ad78e1be7cc","review_digest":"481025d4232b6cedd50d36657672faff2b6001dc24174a3414d14ea8204fb970"}}]},{"subject":"Azure City","relation":"located_in","object":"Ember Region","records":[{"record_id":"r2","source_id":"source2","sha256":"992703af26d8291f4dc468f747e91afe36b7311fbc5a4e5466884d83b7d49861","reviewed_source":{"record_id":"r2","source_id":"source2","source_url":"https://example.invalid/fixture/2","source_sha256":"0b8644a4bd1b719ad66056585bd5a286a96acc43baecb0c2e08a117629a35c99","evidence_start":0,"evidence_end":35,"reviewed_at":"2026-12-30T18:00:55.315658+00:00","expires_at":"2026-12-30T18:11:55.315658+00:00","bundle_sha256":"8b7a6721552ccc7dd85945d9355a40ba295c18584f19ea5b2e4963f9a02f4166","fact_sha256":"992703af26d8291f4dc468f747e91afe36b7311fbc5a4e5466884d83b7d49861","review_id":"800a9d3c0bf541f9a0db5b420a883dd1","review_digest":"161cf08a02792c6e493f544c38df8cd9f9a77c42ce0e2ebc600bda1b0e67522c"}}]}]},"reply":"Fictional conditional interpretation, not an answer.","memories_added":[]}}};
+  const proofFixture = `(() => {
+    const exemplars=${JSON.stringify(proofExemplars)};
+    const original=window.fetch.bind(window);
+    const p={posts:[],gets:0,bad:0,unexpectedMutation:0,external:0,next:"approved",pending:null};
+    window.__qcProofFixture=p;
+    window.__qcRestoreProofFetch=()=>{window.fetch=original;delete window.__qcProofFixture;delete window.__qcRestoreProofFetch;};
+    const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{"Content-Type":"application/json"}});
+    const keys=new Set(["fictional-memory-fixture-P","fictional-memory-fixture-Q"]);
+    window.fetch=async(input,init={})=>{
+      const u=new URL(typeof input==="string"?input:input.url,location.href);
+      const method=(init.method||input.method||"GET").toUpperCase();
+      if(!u.pathname.includes("/api/")&&!u.pathname.endsWith("/healthz")){
+        if(u.origin===location.origin)return original(input,init);
+        p.external++;return json({error:"fixture blocked external URL"},403);
+      }
+      const headers=new Headers(init.headers||{}),key=headers.get("X-QC-API-Key");
+      if((key&&!keys.has(key))||headers.has("X-QC-Admin-Key")){p.bad++;return json({error:"fixture denied credential"},403);}
+      if(u.pathname.endsWith("/api/config")&&method==="GET")
+        return json({name:"Fictional proof fixture",persona:"Fictional",welcome_message:"Fixture welcome",capabilities:["fixture"]});
+      if(u.pathname.endsWith("/api/chat/")&&method==="POST"){
+        let b;
+        try{b=JSON.parse(init.body);}catch{p.bad++;return json({error:"invalid fixture body"},400);}
+        const variant=p.next,example=exemplars[variant]||exemplars.approved;
+        if(!keys.has(key)||b.message!==example.message||b.mode!=="research"||
+            typeof b.user_id!=="string"||!b.user_id.startsWith("usr-")||
+            typeof b.session_id!=="string"||!b.session_id.startsWith("ses-")){
+          p.bad++;return json({error:"invalid fixture contract"},400);
+        }
+        const response=structuredClone(example.response);
+        response.user_id=b.user_id;response.session_id=b.session_id;
+        const now=Date.now(),expires=now+(variant==="expiry"?7000:600000);
+        for(const link of response.proof?.links||[])for(const record of link.records){
+          record.reviewed_source.reviewed_at=new Date(now-60000).toISOString();
+          record.reviewed_source.expires_at=new Date(expires).toISOString();
+        }
+        if(variant==="tamperedTuple")response.proof.links[0].records[0].sha256="0".repeat(64);
+        if(variant==="tamperedAnswer")response.reply="Fictional wrong answer retained, not verified.";
+        if(variant==="missing")delete response.proof;
+        p.posts.push({variant,subject:b.user_id,session:b.session_id,reply:response.reply,expires});
+        if(variant==="late")return new Promise(resolve=>{p.pending=()=>{p.pending=null;resolve(json(response));};});
+        return json(response);
+      }
+      if(u.pathname.endsWith("/api/chat/memories")&&method==="GET"){
+        const subject=u.searchParams.get("user_id");
+        if(!keys.has(key)||!p.posts.some(x=>x.subject===subject)){p.bad++;return json({error:"fixture denied subject"},403);}
+        p.gets++;return json({memories:[]});
+      }
+      if(method!=="GET"){p.unexpectedMutation++;return json({error:"unexpected fixture mutation"},403);}
+      return json({error:"fixture read unavailable"},401);
+    };
+  })();`;
+  await cdp.send("Network.setBlockedURLs",{urls:["*://qc.tamerian-materials.com/*","*://localhost:5000/*","*://127.0.0.1:5000/*","*://example.invalid/*"]});
+  await cdp.eval(proofFixture);
+  let actualProofNetworkRequests=0;
+  const proofObserver=({data})=>{
+    const e=JSON.parse(data);
+    if(e.method!=="Network.requestWillBeSent")return;
+    const u=new URL(e.params.request.url);
+    if(u.hostname==="qc.tamerian-materials.com"||u.hostname==="example.invalid"||
+       ((u.hostname==="localhost"||u.hostname==="127.0.0.1")&&u.port==="5000")||u.pathname.includes("/api/"))actualProofNetworkRequests++;
+  };
+  cdp.ws.addEventListener("message",proofObserver);
+  const proofSelectResearch=async()=>{
+    await cdp.eval(`[...document.querySelectorAll('#tabpanel-qc button')].find(b=>b.textContent.trim()==='Research Companion').click(); true`);
+    await waitConversation(`[...document.querySelectorAll('#tabpanel-qc button')].some(b=>b.textContent.trim()==='Research Companion'&&b.getAttribute('aria-pressed')==='true')`,"proof research mode not selected");
+  };
+  const sendProof=async variant=>{
+    const example=proofExemplars[variant]||proofExemplars.approved;
+    await cdp.eval(`window.__qcProofFixture.next=${JSON.stringify(variant)}; true`);
+    await waitConversation(`document.querySelector('#tabpanel-qc textarea')?.disabled===false`,"proof input unavailable");
+    await cdp.eval(`(() => {const f=document.querySelector('#tabpanel-qc textarea');f.focus();f.select();return true;})()`);
+    await cdp.send("Input.insertText",{text:example.message});
+    await waitConversation(`document.querySelector('#tabpanel-qc textarea')?.value===${JSON.stringify(example.message)}&&document.querySelector('#tabpanel-qc button[aria-label="Send message"]')?.disabled===false`,"proof input not armed");
+    await cdp.eval(`document.querySelector('#tabpanel-qc button[aria-label="Send message"]').click(); true`);
+  };
+  const proofState=()=>cdp.eval(`(() => {
+    const p=window.__qcProofFixture,pan=document.querySelector('#tabpanel-qc');
+    const receipts=[...pan.querySelectorAll('[data-testid="qc-proof-receipt"]')],r=receipts.at(-1);
+    return {count:receipts.length,status:r?.querySelector("strong")?.innerText||"",text:r?.textContent||"",
+      ancestor:r?.parentElement?.innerText||"",details:Boolean(r?.querySelector("details")),anchors:r?.querySelectorAll("a").length||0,
+      pending:Boolean(p.pending),posts:p.posts,gets:p.gets,bad:p.bad,external:p.external,unexpectedMutation:p.unexpectedMutation,
+      log:pan.querySelector('[role="log"]')?.innerText||""};
+  })()`);
+  const checkProof=async(variant,label,details)=>{
+    const before=await proofState();
+    await sendProof(variant);
+    await waitConversation(`document.querySelectorAll('#tabpanel-qc [data-testid="qc-proof-receipt"]').length===${before.count+1}`,"proof receipt not rendered: "+variant);
+    await waitConversation(`document.querySelector('#tabpanel-qc [data-testid="qc-memory-status"]')?.innerText.includes('Last confirmed backend snapshot')`,"proof response did not complete: "+variant);
+    const after=await proofState();
+    if(after.status!==label||after.details!==details||after.anchors||!after.ancestor.includes(after.posts.at(-1).reply)||after.posts.length!==before.posts.length+1)
+      throw new Error("Incorrect rendered receipt: "+variant+" "+JSON.stringify(after));
+    return after;
+  };
+  const consistentLabel="Backend-reported receipt · tuple consistent · source unverified";
+  const heldLabel="Proof receipt · held / unverified";
+  await openConversation();await enterFixtureKey("P");await proofSelectResearch();
+  const positive=await checkProof("approved",consistentLabel,true);
+  if(!positive.text.includes("Source snapshot, approval authority, and semantic meaning are held/unverified independently here")||
+     !positive.text.includes("not cryptographically authenticated"))throw new Error("Receipt scope warning missing");
+  const proofLayout=[];
+  for(const width of [320,390,1440]){
+    const height=width===320?568:width===390?844:900;
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width,height,mobile:width<500,deviceScaleFactor:1});await sleep(160);
+    const layout=await cdp.eval(`(() => {
+      const r=[...document.querySelectorAll('#tabpanel-qc [data-testid="qc-proof-receipt"]')].at(-1),summary=r.querySelector("summary");
+      if(!summary)return {missing:true};
+      summary.scrollIntoView({block:"center",behavior:"instant"});
+      const box=summary.getBoundingClientRect(),hit=document.elementFromPoint(box.left+box.width/2,box.top+box.height/2);
+      const reachable=box.width>0&&box.height>0&&box.left>=-1&&box.right<=innerWidth+1&&box.top>=-1&&box.bottom<=innerHeight+1&&summary.contains(hit);
+      if(!r.querySelector("details").open)summary.click();
+      const receipt=r.getBoundingClientRect(),children=[...r.querySelectorAll("details div,code")];
+      return {width:innerWidth,height:innerHeight,reachable,expanded:r.querySelector("details").open,
+        noHorizontalClipping:receipt.left>=-1&&receipt.right<=innerWidth+1&&r.scrollWidth<=r.clientWidth+1&&children.every(e=>{const x=e.getBoundingClientRect();return !x.width||(x.left>=-1&&x.right<=innerWidth+1);}),
+        noDocumentOverflow:document.documentElement.scrollWidth<=innerWidth+1,
+        visibleProvenance:r.innerText.includes("Reported citation (not fetched): https://example.invalid/fixture/1")&&
+          r.innerText.includes("Exact tuple SHA-256: d3e4be075d7a54813c0fa6870de1053520165d9867c9a024c9991cc75016e06f")&&
+          r.innerText.includes("Atlas Building → located_in → Azure City")&&r.innerText.includes("Ember Region → part_of → Fictional Union"),
+        nonClickable:r.querySelectorAll("a").length===0};
+    })()`);
+    if(layout.width!==width||layout.height!==height||!layout.reachable||!layout.expanded||!layout.noHorizontalClipping||
+       !layout.noDocumentOverflow||!layout.visibleProvenance||!layout.nonClickable)
+      throw new Error("Mounted proof provenance layout failed: "+JSON.stringify(layout));
+    proofLayout.push(layout);
+  }
+  for(const variant of ["tamperedTuple","tamperedAnswer","missing","arithmetic","conditional"])await checkProof(variant,heldLabel,false);
+  await checkProof("ordinary","Proof receipt · not returned / unverified",false);
+  const expiring=await checkProof("expiry",consistentLabel,true);
+  await waitConversation(`[...document.querySelectorAll('#tabpanel-qc [data-testid="qc-proof-receipt"]')].at(-1)?.querySelector("strong")?.innerText===${JSON.stringify(heldLabel)}`,"receipt did not expire",130);
+  const expired=await proofState();
+  if(expired.count!==expiring.count||expired.details||!expired.text.includes("no longer current")||
+     !expired.ancestor.includes(expiring.posts.at(-1).reply)||expired.posts.length!==expiring.posts.length)
+    throw new Error("Expiry failed to hold original reply without resending");
+  await sendProof("late");
+  await waitConversation("Boolean(window.__qcProofFixture.pending)","old proof POST not pending");
+  const preSave=await proofState();
+  await enterFixtureKey("Q");
+  await cdp.eval("window.__qcProofFixture.pending(); true");await sleep(180);
+  const saved=await proofState();
+  if(saved.count||saved.gets!==preSave.gets||saved.log.includes("Reviewed evidence supports"))throw new Error("Retired proof published after Save");
+  await proofSelectResearch();await sendProof("late");
+  await waitConversation("Boolean(window.__qcProofFixture.pending)","second old proof POST not pending");
+  const preClear=await proofState();
+  await clearFixtureKey();await cdp.eval("window.__qcProofFixture.pending(); true");await sleep(180);
+  const cleared=await proofState();
+  if(cleared.count||cleared.gets!==preClear.gets||cleared.log.includes("Reviewed evidence supports")||
+     cleared.bad||cleared.external||cleared.unexpectedMutation||actualProofNetworkRequests||
+     !await cdp.eval(`[localStorage,sessionStorage].every(storage=>[...Object.keys(storage)].every(k=>!(storage.getItem(k)||"").includes("fictional-memory-fixture")))`))
+    throw new Error("Proof fixture exposed stale receipt, attempted external operation, or retained credential");
+  const proofReceipt={mountedPositive:true,heldVariants:["tamperedTuple","tamperedAnswer","missing","arithmetic","conditional"],
+    ordinaryNotReturned:true,expiredWithoutResend:true,lateAfterSaveHeld:true,lateAfterClearHeld:true,proofLayout,
+    actualBackendOrCitationRequests:actualProofNetworkRequests,unexpectedMutations:cleared.unexpectedMutation,storedCredentials:false,
+    scope:"Mounted Chrome, synthetic authenticated route exemplar and negative fixtures, exact tuple consistency only; source review, semantic meaning and cryptographic response authenticity unverified."};
+  await cdp.eval("window.__qcRestoreProofFetch(); true");
+  cdp.ws.removeEventListener("message",proofObserver);
+
   await cdp.eval(`document.querySelector('button[title="Switch to Simple Mode"]')?.click(); true`);
 
   await cdp.eval(`document.querySelector('#tab-vulns')?.click(); true`);
@@ -1296,6 +1456,7 @@ try {
     rapidTabSwitch,
     manualLearning,
     conversationMemory,
+    proofReceipt,
     credentials: { legacyCredentialsCleared, credentialsMemoryOnly },
     reduced,
     worldPortal,
