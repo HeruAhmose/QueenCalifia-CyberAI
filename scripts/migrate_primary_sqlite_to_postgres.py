@@ -25,13 +25,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core.database import POSTGRES_SCHEMA  # noqa: E402
+from core.database import POSTGRES_SCHEMA, POSTGRES_CONVERSATION_MEMORY_JOURNAL_DDL  # noqa: E402
 
 
 PRIMARY_TABLES = (
     "sessions",
     "turns",
     "memories",
+    "conversation_memory_assertions",
     "trusted_sources",
     "source_cache",
     "market_snapshots",
@@ -54,6 +55,7 @@ PRIMARY_TABLES = (
 SERIAL_TABLES = (
     "turns",
     "memories",
+    "conversation_memory_assertions",
     "source_cache",
     "market_snapshots",
     "features",
@@ -204,7 +206,11 @@ def migrate(sqlite_path: Path, database_url: str) -> dict[str, int]:
 
         with target.transaction():
             _ensure_target_schema(target, source_tables)
-            _assert_target_empty(target, expected_tables)
+            # Historical bulk copies must not generate artificial assertions.
+            # The locks and trigger change roll back with the entire import.
+            target.execute("LOCK TABLE memories, conversation_memory_assertions IN ACCESS EXCLUSIVE MODE")
+            _assert_target_empty(target, set(expected_tables) | {"conversation_memory_assertions"})
+            target.execute("DROP TRIGGER IF EXISTS qc_conversation_memory_assertion ON memories")
 
             copied: dict[str, int] = {}
             for table in expected_tables:
@@ -223,6 +229,8 @@ def migrate(sqlite_path: Path, database_url: str) -> dict[str, int]:
                     raise RuntimeError(
                         f"Verification failed for {table}: source={source_count}, target={target_count}"
                     )
+            for statement in POSTGRES_CONVERSATION_MEMORY_JOURNAL_DDL:
+                target.execute(statement)
         return copied
     finally:
         source.close()

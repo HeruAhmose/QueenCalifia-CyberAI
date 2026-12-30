@@ -20,7 +20,7 @@ USER_A="fixture-subject-alpha"
 USER_B="fixture-subject-beta"
 MARKER="FICTITIOUS-AMBER-ORCHID-BOUNDARY"
 HEADER={"X-QC-API-Key":"synthetic-session-audit"}
-TABLES=("sessions","turns","memories","audit_log","telemetry_events")
+TABLES=("sessions","turns","memories","conversation_memory_assertions","audit_log","telemetry_events")
 
 
 @pytest.fixture(params=["sqlite","postgresql"])
@@ -158,9 +158,13 @@ def test_first_claim_concurrency_owner_scope(service):
             session=conn.execute("SELECT user_id FROM sessions WHERE id=?",(sid,)).fetchone()
             turns=conn.execute("SELECT role,content FROM turns WHERE session_id=? ORDER BY id",(sid,)).fetchall()
             memories=conn.execute("SELECT user_id,value FROM memories WHERE user_id IN (?,?)",(winner,loser)).fetchall()
+            assertions=conn.execute("SELECT user_id,value FROM conversation_memory_assertions WHERE user_id IN (?,?)",(winner,loser)).fetchall()
         assert session["user_id"]==winner
         assert len(turns)==2 and turns[0]["role"]=="user" and winner in turns[0]["content"]
         assert len(memories)==1 and memories[0]["user_id"]==winner and memories[0]["value"]==winner
+        # The chronology trigger must not record an event for a rejected
+        # claimant; exactly one accepted memory assertion per winning turn.
+        assert len(assertions)==1 and assertions[0]["user_id"]==winner and assertions[0]["value"]==winner
 
 
 def test_bound_assistant_correction_no_wrong_subject(service):

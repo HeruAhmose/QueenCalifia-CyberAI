@@ -1,7 +1,7 @@
 """Read-only active conversation-memory projection.
 
-Conversation history is retained. Recall uses the most recently recorded row
-per subject/key; an expired or invalid latest assertion is unavailable rather
+Conversation history is retained. Recall uses the newest journal assertion,
+or the most recent legacy row for keys without a journal assertion; an expired or invalid latest assertion is unavailable rather
 than silently reviving a superseded assertion.
 """
 from __future__ import annotations
@@ -13,9 +13,20 @@ from core.database import get_db
 _PAGE_SIZE = 64
 _MAX_RESULTS = 30
 
-# IDs are globally unique; grouping remains explicitly subject-scoped.
+# Event IDs are distinct from legacy IDs; journal-backed keys necessarily
+# follow the legacy cutover. Never revive a legacy row if its key is journaled.
 _SELECT_LATEST = """
-SELECT m.id, m.key, m.value, m.confidence, m.source, m.created_at, m.expires_at
+SELECT j.id, j.key, j.value, j.confidence, j.source, j.created_at, j.expires_at, 1 AS journal
+FROM conversation_memory_assertions AS j
+JOIN (
+    SELECT MAX(id) AS latest_id
+    FROM conversation_memory_assertions
+    WHERE user_id=?
+    GROUP BY key
+) AS latest ON latest.latest_id=j.id
+WHERE j.user_id=?
+UNION ALL
+SELECT m.id, m.key, m.value, m.confidence, m.source, m.created_at, m.expires_at, 0 AS journal
 FROM memories AS m
 JOIN (
     SELECT MAX(id) AS latest_id
@@ -23,7 +34,11 @@ JOIN (
     WHERE user_id=?
     GROUP BY key
 ) AS latest ON latest.latest_id=m.id
-WHERE m.user_id=?
+WHERE m.user_id=? AND NOT EXISTS (
+    SELECT 1 FROM conversation_memory_assertions AS j
+    WHERE j.user_id=m.user_id AND j.key=m.key
+)
+ORDER BY journal DESC, id DESC
 """
 
 
@@ -61,7 +76,7 @@ def load_active_memories(
         # One ordered query/snapshot; bounded fetch batches avoid materializing
         # or returning the historical rows while checking explicit expirations.
         cursor = connection.execute(
-            _SELECT_LATEST + " ORDER BY m.id DESC", (user_id, user_id)
+            _SELECT_LATEST, (user_id, user_id, user_id, user_id)
         )
         while len(out) < maximum:
             rows = cursor.fetchmany(_PAGE_SIZE)

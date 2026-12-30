@@ -66,6 +66,7 @@ jobs:
           python -m pytest -q \
             tests/test_primary_database_contract.py \
             tests/test_conversation_session_boundary.py \
+            tests/test_conversation_memory_chronology.py \
             tests/test_sovereignty_postgres_state.py \
             tests/test_security_engine_postgres_state.py \
             tests/test_runtime_state_migration.py \

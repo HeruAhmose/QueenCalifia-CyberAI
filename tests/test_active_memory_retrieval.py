@@ -83,6 +83,11 @@ class ActiveMemoryRetrievalContract(unittest.TestCase):
         )
         with fixture_db(self.path) as connection:
             connection.execute(schema)
+            journal_schema = next(
+                line for line in (ROOT / "core/database.py").read_text(encoding="utf-8").splitlines()
+                if line.startswith("CREATE TABLE IF NOT EXISTS conversation_memory_assertions (")
+            )
+            connection.execute(journal_schema)
         self.active = load_active_view()
         self.engine = selector("_load_memories", "engine.py", self.active)
         self.mapping = selector("_load_memory_map", "hardening.py", self.active)

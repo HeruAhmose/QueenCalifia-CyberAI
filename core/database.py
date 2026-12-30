@@ -202,6 +202,8 @@ SQLITE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'cyber', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS turns (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('user','assistant','system','tool')), content TEXT NOT NULL, tool_name TEXT, tokens_in INTEGER, tokens_out INTEGER, latency_ms INTEGER, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, confidence REAL NOT NULL DEFAULT 0.8, source TEXT DEFAULT 'conversation', created_at TEXT NOT NULL, expires_at TEXT, UNIQUE(user_id, key, value));
+CREATE TABLE IF NOT EXISTS conversation_memory_assertions (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, confidence REAL NOT NULL DEFAULT 0.8, source TEXT NOT NULL DEFAULT 'conversation', created_at TEXT NOT NULL, expires_at TEXT);
+CREATE INDEX IF NOT EXISTS conversation_memory_assertions_subject_key_id ON conversation_memory_assertions (user_id, key, id);
 CREATE TABLE IF NOT EXISTS trusted_sources (id TEXT PRIMARY KEY, name TEXT NOT NULL, base_url TEXT NOT NULL, source_type TEXT NOT NULL, confidence_score REAL NOT NULL DEFAULT 0.95, enabled INTEGER NOT NULL DEFAULT 1, last_fetched_at TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS source_cache (id INTEGER PRIMARY KEY AUTOINCREMENT, source_id TEXT NOT NULL, query_key TEXT NOT NULL, data_json TEXT NOT NULL, fetched_at TEXT NOT NULL, expires_at TEXT NOT NULL, hash_sha256 TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS market_snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, asset_type TEXT NOT NULL, symbol TEXT NOT NULL, source TEXT NOT NULL, price REAL, quote_ccy TEXT, payload_json TEXT NOT NULL, created_at TEXT NOT NULL);
@@ -228,6 +230,41 @@ POSTGRES_SCHEMA = (
     .replace(" REAL", " DOUBLE PRECISION")
 )
 
+
+# A BEFORE INSERT trigger intentionally receives assertions even when the
+# legacy unique-value insert is ignored. Both writes belong to the same
+# transaction, including old conversation writers during a writer cutover.
+# Nonconversation/identity history is not journaled.
+SQLITE_CONVERSATION_MEMORY_JOURNAL_DDL = (
+    """CREATE TRIGGER IF NOT EXISTS qc_conversation_memory_assertion
+    BEFORE INSERT ON memories
+    WHEN NEW.source = 'conversation' AND NEW.user_id <> 'qc_identity'
+    BEGIN
+        INSERT INTO conversation_memory_assertions
+            (user_id,key,value,confidence,source,created_at,expires_at)
+        VALUES (NEW.user_id,NEW.key,NEW.value,NEW.confidence,NEW.source,NEW.created_at,NEW.expires_at);
+    END""",
+)
+
+POSTGRES_CONVERSATION_MEMORY_JOURNAL_DDL = (
+    """CREATE OR REPLACE FUNCTION qc_record_conversation_memory_assertion()
+    RETURNS trigger LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+    BEGIN
+        -- Serialize journal allocation through transaction end so committed
+        -- event IDs order assertions, even if transactions overlap.
+        PERFORM pg_advisory_xact_lock(72427222);
+        INSERT INTO conversation_memory_assertions
+            (user_id,key,value,confidence,source,created_at,expires_at)
+        VALUES (NEW.user_id,NEW.key,NEW.value,NEW.confidence,NEW.source,NEW.created_at,NEW.expires_at);
+        RETURN NEW;
+    END;
+    $$""",
+    """CREATE OR REPLACE TRIGGER qc_conversation_memory_assertion
+    BEFORE INSERT ON memories FOR EACH ROW
+    WHEN (NEW.source = 'conversation' AND NEW.user_id <> 'qc_identity')
+    EXECUTE FUNCTION qc_record_conversation_memory_assertion()""",
+)
+
 TRUSTED_SOURCES = (
     ("sec_edgar", "SEC EDGAR", "https://data.sec.gov", "sec_edgar", 0.99),
     ("fred_api", "Federal Reserve FRED", "https://api.stlouisfed.org/fred", "fred", 0.98),
@@ -244,8 +281,15 @@ def _schema_statements(schema: str) -> list[str]:
 
 def init_db(db_path: Path | str) -> DatabaseBootReceipt:
     with get_db(db_path) as c:
+        # SQLite DDL is transactional only inside an explicit transaction.
+        # PostgreSQL takes the existing primary transaction advisory lock.
+        c.execute("BEGIN IMMEDIATE")
         schema = POSTGRES_SCHEMA if c.dialect == "postgresql" else SQLITE_SCHEMA
         for statement in _schema_statements(schema):
+            c.execute(statement)
+        journal_ddl = (POSTGRES_CONVERSATION_MEMORY_JOURNAL_DDL if c.dialect == "postgresql"
+                       else SQLITE_CONVERSATION_MEMORY_JOURNAL_DDL)
+        for statement in journal_ddl:
             c.execute(statement)
         now = utc_now()
         for source_id, name, base_url, source_type, confidence in TRUSTED_SOURCES:
@@ -259,7 +303,7 @@ def init_db(db_path: Path | str) -> DatabaseBootReceipt:
         schema_present = False
         if dialect == "sqlite":
             tables = {row[0] for row in c.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
-            schema_present = {"sessions", "turns", "memories", "audit_log"}.issubset(tables)
+            schema_present = {"sessions", "turns", "memories", "conversation_memory_assertions", "audit_log"}.issubset(tables)
     # The transaction and connection must have closed successfully before receipt issuance.
     return DatabaseBootReceipt(dialect, schema_present, time.monotonic())
 
