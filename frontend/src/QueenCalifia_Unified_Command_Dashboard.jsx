@@ -8,6 +8,7 @@ import { normalizeRemediationPlan, enrichScanResultForUi } from "./utils/qcNorma
 import { getQcApiBase } from "./utils/qcApiBase.js";
 import { submitConversationOnce } from "./utils/conversationResponse.mjs";
 import { createConversationSession } from "./utils/conversationSession.mjs";
+import { presentProofReceipt } from "./utils/proofReceipt.mjs";
 import { getManualLearningClient } from "./utils/manualLearningRequest.mjs";
 import { boundedPercent, currentDashboardRequest, evaluateOverviewEvidence, overviewHeadline, unknownOverviewEvidence } from "./utils/qcMetrics.js";
 
@@ -2554,6 +2555,17 @@ function QCConsoleTab({conversation}) {
   const {mode,messages,input,busy,err,config,configPending,configError,sessionId,memory,credentialConfigured,confirmedConversation}=state;
   const {setMode,setInput,send,refresh}=conversation;
   const streamRef=useRef(null);
+  const [receiptClock,setReceiptClock]=useState(()=>Date.now());
+  useEffect(()=>{
+    const now=Date.now();
+    const next=messages.reduce((minimum,msg)=>{
+      const expiry=msg.proofReceipt?.expiresAt;
+      return msg.proofReceipt?.status==="consistent"&&Number.isFinite(expiry)&&expiry>now?Math.min(minimum,expiry):minimum;
+    },Infinity);
+    if(!Number.isFinite(next))return;
+    const timer=setTimeout(()=>setReceiptClock(Date.now()),Math.max(1,Math.min(2147483647,next-now)));
+    return ()=>clearTimeout(timer);
+  },[messages,receiptClock]);
   useEffect(()=>{conversation.open();return ()=>conversation.suspendView();},[conversation]);
   useEffect(()=>{streamRef.current?.scrollTo({top:streamRef.current.scrollHeight,behavior:"smooth"});},[messages]);
 
@@ -2594,7 +2606,9 @@ function QCConsoleTab({conversation}) {
 
         {/* Chat stream */}
         <div ref={streamRef} role="log" aria-label="Conversation" aria-live="polite" style={{maxHeight:360,overflowY:"auto",display:"flex",flexDirection:"column",gap:8,marginBottom:12,padding:"8px 0"}}>
-          {messages.map(msg=>(
+          {messages.map(msg=>{
+            const proofReceipt=presentProofReceipt(msg.proofReceipt,Date.now());
+            return (
             <div key={msg.id} style={{
               maxWidth:"85%",padding:"10px 14px",borderRadius:8,
               alignSelf:msg.role==="user"?"flex-end":"flex-start",
@@ -2607,8 +2621,30 @@ function QCConsoleTab({conversation}) {
               </div>
               <div style={{fontSize:12,color:C.text,lineHeight:1.6,whiteSpace:"pre-wrap"}}>{msg.text}</div>
               {msg.role==="assistant"&&typeof msg.inference?.fallback_reason==="string"&&msg.inference.fallback_reason&&<div style={{fontSize:10,color:C.textSoft,marginTop:5}}>Routing: {msg.inference.fallback_reason.slice(0,160)}</div>}
+              {msg.role==="assistant"&&proofReceipt&&<div data-testid="qc-proof-receipt" role="status" style={{fontSize:10,color:C.textSoft,marginTop:8,overflowWrap:"anywhere"}}>
+                <strong>{proofReceipt.status==="consistent"?"Backend-reported receipt · tuple consistent · source unverified":
+                  proofReceipt.status==="held"?"Proof receipt · held / unverified":"Proof receipt · not returned / unverified"}</strong>
+                <div>{proofReceipt.reason}</div>
+                {proofReceipt.status==="consistent"&&<div>Receipt checked: {proofReceipt.checkedAt}</div>}
+                {proofReceipt.status==="consistent"&&<details style={{marginTop:5}}>
+                  <summary>Show reported path and provenance</summary>
+                  {proofReceipt.links.map((link,i)=><div key={i} style={{marginTop:6,borderTop:`1px solid ${C.border}`,paddingTop:5,overflowWrap:"anywhere"}}>
+                    <div>{link.subject} → {link.relation} → {link.object}</div>
+                    {link.records.map(r=><div key={r.record_id} style={{marginTop:5,overflowWrap:"anywhere"}}>
+                      <div>Reported source: {r.source_id} · Record: {r.record_id}</div>
+                      <div>Reported citation (not fetched): {r.source_url}</div>
+                      <div>Exact tuple SHA-256: <code>{r.fact_sha256}</code></div>
+                      <div>Reported source SHA-256: <code>{r.source_sha256}</code></div>
+                      <div>Reported bundle SHA-256: <code>{r.bundle_sha256}</code></div>
+                      <div>Reported review: {r.review_id} · <code>{r.review_digest}</code></div>
+                      <div>Reported source span: {r.evidence_start}–{r.evidence_end} · Review: {r.reviewed_at} · Expires: {r.expires_at}</div>
+                    </div>)}
+                  </div>)}
+                </details>}
+              </div>}
             </div>
-          ))}
+            );
+          })}
           {busy&&<div style={{alignSelf:"flex-start",padding:"10px 14px",background:C.surface,borderRadius:8,border:`1px solid ${C.border}`}}>
             <span style={{fontSize:12,color:C.textDim,animation:"qcPulse 1.2s ease-in-out infinite"}}>● ● ●</span>
           </div>}
