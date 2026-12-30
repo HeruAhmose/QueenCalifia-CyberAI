@@ -157,6 +157,9 @@ def get_persona_state(db_path) -> dict:
             "SELECT note_text, created_at FROM identity_self_notes WHERE status='approved' ORDER BY id DESC LIMIT 1"
         ).fetchone()
 
+    # Preserve the legacy response field as a configuration alias. This
+    # read projection is not a scheduler heartbeat, authorization, or run receipt.
+    configured = os.environ.get("QC_AUTO_LEARNING_ENABLED", "1") == "1"
     return {
         "identity_summary": "Queen Califia: sovereign cybersecurity intelligence, market-aware, self-reflective.",
         "approved_rules": approved_rules,
@@ -167,8 +170,11 @@ def get_persona_state(db_path) -> dict:
         "pending_items": pending_total,
         "latest_approved_note": dict(latest_note) if latest_note else None,
         "mode": "stable",
-        "learning_enabled": os.environ.get("QC_AUTO_LEARNING_ENABLED", "1") == "1",
-        "learning_scope": "reviewed proposals; no model training or autonomous promotion implied",
+        "learning_enabled": configured,
+        "automatic_proposal_cycle_configured": configured,
+        "learning_runtime_verified": False,
+        "state_read_triggers_cycle": False,
+        "learning_scope": "reviewed proposals; configuration only; scheduler execution not verified here; no model training or autonomous promotion implied",
         "storage_contract": store.storage_contract(),
     }
 
@@ -255,13 +261,13 @@ def run_learning_cycle_if_due(db_path) -> dict:
     """
     Run the identity learning cycle quietly when the configured interval has elapsed.
 
-    This keeps memory/reflection generation moving forward during normal product
-    use without exposing public traffic to direct state rewrites.
+    This is called by the independently configured background autonomy loop,
+    not by the identity-state GET projection. Its configuration is not a
+    verified runtime heartbeat or production authorization.
 
-    Uses a SQLite BEGIN IMMEDIATE + ``identity_cycle_gate`` row so concurrent
-    callers (e.g. several ``GET /api/identity/state`` requests) cannot all pass
-    the throttle before ``audit_log`` commits — that race produced duplicate
-    weekly self-notes in production.
+    Uses a SQLite BEGIN IMMEDIATE + ``identity_cycle_gate`` row (or the canonical
+    PostgreSQL transaction lock) so concurrent scheduling callers cannot all
+    pass the throttle before ``audit_log`` commits.
     """
     from datetime import datetime, timezone, timedelta
 
