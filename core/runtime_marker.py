@@ -8,7 +8,6 @@ even if a caller supplies a FIFO, device or other nonregular file.
 from __future__ import annotations
 
 import os
-from pathlib import Path
 import stat
 
 AUTHORIZED = "authorized"
@@ -17,23 +16,46 @@ INVALID = "invalid"
 VALID_TOKENS = frozenset((b"AUTHORIZED", b"AUTHORIZED\n", b"AUTHORIZED\r\n"))
 
 
+HOST_MARKER = "/srv/queen-califia/app/cutover/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED"
+CONTAINER_MARKER = "/var/lib/queen-califia/cutover/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED"
+
+
 def authorization_marker_status(path: str | os.PathLike[str]) -> str:
-    """Return authorized, absent in a real parent, or invalid; no contents logged."""
+    """Select exactly one fixed deployment marker, never forward caller path bytes.
+
+    Path strings are selectors, not filesystem inputs; unsupported selectors are
+    invalid even if their target exists, contains the token, or is absent.
+    """
+    try:
+        selector = os.fspath(path)
+    except (TypeError, ValueError, OSError):
+        return INVALID
+    if selector == HOST_MARKER:
+        return _inspect_marker(("srv", "queen-califia", "app", "cutover"),
+                               "SOVEREIGN_EDGE_RUNTIME_AUTHORIZED")
+    if selector == CONTAINER_MARKER:
+        return _inspect_marker(("var", "lib", "queen-califia", "cutover"),
+                               "SOVEREIGN_EDGE_RUNTIME_AUTHORIZED")
+    return INVALID
+
+
+def _inspect_marker(parts: tuple[str, ...], name: str) -> str:
+    """Private descriptor walker; deployment callers supply only literal names."""
     dfd = record = readfd = None
     try:
-        p = Path(path)
-        if not p.is_absolute() or ".." in p.parts or len(p.parts) < 2:
+        if not parts or any(not part or part in (".", "..") or "/" in part or "\x00" in part
+                            for part in (*parts, name)):
             return INVALID
         # All edge host/container callers are Linux. Unsupported secure open
         # primitives must fail closed rather than use a weaker portable path.
         directory_flags = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_PATH
         dfd = os.open("/", directory_flags)
-        for part in p.parts[1:-1]:
+        for part in parts:
             child = os.open(part, directory_flags, dir_fd=dfd)
             os.close(dfd)
             dfd = child
         try:
-            record = os.open(p.name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dfd)
+            record = os.open(name, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dfd)
         except FileNotFoundError:
             return ABSENT
         seen = os.fstat(record)

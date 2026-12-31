@@ -11,6 +11,56 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/edge/verify-runtime.sh"
 
 
+def private_marker_checker_repo(tmp_path):
+    """Only the mock wrapper tests use this synthetic repository/checker.
+
+    The production checker rejects these temporary-root paths. The mock
+    checker delegates the exact private walker to the test fixture path, so
+    the staging tests can still drive all later branches without actual
+    service actions. A separate test uses the real deployment checker and
+    proves this temporary root is held before Docker. Native fixed-path
+    integration qualification remains independently required.
+    """
+    repo=tmp_path/"fixture-checker-repo"
+    target=repo/"scripts"/"edge"/"check-runtime-marker.py"
+    target.parent.mkdir(parents=True)
+    source_root=SCRIPT.parents[2]
+    marker=tmp_path/"state"/"app"/"cutover"/"SOVEREIGN_EDGE_RUNTIME_AUTHORIZED"
+    target.write_text(
+        "import pathlib, sys\n"
+        f"sys.path.insert(0, {str(source_root)!r})\n"
+        "from core.runtime_marker import ABSENT, AUTHORIZED, _inspect_marker\n"
+        f"fixture = {str(marker)!r}\n"
+        "if len(sys.argv) != 3 or sys.argv[2] != fixture or sys.argv[1] not in ('--absent','--authorized'): raise SystemExit(78)\n"
+        "p=pathlib.Path(fixture)\n"
+        "expected=ABSENT if sys.argv[1]=='--absent' else AUTHORIZED\n"
+        "raise SystemExit(0 if _inspect_marker(p.parts[1:-1],p.name)==expected else 78)\n",encoding="utf-8")
+    return str(repo)
+
+
+@pytest.mark.skipif(sys.platform != "linux" or not shutil.which("bash"), reason="Linux operator script")
+@pytest.mark.parametrize("marker_kind", ["absent", "authorized", "dangling", "malformed"])
+@pytest.mark.parametrize("mode", ["--preauth", "--authorized"])
+def test_actual_runtime_verifier_rejects_custom_root_before_docker(tmp_path,marker_kind,mode):
+    fakebin=tmp_path/"bin";fakebin.mkdir()
+    trace=tmp_path/"trace"
+    docker=fakebin/"docker"
+    docker.write_text("#!"+sys.executable+"\nimport pathlib\npathlib.Path("+repr(str(trace))+").write_text('unexpected docker')\nraise SystemExit(99)\n")
+    docker.chmod(0o700)
+    state=tmp_path/"state"; marker=state/"app"/"cutover"/"SOVEREIGN_EDGE_RUNTIME_AUTHORIZED"
+    marker.parent.mkdir(parents=True)
+    if marker_kind=="authorized":marker.write_bytes(b"AUTHORIZED")
+    elif marker_kind=="dangling":marker.symlink_to(tmp_path/"absent")
+    elif marker_kind=="malformed":marker.write_bytes(b"AUTH\nORIZED")
+    env_file=tmp_path/"env";env_file.write_text("")
+    env={"PATH":str(fakebin)+os.pathsep+os.environ["PATH"],"QC_EDGE_STATE_ROOT":str(state),
+         "QC_EDGE_REPO_ROOT":str(SCRIPT.parents[2]),"QC_EDGE_ENV_FILE":str(env_file)}
+    r=subprocess.run(["bash",str(SCRIPT),mode],env=env,capture_output=True,text=True,timeout=10)
+    assert r.returncode==6 and not trace.exists()
+    assert not (state/"evidence").exists()
+    assert "invalid" in r.stderr and "SOVEREIGN_EDGE_RUNTIME_EVIDENCE=" not in r.stdout
+
+
 @pytest.mark.skipif(sys.platform != "linux" or not shutil.which("bash"), reason="Linux operator script")
 @pytest.mark.parametrize(("case", "expected"), [("config_failure", 17), ("published_ports", 3), ("up_failure", 41)])
 def test_runtime_verifier_private_staging(tmp_path, case, expected):
@@ -41,6 +91,7 @@ sys.exit(99)
     (tmp_path / "state" / "app" / "cutover").mkdir(parents=True)
     env = dict(os.environ, PATH=str(fakebin) + os.pathsep + os.environ["PATH"],
                QC_EDGE_STATE_ROOT=str(tmp_path / "state"),
+               QC_EDGE_REPO_ROOT=private_marker_checker_repo(tmp_path),
                QC_EDGE_ENV_FILE=str(env_file),
                QC_EDGE_COMPOSE_FILE=str(tmp_path / "compose.yml"),
                MOCK_CAPTURE=str(capture), MOCK_CASE=case)
@@ -107,7 +158,7 @@ else:sys.exit(99)
     envfile = tmp_path / "env"
     envfile.write_text("")
     env = {"PATH":str(fakebin)+os.pathsep+os.environ["PATH"],
-           "QC_EDGE_STATE_ROOT":str(tmp_path/"state"),"QC_EDGE_ENV_FILE":str(envfile),
+           "QC_EDGE_STATE_ROOT":str(tmp_path/"state"),"QC_EDGE_REPO_ROOT":private_marker_checker_repo(tmp_path),"QC_EDGE_ENV_FILE":str(envfile),
            "QC_EDGE_COMPOSE_FILE":str(tmp_path/"compose.yml"),
            "MOCK_TRACE":str(trace),"MOCK_MARKER":str(marker),"MOCK_STAGE":stage,"MOCK_KIND":kind}
     result=subprocess.run(["bash",str(SCRIPT),"--preauth"],env=env,capture_output=True,text=True,timeout=20)
@@ -133,13 +184,15 @@ else:sys.exit(99)
 def test_embedded_evidence_writer_uses_secure_final_recheck(tmp_path):
     """Execute exact embedded predicate; no host fingerprint or evidence operation."""
     import ast
-    from core.runtime_marker import ABSENT, AUTHORIZED, authorization_marker_status
+    from core.runtime_marker import ABSENT, AUTHORIZED, HOST_MARKER, INVALID, _inspect_marker
     code = SCRIPT.read_text().rsplit("python3 - <<'PY'\n", 1)[1].split("\nPY", 1)[0]
     tree = ast.parse(code)
     fn = next(x for x in tree.body if isinstance(x, ast.FunctionDef) and x.name == "require_evidence_marker_absent")
     marker = tmp_path / "marker"
-    namespace = {"gate": marker, "ABSENT": ABSENT, "AUTHORIZED": AUTHORIZED,
-                 "authorization_marker_status": authorization_marker_status}
+    def fixture_status(selector):
+        return _inspect_marker(marker.parts[1:-1],marker.name) if os.fspath(selector)==HOST_MARKER else INVALID
+    namespace = {"gate": Path(HOST_MARKER), "ABSENT": ABSENT, "AUTHORIZED": AUTHORIZED,
+                 "authorization_marker_status": fixture_status}
     exec(compile(ast.Module(body=[fn], type_ignores=[]), str(SCRIPT), "exec"), namespace)
     check = namespace["require_evidence_marker_absent"]
     check()

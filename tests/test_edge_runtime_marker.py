@@ -2,7 +2,15 @@
 import os,sys,subprocess,tempfile,pathlib,unittest
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from core.runtime_marker import authorization_marker_status as status, AUTHORIZED,ABSENT,INVALID
+from core import runtime_marker as marker_policy
+from core.runtime_marker import AUTHORIZED,ABSENT,INVALID
+
+def status(path):
+    # Private walker test seam only, not the deployment selector.
+    p=pathlib.Path(path)
+    if not p.is_absolute() or len(p.parts)<2:
+        return INVALID
+    return marker_policy._inspect_marker(p.parts[1:-1],p.name)
 @unittest.skipUnless(sys.platform.startswith("linux") and hasattr(os,"O_PATH"),"Linux secure descriptor marker contract")
 class MarkerPolicy(unittest.TestCase):
     def test_regular_whole_tokens_and_no_mutation(self):
@@ -27,15 +35,40 @@ class MarkerPolicy(unittest.TestCase):
             self.assertEqual(status(root/'missing-parent'/'marker'),INVALID)
             self.assertEqual(status('relative'),INVALID)
             self.assertEqual(status(real/'..'/'real'/'marker'),INVALID)
-    def test_cli_no_secret_output_and_exact_absence(self):
+    def test_cli_no_secret_output_and_unapproved_paths_held(self):
       with tempfile.TemporaryDirectory() as d:
         p=pathlib.Path(d)/'marker';cli=ROOT/'scripts/edge/check-runtime-marker.py'
-        def run(mode,expected):
+        def run(mode):
             r=subprocess.run([sys.executable,'-B',str(cli),mode,str(p)],capture_output=True,timeout=5)
-            self.assertEqual(r.returncode,expected);self.assertEqual(r.stdout+r.stderr,b'')
-        run('--absent',0);run('--authorized',78)
-        p.write_bytes(b'synthetic secret NOT LOGGED');run('--absent',78);run('--authorized',78)
-        p.write_bytes(b'AUTHORIZED\r\n');run('--authorized',0);run('--absent',78)
+            self.assertEqual(r.returncode,78);self.assertEqual(r.stdout+r.stderr,b'')
+        for value in (None,b'synthetic secret NOT LOGGED',b'AUTHORIZED\r\n'):
+            if value is not None:p.write_bytes(value)
+            run('--absent');run('--authorized')
+
+    def test_public_dispatch_has_only_fixed_literal_components(self):
+        fixed={marker_policy.HOST_MARKER:(("srv","queen-califia","app","cutover"),"SOVEREIGN_EDGE_RUNTIME_AUTHORIZED"),
+               marker_policy.CONTAINER_MARKER:(("var","lib","queen-califia","cutover"),"SOVEREIGN_EDGE_RUNTIME_AUTHORIZED")}
+        with patch.object(marker_policy,'_inspect_marker',return_value=ABSENT) as check, patch.object(os,'open') as opened:
+            for selector,args in fixed.items():
+                self.assertEqual(marker_policy.authorization_marker_status(selector),ABSENT)
+                check.assert_called_once_with(*args);check.reset_mock()
+            for selector in ('/tmp/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED','relative',marker_policy.HOST_MARKER+'/',
+                             marker_policy.HOST_MARKER.replace('/app/','//app/'),
+                             marker_policy.HOST_MARKER.replace('/app/','/app/../app/'),
+                             marker_policy.CONTAINER_MARKER.encode(),None):
+                self.assertEqual(marker_policy.authorization_marker_status(selector),INVALID)
+            check.assert_not_called();opened.assert_not_called()
+
+    def test_cli_exact_selectors_dispatch_fixed_status_only(self):
+        import runpy
+        cli=ROOT/'scripts/edge/check-runtime-marker.py'
+        main=runpy.run_path(str(cli))['main']
+        for path in (marker_policy.HOST_MARKER,marker_policy.CONTAINER_MARKER):
+            for mode,seen,expected in (('--authorized',AUTHORIZED,0),('--absent',ABSENT,0),
+                                       ('--authorized',ABSENT,78),('--absent',AUTHORIZED,78),
+                                       ('--authorized',INVALID,78),('--absent',INVALID,78)):
+                with patch.object(marker_policy,'_inspect_marker',return_value=seen) as check, patch.object(sys,'argv',[str(cli),mode,path]):
+                    self.assertEqual(main(),expected);check.assert_called_once()
 
 
 from unittest.mock import Mock,patch
@@ -47,7 +80,7 @@ class SharedMarkerProfile(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p=pathlib.Path(d)/'marker'
             runner=Mock()
-            with patch.object(profile,'MARKER_PATH',str(p)),patch.dict(os.environ,profile.REQUIRED,clear=True),patch.object(profile.runpy,'run_path',return_value={'main':runner}):
+            with patch.object(profile,'authorization_marker_status',side_effect=lambda selector: status(p) if selector==marker_policy.CONTAINER_MARKER else INVALID),patch.dict(os.environ,profile.REQUIRED,clear=True),patch.object(profile.runpy,'run_path',return_value={'main':runner}):
                 for tok in (b'AUTHORIZED',b'AUTHORIZED\n',b'AUTHORIZED\r\n'):
                     p.write_bytes(tok);self.assertTrue(profile.edge_api_only_profile())
                 self.assertEqual(runner.call_count,3)
@@ -67,16 +100,16 @@ class SharedMarkerProfile(unittest.TestCase):
                     env=dict(profile.REQUIRED)
                     if mode=='missing':env.pop(k)
                     else:env[k]='wrong'
-                    with patch.object(profile,'MARKER_PATH',str(p)),patch.dict(os.environ,env,clear=True),patch.object(profile,'authorization_marker_status') as marker:
+                    with patch.dict(os.environ,env,clear=True),patch.object(profile,'authorization_marker_status') as marker:
                         with self.assertRaises(RuntimeError):profile.edge_api_only_profile()
                         marker.assert_not_called()
-            with patch.object(profile,'MARKER_PATH',str(p)),patch.dict(os.environ,profile.REQUIRED,clear=True),patch.object(profile.runpy,'run_path',return_value={'main':Mock(side_effect=SystemExit('bad synthetic authority'))}):
+            with patch.object(profile,'authorization_marker_status',side_effect=lambda selector: status(p) if selector==marker_policy.CONTAINER_MARKER else INVALID),patch.dict(os.environ,profile.REQUIRED,clear=True),patch.object(profile.runpy,'run_path',return_value={'main':Mock(side_effect=SystemExit('bad synthetic authority'))}):
                 with self.assertRaisesRegex(RuntimeError,'transport environment invalid'):profile.edge_api_only_profile()
     def test_parent_symlink_and_ordinary_profile(self):
         with tempfile.TemporaryDirectory() as d:
             real=pathlib.Path(d)/'real';real.mkdir();(real/'marker').write_bytes(b'AUTHORIZED')
             linked=pathlib.Path(d)/'linked';linked.symlink_to(real,target_is_directory=True)
-            with patch.object(profile,'MARKER_PATH',str(linked/'marker')),patch.dict(os.environ,profile.REQUIRED,clear=True),patch.object(profile.runpy,'run_path') as transport:
+            with patch.object(profile,'authorization_marker_status',side_effect=lambda selector: status(linked/'marker') if selector==marker_policy.CONTAINER_MARKER else INVALID),patch.dict(os.environ,profile.REQUIRED,clear=True),patch.object(profile.runpy,'run_path') as transport:
                 with self.assertRaisesRegex(RuntimeError,'marker held'):profile.edge_api_only_profile()
                 transport.assert_not_called()
             with patch.dict(os.environ,{'QC_PRODUCTION':'1','QC_USE_CELERY':'1'},clear=True),patch.object(profile,'authorization_marker_status') as marker:

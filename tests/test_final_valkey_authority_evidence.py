@@ -16,6 +16,16 @@ binder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(binder)
 
 
+def bind_marker_fixture(monkeypatch, marker):
+    # Private descriptor test seam: binder itself still selects production host.
+    from core.runtime_marker import HOST_MARKER, INVALID, _inspect_marker
+    def check(selector):
+        if os.fspath(selector) != HOST_MARKER:
+            return INVALID
+        return _inspect_marker(marker.parts[1:-1], marker.name)
+    monkeypatch.setattr(binder, "authorization_marker_status", check)
+
+
 def records():
     fingerprints = {
         "ca": "1" * 64,
@@ -164,7 +174,7 @@ def test_marker_gate_denies_before_evidence_read(tmp_path, monkeypatch, kind):
         marker = link / "missing"
     else:
         marker = tmp_path / "missing" / "marker"
-    monkeypatch.setattr(binder, "AUTH_MARKER", marker)
+    bind_marker_fixture(monkeypatch, marker)
     monkeypatch.setattr(binder.os, "geteuid", lambda: 0)
     monkeypatch.setattr(binder, "newest", lambda *a: pytest.fail("evidence accessed before marker gate"))
     with pytest.raises(SystemExit, match="final Valkey authority evidence binding refused"):
@@ -173,7 +183,7 @@ def test_marker_gate_denies_before_evidence_read(tmp_path, monkeypatch, kind):
 
 @pytest.mark.skipif(sys.platform != "linux" or not hasattr(os, "O_PATH"), reason="Linux secure marker predicate")
 def test_genuinely_absent_marker_permits_review_validation(tmp_path, monkeypatch):
-    monkeypatch.setattr(binder, "AUTH_MARKER", tmp_path / "absent")
+    bind_marker_fixture(monkeypatch, tmp_path / "absent")
     binder.require_absent_marker()
     assert binder.validate(*records())["automatic_ledger_promotion"] is False
 
@@ -190,7 +200,7 @@ def test_marker_appearance_before_binding_write_denies(tmp_path, monkeypatch, ki
     (repo / ".git").mkdir()
     for name, record in zip(("final-host", "final-valkey-pki", "runtime"), records()):
         (evidence / f"{name}-20260101T000000Z.json").write_text(json.dumps(record))
-    monkeypatch.setattr(binder, "AUTH_MARKER", marker)
+    bind_marker_fixture(monkeypatch, marker)
     monkeypatch.setattr(binder, "EVIDENCE_ROOT", evidence)
     monkeypatch.setattr(binder, "CANONICAL_REPO_ROOT", repo)
     monkeypatch.setattr(binder.os, "geteuid", lambda: 0)
