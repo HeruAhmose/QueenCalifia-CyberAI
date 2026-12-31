@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -133,3 +135,76 @@ def test_authorized_or_application_runtime_record_is_rejected() -> None:
     runtime = copy.deepcopy(runtime)
     runtime["running_application_containers"] = ["queen-califia-api"]
     assert_rejected(host, pki, runtime, "running application containers")
+
+
+@pytest.mark.skipif(sys.platform != "linux" or not hasattr(os, "O_PATH"), reason="Linux secure marker predicate")
+@pytest.mark.parametrize("kind", ["authorized", "malformed", "dangling", "symlink", "fifo", "directory", "parent_symlink", "missing_parent"])
+def test_marker_gate_denies_before_evidence_read(tmp_path, monkeypatch, kind):
+    import os
+    parent = tmp_path / "real"
+    parent.mkdir()
+    marker = parent / "marker"
+    if kind == "authorized":
+        marker.write_bytes(b"AUTHORIZED\n")
+    elif kind == "malformed":
+        marker.write_bytes(b"AUTH\nORIZED")
+    elif kind == "dangling":
+        marker.symlink_to(parent / "absent")
+    elif kind == "symlink":
+        target = parent / "target"
+        target.write_bytes(b"AUTHORIZED")
+        marker.symlink_to(target)
+    elif kind == "fifo":
+        os.mkfifo(marker)
+    elif kind == "directory":
+        marker.mkdir()
+    elif kind == "parent_symlink":
+        link = tmp_path / "linked"
+        link.symlink_to(parent, target_is_directory=True)
+        marker = link / "missing"
+    else:
+        marker = tmp_path / "missing" / "marker"
+    monkeypatch.setattr(binder, "AUTH_MARKER", marker)
+    monkeypatch.setattr(binder.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(binder, "newest", lambda *a: pytest.fail("evidence accessed before marker gate"))
+    with pytest.raises(SystemExit, match="final Valkey authority evidence binding refused"):
+        binder.main()
+
+
+@pytest.mark.skipif(sys.platform != "linux" or not hasattr(os, "O_PATH"), reason="Linux secure marker predicate")
+def test_genuinely_absent_marker_permits_review_validation(tmp_path, monkeypatch):
+    monkeypatch.setattr(binder, "AUTH_MARKER", tmp_path / "absent")
+    binder.require_absent_marker()
+    assert binder.validate(*records())["automatic_ledger_promotion"] is False
+
+
+@pytest.mark.skipif(sys.platform != "linux" or not hasattr(os, "O_PATH"), reason="Linux secure marker predicate")
+@pytest.mark.parametrize("kind", ["authorized", "dangling"])
+def test_marker_appearance_before_binding_write_denies(tmp_path, monkeypatch, kind):
+    import json
+    marker = tmp_path / "marker"
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".git").mkdir()
+    for name, record in zip(("final-host", "final-valkey-pki", "runtime"), records()):
+        (evidence / f"{name}-20260101T000000Z.json").write_text(json.dumps(record))
+    monkeypatch.setattr(binder, "AUTH_MARKER", marker)
+    monkeypatch.setattr(binder, "EVIDENCE_ROOT", evidence)
+    monkeypatch.setattr(binder, "CANONICAL_REPO_ROOT", repo)
+    monkeypatch.setattr(binder.os, "geteuid", lambda: 0)
+    original = binder.sha256_file
+    def appearance(path):
+        value = original(path)
+        if not marker.is_symlink() and not marker.exists():
+            if kind == "authorized":
+                marker.write_bytes(b"AUTHORIZED")
+            else:
+                marker.symlink_to(tmp_path / "absent")
+        return value
+    monkeypatch.setattr(binder, "sha256_file", appearance)
+    before = set(evidence.iterdir())
+    with pytest.raises(SystemExit, match="final Valkey authority evidence binding refused"):
+        binder.main()
+    assert set(evidence.iterdir()) == before

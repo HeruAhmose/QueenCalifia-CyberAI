@@ -13,7 +13,7 @@ Ubuntu systemd
   -> owns privileged QC startup inside the guest
   -> enforces the existing runtime authorization marker
   -> starts the private Docker Compose runtime
-  -> publishes STARTING / READY / BLOCKED / FAILED back to the host
+  -> publishes STARTING / BACKEND_ONLY_READY / BLOCKED / FAILED back to the host
 ```
 
 The normal activation path does **not** use `VBoxManage guestcontrol`, does not store a Linux password, and does not enable direct root Guest Control. VirtualBox guest properties are used only as a narrow command/status channel. The guest-side dispatcher runs as a root-owned systemd service and accepts only `ACTIVATE`, `STOP`, `RESTART`, and `STATUS` with a per-command UUID nonce.
@@ -72,7 +72,7 @@ Default VM name:
 QueenCalifia-Sovereign-Edge
 ```
 
-When the VM is powered off or saved, the launcher opens it with the VirtualBox GUI, waits for Guest Additions, confirms `systemd-v1`, requests activation, and waits for the guest to publish `READY`.
+When the VM is powered off or saved, the launcher opens it with the VirtualBox GUI, waits for Guest Additions, confirms `systemd-v1`, requests activation, and waits for the guest to publish `BACKEND_ONLY_READY` after private transport probes.
 
 Expected steady-state output:
 
@@ -82,8 +82,8 @@ GUEST_ADDITIONS=PASS (...)
 CONTROL_PLANE=systemd-v1
 COMMAND=ACTIVATE
 QC_STATE=STARTING
-QC_STATE=READY
-QUEEN_CALIFIA=READY
+QC_STATE=BACKEND_ONLY_READY
+QUEEN_CALIFIA=BACKEND_ONLY_READY
 ```
 
 If the production runtime is not yet authorized, the expected result is deliberately different:
@@ -95,10 +95,12 @@ QC activation is fail-closed: runtime authorization gate is closed
 
 That is a safety result, not a reason to enable direct root login.
 
+`BACKEND_ONLY_READY` certifies only restricted transport readiness, not Queen Califia's product, worker, scanner, vault, learning, or neural qualification. The current release leaves product routes held and workers unqualified; a generic marker is not permission for them. The historical `verify-runtime.sh --authorized` full-worker proof is explicitly held and must not be run as a contained transport proof. Physical recovery, independent encrypted restore, identity, consent, product qualification, and separately authorized live activation are independent gates.
+
 ## Lifecycle commands
 
 ```powershell
-# Start/open the VM if necessary and bring QC to READY.
+# Start/open the VM if necessary and bring the restricted backend transport to BACKEND_ONLY_READY only.
 pwsh .\scripts\edge\windows\qc.ps1 activate
 
 # Read VM and QC state without changing it.

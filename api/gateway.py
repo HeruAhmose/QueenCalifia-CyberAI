@@ -43,20 +43,10 @@ import ipaddress
 
 from flask import Flask, request, jsonify, g, send_file
 
-# Optional: Zero-Day predictor + operational telemetry
-try:
-    from engines.zero_day_predictor import ZeroDayPredictor  # type: ignore
-except Exception:  # pragma: no cover
-    ZeroDayPredictor = None  # type: ignore
-
-try:
-    from core.telemetry import telemetry as qc_telemetry  # type: ignore
-except Exception:  # pragma: no cover
-    qc_telemetry = None
-
 from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
 from core.auth import require_admin
+from core.backend_only_profile import edge_api_only_profile
 from core.api_key_crypto import (
     API_KEY_HASH_SCHEME,
     API_KEY_STORE_VERSION,
@@ -1081,7 +1071,13 @@ def create_security_api(
     threat_intel=None,
     live_scanner=None,
 ) -> Flask:
+    edge_api_only = edge_api_only_profile()
     config = config or SecurityConfig()
+    if edge_api_only and (not config.require_api_key or any(item is not None for item in (
+        security_mesh, vuln_engine, incident_orchestrator, zero_day_predictor,
+        advanced_telemetry, remediator, evolution_engine, threat_intel, live_scanner,
+    ))):
+        raise RuntimeError("contained backend forbids optional engine instances or auth bypass")
 
     # Secrets
     pepper = os.environ.get("QC_API_KEY_PEPPER") or os.environ.get("QC_AUDIT_HMAC_KEY") or "INSECURE-DEV-PEPPER"
@@ -1116,11 +1112,12 @@ def create_security_api(
 
     app = Flask(__name__)
     # --- Telemetry (optional, safe-by-default) ---
-    try:
-        from core.telemetry import install_flask_hooks  # type: ignore
-        install_flask_hooks(app)
-    except Exception:
-        pass
+    if not edge_api_only:
+        try:
+            from core.telemetry import install_flask_hooks  # type: ignore
+            install_flask_hooks(app)
+        except Exception:
+            pass
 
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
 
@@ -1155,12 +1152,27 @@ def create_security_api(
             resp.headers["Access-Control-Max-Age"] = "3600"
         return resp
 
+    # The exact contained profile is frozen at app construction.
+
     @app.before_request
     def _before_request():
         rid = (request.headers.get("X-Request-ID") or request.headers.get("X-Correlation-ID") or "").strip()
         g.request_id = InputSanitizer.sanitize_string(rid, max_length=128) if rid else uuid.uuid4().hex
         set_request_id(g.request_id)
         g._start_time_monotonic = time.monotonic()
+
+        # In backend-only mode, even otherwise valid credentials cannot invoke
+        # a product handler (including local scan fallback and GET side effects).
+        if edge_api_only and (
+            request.method not in {"GET", "HEAD", "OPTIONS"} or
+            request.path not in {"/healthz", "/readyz", "/api/health", "/api/ready"}
+        ):
+            g.principal = None
+            g.user_role = "public"
+            return jsonify({
+                "error": "backend_only_capability_held",
+                "message": "Transport-only backend; product capabilities remain unqualified.",
+            }), 503
 
         # Browser CORS preflight must remain unauthenticated so custom key
         # headers can be negotiated before protected requests are sent.
@@ -1397,7 +1409,8 @@ def create_security_api(
 
     def _health_payload() -> dict:
         return {
-            "status": "operational",
+            "status": "backend_only" if edge_api_only else "operational",
+            **({"product_qualified": False, "scope": "transport"} if edge_api_only else {}),
             "system": "Queen Califia CyberAI",
             "timestamp": _utcnow(),
         }
@@ -1418,6 +1431,9 @@ def create_security_api(
         url = (os.environ.get("QC_REDIS_URL", "") or "").strip()
 
         if not url:
+            if edge_api_only:
+                return {"name": "redis", "ok": False, "required": True,
+                        "error": "redis unavailable"}
             return {"name": "redis", "ok": True, "required": False, "skipped": True}
 
         try:
@@ -1429,6 +1445,33 @@ def create_security_api(
         except Exception:
             return {"name": "redis", "ok": False, "required": bool(required), "error": "redis unavailable"}
 
+    def _check_postgres_transport() -> dict:
+        try:
+            from core.database import database_backend, database_url
+            import psycopg
+            if database_backend() != "postgresql":
+                raise RuntimeError("PostgreSQL required")
+            # Read-only session, bounded connection and execution. Don't
+            # reveal connection string, endpoint, or exception details.
+            with psycopg.connect(database_url(), connect_timeout=3, autocommit=True) as conn:
+                with conn.cursor() as cursor:
+                    # A transaction-local setting is compatible with pooling;
+                    # do not transmit arbitrary startup options to the pooler.
+                    cursor.execute("BEGIN READ ONLY")
+                    try:
+                        cursor.execute("SET LOCAL statement_timeout = '2s'")
+                        cursor.execute(
+                            "SELECT ssl, current_setting('transaction_read_only') "
+                            "FROM pg_stat_ssl WHERE pid=pg_backend_pid()"
+                        )
+                        ok = cursor.fetchone() == (True, "on")
+                    finally:
+                        cursor.execute("ROLLBACK")
+            return {"name": "postgres_transport", "ok": ok, "required": True}
+        except Exception:
+            return {"name": "postgres_transport", "ok": False, "required": True,
+                    "error": "postgres transport unavailable"}
+
     def _healthz_response():
         return jsonify(_health_payload())
 
@@ -1437,9 +1480,12 @@ def create_security_api(
             _check_audit_log_dir(),
             _check_redis(),
         ]
+        if edge_api_only:
+            checks.append(_check_postgres_transport())
         required_failures = [c for c in checks if c.get("required") and not c.get("ok")]
         payload = {
             "ready": len(required_failures) == 0,
+            **({"product_qualified": False, "scope": "backend_only_transport"} if edge_api_only else {}),
             "timestamp": _utcnow(),
             "checks": {c["name"]: c for c in checks},
         }
@@ -2382,12 +2428,12 @@ def create_security_api(
 
     # ─── Live Scanner Endpoints ────────────────────────────────────────────
 
-    from engines.auto_remediation import AutoRemediation
-
     # The optional scanner is supplied only by an independently reviewed
-    # lifecycle owner (or an inert test fixture). Ordinary gateway assembly
-    # does not construct or start it.
-    remediator = remediator or AutoRemediation()
+    # lifecycle owner (or an inert test fixture). Restricted backend assembly
+    # constructs neither a scanner nor a remediator.
+    if not edge_api_only and remediator is None:
+        from engines.auto_remediation import AutoRemediation
+        remediator = AutoRemediation()
 
     @app.route("/api/v1/scanner/scan", methods=["POST"])
     @require_permission("execute")
@@ -2528,7 +2574,7 @@ def create_security_api(
 
     # ─── Evolution Engine (Self-Healing / Learning / Evolving) ──────────
 
-    if evolution_engine is None:
+    if not edge_api_only and evolution_engine is None:
         try:
             from engines.evolution_engine import EvolutionEngine
             evolution_engine = EvolutionEngine()
@@ -2824,18 +2870,20 @@ def create_security_api(
 
     # ─── Red / Blue / Purple Team ──────────────────────────────────────
 
-    try:
-        from engines.red_team_tactics import RedTeamEngine
-        from engines.blue_team_tactics import DetectionRuleEngine, IOCCorrelationEngine, ThreatHuntEngine, SOAREngine
-        from engines.purple_team import PurpleTeamOrchestrator
-        red_team = RedTeamEngine()
-        blue_detection = DetectionRuleEngine()
-        blue_ioc = IOCCorrelationEngine()
-        blue_hunt = ThreatHuntEngine()
-        blue_soar = SOAREngine()
-        purple_team = PurpleTeamOrchestrator(red_team=red_team, blue_detection=blue_detection)
-    except Exception:
-        red_team = blue_detection = blue_ioc = blue_hunt = blue_soar = purple_team = None
+    red_team = blue_detection = blue_ioc = blue_hunt = blue_soar = purple_team = None
+    if not edge_api_only:
+        try:
+            from engines.red_team_tactics import RedTeamEngine
+            from engines.blue_team_tactics import DetectionRuleEngine, IOCCorrelationEngine, ThreatHuntEngine, SOAREngine
+            from engines.purple_team import PurpleTeamOrchestrator
+            red_team = RedTeamEngine()
+            blue_detection = DetectionRuleEngine()
+            blue_ioc = IOCCorrelationEngine()
+            blue_hunt = ThreatHuntEngine()
+            blue_soar = SOAREngine()
+            purple_team = PurpleTeamOrchestrator(red_team=red_team, blue_detection=blue_detection)
+        except Exception:
+            red_team = blue_detection = blue_ioc = blue_hunt = blue_soar = purple_team = None
 
     @app.route("/api/v1/purple-team/assess", methods=["POST"])
     @require_permission("execute")
@@ -2903,11 +2951,12 @@ def create_security_api(
     app.rate_limit_policy = policy
     app.scan_submit_limiter = scan_submit_limiter
 
-    try:
-        instrument_flask(app)
-    except Exception:
-        # Never block API start on tracing wiring.
-        pass
+    if not edge_api_only:
+        try:
+            instrument_flask(app)
+        except Exception:
+            # Never block API start on tracing wiring.
+            pass
     return app
 
 

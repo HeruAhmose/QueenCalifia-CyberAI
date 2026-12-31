@@ -2,6 +2,10 @@
 set -euo pipefail
 
 REPO_ROOT="${QC_EDGE_REPO_ROOT:-/opt/queen-califia}"
+STATE_ROOT="${QC_EDGE_STATE_ROOT:-/srv/queen-califia}"
+AUTH_MARKER="$STATE_ROOT/app/cutover/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED"
+MARKER_CHECK="$REPO_ROOT/scripts/edge/check-runtime-marker.py"
+marker_authorized() { python3 "$MARKER_CHECK" --authorized "$AUTH_MARKER"; }
 COMMAND_KEY="/QueenCalifia/SovereignEdge/Command"
 ACK_KEY="/QueenCalifia/SovereignEdge/CommandAck"
 RUNTIME_UNIT="queen-califia-edge.service"
@@ -31,6 +35,14 @@ last="$(cat "$LAST_FILE" 2>/dev/null || true)"
 [[ "$last" != "$value" ]] || exit 0
 printf '%s\n' "$value" >"$LAST_FILE"
 chmod 0600 "$LAST_FILE"
+
+# ACK a held command but never reset/start/restart or stop the runtime on
+# rejected activation/restart. Explicit STOP remains available for safety.
+if [[ "$verb" == "ACTIVATE" || "$verb" == "RESTART" ]] && ! marker_authorized; then
+  "$STATE_HELPER" BLOCKED "runtime authorization gate is closed" >/dev/null 2>&1 || true
+  VBoxControl guestproperty set "$ACK_KEY" "$verb|$nonce|78" >/dev/null 2>&1 || true
+  exit 0
+fi
 
 rc=0
 case "$verb" in

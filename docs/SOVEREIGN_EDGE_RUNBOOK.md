@@ -247,11 +247,11 @@ Do **not** create or modify:
 
 until all remaining required source-disposition, database, queue, final-host, and off-host-backup evidence has been reviewed. The Cloudflare tunnel identity/hostname/origin-route gate is already verified, but that does not authorize the runtime.
 
-When authorization is eventually approved, the marker authorizes only one API and one worker. It does not authorize HA, multiple API replicas, read-only-rootfs conversion, historical-source deletion, or production traffic cutover.
+The historical design assumed one API and one worker. This contained candidate deliberately narrows that design. Even after separate prerequisite review and owner authorization, the generic marker only permits backend transport probes. No worker, scan enqueue, local scanner fallback, learning, vault or conversation route may execute; product endpoints return an explicit HTTP 503. The health response and control-plane status are `BACKEND_ONLY_READY` (transport scope), not production qualification. The default Compose services are Valkey, API, frontend, Caddy and Cloudflare connector; the connector starts only after private contained receipts and port isolation. A worker requires a future trusted capability-specific qualification authority, not a marker, flags, or merely selecting its Compose profile. The marker does not authorize HA, additional replicas, storage changes or production traffic cutover.
 
 ## 11. Authorized runtime proof
 
-Only after authorization is deliberately opened:
+The current source hard-refuses the following full-runtime proof even if a generic transport marker is valid. It is a future qualified operation, NOT part of backend-only transport or a command to run on this candidate. Only after worker/scanner and other product authority is independently qualified and the execution profile explicitly revised and reviewed:
 
 ```bash
 cd /opt/queen-califia
@@ -262,7 +262,7 @@ Then separately complete a representative Celery task and prove its expected Pos
 
 ## 12. Watchdog
 
-The watchdog may recover unhealthy services only when the existing authorization marker already contains `AUTHORIZED`. It must never create, edit, or repair that marker.
+The watchdog may recover contained transport services only when the existing authorization marker is a regular file in nonsymlink directories containing exactly `AUTHORIZED` (optionally one LF or CRLF). It must never recover an unqualified worker or create, edit, or repair that marker. Old runtime state must be quiesced and independently checked before any transition.
 
 Install with the repository systemd installer rather than manually weakening unit policy.
 
@@ -284,6 +284,8 @@ After the guest returns:
 cd /opt/queen-califia
 sudo -E scripts/edge/reboot-persistence-proof.sh verify
 ```
+
+A successful scoped reboot result attests backend transport only, not worker/product qualification. Its startup path reuses the contained activation checks, not a bare Compose launch.
 
 Physical AC-loss/UPS behavior remains a separate final-host control and cannot be inferred from a Hyper-V guest reboot.
 

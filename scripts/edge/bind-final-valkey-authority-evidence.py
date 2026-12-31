@@ -5,9 +5,13 @@ import hashlib
 import json
 import os
 import re
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from core.runtime_marker import ABSENT, AUTHORIZED, authorization_marker_status
 
 EVIDENCE_ROOT = Path("/srv/queen-califia/evidence")
 AUTH_MARKER = Path("/srv/queen-califia/app/cutover/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED")
@@ -18,6 +22,14 @@ HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 def fail(message: str) -> None:
     raise SystemExit(f"VALKEY_AUTHORITY_EVIDENCE_ERROR={message}")
+
+
+def require_absent_marker() -> None:
+    status = authorization_marker_status(AUTH_MARKER)
+    if status == AUTHORIZED:
+        fail("authorization marker exists; final Valkey authority evidence binding refused")
+    if status != ABSENT:
+        fail("authorization marker malformed, inaccessible, or path invalid; final Valkey authority evidence binding refused")
 
 
 def sha256_file(path: Path) -> str:
@@ -148,8 +160,7 @@ def validate(host: dict[str, Any], pki: dict[str, Any], runtime: dict[str, Any])
 def main() -> int:
     if os.geteuid() != 0:
         fail("run as root so the preauthorization authority boundary is evaluated consistently")
-    if AUTH_MARKER.exists():
-        fail("authorization marker exists; final Valkey authority evidence binding refused")
+    require_absent_marker()
     if not (CANONICAL_REPO_ROOT / ".git").exists():
         fail("canonical repository checkout is missing")
 
@@ -191,6 +202,7 @@ def main() -> int:
         "valkey_certificate_fingerprints_sha256": runtime.get("valkey_certificate_fingerprints_sha256"),
         **validation,
     }
+    require_absent_marker()
     output.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     os.chmod(output, 0o600)
     digest = sha256_file(output)

@@ -6,6 +6,8 @@ STATE_ROOT="${QC_EDGE_STATE_ROOT:-/srv/queen-califia}"
 RUNTIME_UNIT="queen-califia-edge.service"
 AUTH_MARKER="$STATE_ROOT/app/cutover/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED"
 ACTION="${1:-}"
+MARKER_CHECK="$REPO_ROOT/scripts/edge/check-runtime-marker.py"
+marker_authorized() { python3 "$MARKER_CHECK" --authorized "$AUTH_MARKER"; }
 
 [[ "${EUID}" -eq 0 ]] || { echo "root control required" >&2; exit 1; }
 [[ "$(systemd-detect-virt -v 2>/dev/null || true)" == "microsoft" ]] || {
@@ -15,13 +17,13 @@ ACTION="${1:-}"
 
 print_status() {
   printf 'CONTROL_PLANE=systemd-hyperv-v1\n'
-  if [[ ! -f "$AUTH_MARKER" || "$(tr -d '\r\n' < "$AUTH_MARKER" 2>/dev/null || true)" != "AUTHORIZED" ]]; then
+  if ! marker_authorized; then
     printf 'QUEEN_CALIFIA=BLOCKED\n'
     printf 'DETAIL=runtime authorization gate is closed\n'
     return 78
   fi
   if "$REPO_ROOT/scripts/edge/activate-runtime.sh" status >/dev/null 2>&1; then
-    printf 'QUEEN_CALIFIA=READY\n'
+    printf 'QUEEN_CALIFIA=BACKEND_ONLY_READY\nDETAIL=transport only; product capabilities held\n'
     return 0
   fi
   case "$(systemctl is-active "$RUNTIME_UNIT" 2>/dev/null || true)" in
@@ -35,7 +37,7 @@ print_status() {
 case "$ACTION" in
   STATUS) print_status ;;
   ACTIVATE)
-    if [[ ! -f "$AUTH_MARKER" || "$(tr -d '\r\n' < "$AUTH_MARKER" 2>/dev/null || true)" != "AUTHORIZED" ]]; then
+    if ! marker_authorized; then
       printf 'CONTROL_PLANE=systemd-hyperv-v1\nQUEEN_CALIFIA=BLOCKED\nDETAIL=runtime authorization gate is closed\n'
       exit 78
     fi
@@ -52,7 +54,7 @@ case "$ACTION" in
     printf 'CONTROL_PLANE=systemd-hyperv-v1\nQUEEN_CALIFIA=STOPPED\n'
     ;;
   RESTART)
-    if [[ ! -f "$AUTH_MARKER" || "$(tr -d '\r\n' < "$AUTH_MARKER" 2>/dev/null || true)" != "AUTHORIZED" ]]; then
+    if ! marker_authorized; then
       printf 'CONTROL_PLANE=systemd-hyperv-v1\nQUEEN_CALIFIA=BLOCKED\nDETAIL=runtime authorization gate is closed\n'
       exit 78
     fi

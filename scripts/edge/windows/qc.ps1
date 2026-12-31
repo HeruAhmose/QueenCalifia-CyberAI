@@ -133,7 +133,7 @@ function Invoke-HyperVControl {
 
     if ($text) {
         foreach ($line in ($text -split "`n")) {
-            $color = if ($line -match 'READY|STOPPED|PASS') { 'Green' } elseif ($line -match 'BLOCKED|FAILED') { 'Red' } else { 'Cyan' }
+            $color = if ($line -match 'BACKEND_ONLY_READY') { 'Yellow' } elseif ($line -match 'READY|STOPPED|PASS') { 'Green' } elseif ($line -match 'BLOCKED|FAILED') { 'Red' } else { 'Cyan' }
             Write-QC $line $color
         }
     }
@@ -204,7 +204,7 @@ function Wait-GuestAdditions {
 function Invoke-VBoxControl {
     param(
         [ValidateSet('ACTIVATE', 'STOP', 'RESTART')][string]$Verb,
-        [ValidateSet('READY', 'STOPPED')][string]$Target
+        [ValidateSet('BACKEND_ONLY_READY', 'STOPPED')][string]$Target
     )
     $nonce = [guid]::NewGuid().ToString()
     $payload = "$Verb|$nonce"
@@ -214,7 +214,7 @@ function Invoke-VBoxControl {
         $state = Get-GuestProperty -Name '/QueenCalifia/SovereignEdge/State'
         $detail = Get-GuestProperty -Name '/QueenCalifia/SovereignEdge/Detail'
         $ack = Get-GuestProperty -Name '/QueenCalifia/SovereignEdge/CommandAck'
-        if ($state -eq $Target) { Write-QC "QUEEN_CALIFIA=$Target" Green; return }
+        if ($state -eq $Target) { Write-QC "QUEEN_CALIFIA=$Target" $(if ($Target -eq "BACKEND_ONLY_READY") { "Yellow" } else { "Green" }); return }
         if ($ack -and $ack.StartsWith("$payload|")) {
             $rc = [int]($ack.Split('|')[-1])
             if ($rc -eq 78) { throw "QC activation is fail-closed: $detail" }
@@ -267,7 +267,7 @@ if ($Action -eq 'status') {
 Ensure-VBoxRunning
 Wait-GuestAdditions
 switch ($Action) {
-    'activate' { Invoke-VBoxControl -Verb ACTIVATE -Target READY }
+    'activate' { Invoke-VBoxControl -Verb ACTIVATE -Target BACKEND_ONLY_READY }
     'stop' { Invoke-VBoxControl -Verb STOP -Target STOPPED }
-    'restart' { Invoke-VBoxControl -Verb RESTART -Target READY }
+    'restart' { Invoke-VBoxControl -Verb RESTART -Target BACKEND_ONLY_READY }
 }

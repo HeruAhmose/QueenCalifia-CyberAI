@@ -31,7 +31,7 @@ def require(body: str, *needles: str) -> None:
         raise SystemExit(f"activation invariant missing: {missing}")
 
 activate = text(ACTIVATE)
-require(activate, "SOVEREIGN_EDGE_RUNTIME_AUTHORIZED", '== "AUTHORIZED"', "compose config", "refusing Sovereign Edge runtime with published host ports", "QUEEN_CALIFIA=READY", "signal_state BLOCKED")
+require(activate, "SOVEREIGN_EDGE_RUNTIME_AUTHORIZED", "check-runtime-marker.py", "--authorized", "require_authorization_marker", "compose config", "refusing Sovereign Edge runtime with published host ports", "QUEEN_CALIFIA=BACKEND_ONLY_READY", "signal_state BLOCKED")
 if "guestcontrol" in activate.lower():
     raise SystemExit("guest runtime activation must not depend on VirtualBox Guest Control login")
 
@@ -41,7 +41,7 @@ vbox_state = text(VBOX_STATE)
 require(vbox_state, "runtime-state.sh")
 
 dispatch = text(DISPATCH)
-require(dispatch, '== "oracle"', "VBoxControl guestproperty enumerate --patterns", "ACTIVATE|STOP|RESTART|STATUS", "CommandAck")
+require(dispatch, '== "oracle"', "VBoxControl guestproperty enumerate --patterns", "ACTIVATE|STOP|RESTART|STATUS", "CommandAck", "check-runtime-marker.py", "marker_authorized", "runtime authorization gate is closed")
 
 install = text(INSTALL)
 require(install, 'CANONICAL_ROOT="/opt/queen-califia"', "systemctl enable queen-califia-edge.service", "systemctl enable --now queen-califia-edge-watchdog.timer", '[[ "$virt" == "oracle" ]]', "systemctl disable --now queen-califia-edge-command.timer", '[[ "$virt" == "microsoft" ]]', "HYPERV_HOST_CONTROL=AVAILABLE_AFTER_KEY_ENROLLMENT")
@@ -51,7 +51,7 @@ if "if command -v VBoxControl" in install:
 hyperv = text(HYPERV_CONTROL)
 require(hyperv, "SSH_ORIGINAL_COMMAND", "ACTIVATE|STATUS|STOP|RESTART", "sudo -n", "hyperv-control-root.sh")
 hyperv_root = text(HYPERV_ROOT)
-require(hyperv_root, '== "microsoft"', "SOVEREIGN_EDGE_RUNTIME_AUTHORIZED", "QUEEN_CALIFIA=BLOCKED", "systemctl start", "systemctl restart")
+require(hyperv_root, '== "microsoft"', "SOVEREIGN_EDGE_RUNTIME_AUTHORIZED", "QUEEN_CALIFIA=BLOCKED", "systemctl start", "systemctl restart", "check-runtime-marker.py", "marker_authorized")
 if any(token in hyperv_root for token in ("touch $AUTH_MARKER", "echo AUTHORIZED", ">\"$AUTH_MARKER\"")):
     raise SystemExit("Hyper-V control must never create or modify the authorization marker")
 
@@ -95,7 +95,9 @@ if "vboxadd-service.service" in command_unit:
     raise SystemExit("generic command unit must not order after a VirtualBox-only service")
 command_timer = text(COMMAND_TIMER)
 require(command_timer, "OnBootSec=5s", "OnUnitActiveSec=2s", "Unit=queen-califia-edge-command.service")
-require(text(VBOX_DOC).lower(), "one-time guest installation", "runtime authorization gate")
+require(text(VBOX_DOC).lower(), "one-time guest installation", "runtime authorization gate", "backend_only_ready", "full-worker proof is explicitly held")
+if "QUEEN_CALIFIA=READY" in text(VBOX_DOC):
+    raise SystemExit("VirtualBox contained guide must not claim full readiness")
 require(text(HYPERV_DOC).lower(), "one-time guest installation", "forced command", "production authorization", "virtualbox compatibility", "temporary public-key file")
 
 print("Sovereign Edge activation guard verified: Hyper-V and VirtualBox are explicit, enrollment stages public-key files safely, host control is credentialless after enrollment, and production authorization remains fail-closed")
