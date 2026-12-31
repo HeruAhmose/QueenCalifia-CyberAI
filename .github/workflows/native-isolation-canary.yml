@@ -1,0 +1,58 @@
+name: native-isolation-canary
+
+# Owner-authorized synthetic containment check on the isolated branch only.
+# No QC imports, application, scanner, worker, DB or deployment.
+on:
+  push:
+    branches: [fix/optional-startup-authority-20261230]
+    paths:
+      - ".github/workflows/native-isolation-canary.yml"
+      - "scripts/ci/check_native_isolation_canary.py"
+permissions:
+  contents: read
+jobs:
+  containment-canary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify exact checkout and resolve canary image
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          docker pull python:3.12-slim
+          docker image inspect python:3.12-slim --format 'CANARY_IMAGE={{.Id}} DIGESTS={{json .RepoDigests}}'
+      - name: Create and independently inspect disposable containment
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="qc-containment-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          image="$(docker image inspect python:3.12-slim --format '{{.Id}}')"
+          docker create --name "$name" --network none --read-only             --user 65532:65532 --cap-drop ALL --security-opt no-new-privileges             --pids-limit 64 --memory 256m             --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m             --env HOME=/tmp --env PYTHONDONTWRITEBYTECODE=1             "$image" python -I -B -c "$(cat scripts/ci/check_native_isolation_canary.py)" >/dev/null
+          docker inspect "$name" > "$RUNNER_TEMP/qc-containment-inspect.json"
+          python - <<'PY'
+          import json, os
+          x = json.load(open(os.environ["RUNNER_TEMP"] + "/qc-containment-inspect.json"))[0]
+          h = x["HostConfig"]
+          assert h["NetworkMode"] == "none"
+          assert h["ReadonlyRootfs"] is True and h["Privileged"] is False
+          assert x["Config"]["User"] == "65532:65532"
+          assert "ALL" in h["CapDrop"]
+          assert any(v.startswith("no-new-privileges") for v in h["SecurityOpt"])
+          assert not h.get("Binds") and not h.get("VolumesFrom") and not h.get("Devices")
+          assert all(m.get("Type") == "tmpfs" and m.get("Destination") == "/tmp" for m in x.get("Mounts", []))
+          assert not h.get("PortBindings")
+          print("NATIVE_ISOLATION_HOST_INSPECT=PASS")
+          PY
+          docker start -a "$name" | tee "$RUNNER_TEMP/qc-containment-canary.log"
+          grep -q '^NATIVE_ISOLATION_CANARY=PASS ' "$RUNNER_TEMP/qc-containment-canary.log"
+          test "$(docker inspect "$name" --format '{{.State.ExitCode}}')" = 0
+          docker rm "$name" >/dev/null
+          trap - EXIT
+          ! docker container inspect "$name" >/dev/null 2>&1
+          echo 'NATIVE_ISOLATION_CLEANUP=PASS'
