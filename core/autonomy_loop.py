@@ -10,11 +10,11 @@ networks: optional recurring scans are limited to 127.0.0.1 only.
 - Multi-worker: primary-database lease so only one process runs a tick.
 
 Env:
-  QC_AUTONOMY_ENABLED          1/0 (default: 1 when QC_PRODUCTION=1, else 0)
+  QC_AUTONOMY_ENABLED          explicit request only (default off; not authority)
   QC_AUTONOMY_POLL_SECONDS     loop sleep between ticks (default 90)
   QC_AUTONOMY_LEASE_SECONDS    cross-process lease TTL (default 120)
   QC_AUTONOMY_LOCALHOST_SCAN_SECONDS
-                               0 disables. If unset and QC_PRODUCTION=1, default 600 (10m).
+                               0 disables. Unset/invalid values disable.
                                Explicit value overrides; minimum 60 when > 0.
 """
 from __future__ import annotations
@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from core.database import get_db
+from core.startup_authority import startup_activation_allowed
 
 logger = logging.getLogger("queencalifia.autonomy")
 
@@ -35,24 +36,23 @@ _LEASE_NAME = "autonomy_loop"
 _AUTONOMY_LEASE_LOCK = 72427202
 
 
+def _autonomy_requested() -> bool:
+    return os.environ.get("QC_AUTONOMY_ENABLED", "").strip().lower() in (
+        "1", "true", "yes", "on",
+    )
+
+
 def _autonomy_enabled() -> bool:
-    raw = os.environ.get("QC_AUTONOMY_ENABLED", "").strip().lower()
-    if raw in ("0", "false", "no", "off"):
-        return False
-    if raw in ("1", "true", "yes", "on"):
-        return True
-    return os.environ.get("QC_PRODUCTION", "").strip() == "1"
+    return startup_activation_allowed("autonomy", requested=_autonomy_requested())
 
 
 def _localhost_scan_interval_seconds() -> int:
     raw = os.environ.get("QC_AUTONOMY_LOCALHOST_SCAN_SECONDS", "").strip()
-    if raw in ("0", "false", "no", "off"):
+    try:
+        seconds = int(raw)
+    except (TypeError, ValueError):
         return 0
-    if raw:
-        return max(60, int(raw))
-    if os.environ.get("QC_PRODUCTION", "").strip() == "1":
-        return 600
-    return 0
+    return max(60, seconds) if seconds > 0 else 0
 
 
 def _acquire_lease(db_path: Path, owner: str, ttl_seconds: float) -> bool:
@@ -158,7 +158,7 @@ def start_autonomy_loop(
     evolution_engine: Any = None,
 ) -> None:
     if not _autonomy_enabled():
-        logger.info("autonomy loop disabled (set QC_AUTONOMY_ENABLED=1 or QC_PRODUCTION=1)")
+        logger.info("autonomy loop held: verified capability authorization and qualification required")
         return
 
     path = Path(

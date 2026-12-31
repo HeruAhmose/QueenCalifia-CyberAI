@@ -205,30 +205,10 @@ def test_nonproduction_live_scanner_rejects_path_outside_approved_roots(monkeypa
         )
 
 
-def test_gateway_uses_externalized_live_scanner_factory():
-    gateway = (
-        Path(__file__).resolve().parents[1]
-        / "api"
-        / "gateway.py"
-    )
+def test_gateway_does_not_create_optional_live_scanner_on_startup():
+    gateway = Path(__file__).resolve().parents[1] / "api" / "gateway.py"
     source = gateway.read_text(encoding="utf-8")
-
-    assert (
-        "from engines.externalized_scanners "
-        "import build_live_scanner"
-    ) in source
-    assert "live_scanner = build_live_scanner()" in source
-
-    scanner_section = source.split(
-        "# ─── Live Scanner Endpoints",
-        1,
-    )[1].split(
-        "# ─── Remediation Endpoints",
-        1,
-    )[0]
-
-    assert (
-        "from engines.live_scanner import LiveScanner"
-        not in scanner_section
-    )
-    assert "live_scanner = LiveScanner()" not in scanner_section
+    assert "live_scanner=None," in source
+    assert "live_scanner = build_live_scanner()" not in source
+    assert "live_scanner = LiveScanner()" not in source
+    assert '"error": "live_scanner_unavailable"' in source

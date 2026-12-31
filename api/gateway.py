@@ -1079,6 +1079,7 @@ def create_security_api(
     remediator=None,
     evolution_engine=None,
     threat_intel=None,
+    live_scanner=None,
 ) -> Flask:
     config = config or SecurityConfig()
 
@@ -2365,10 +2366,11 @@ def create_security_api(
 
     # ─── Live Scanner Endpoints ────────────────────────────────────────────
 
-    from engines.externalized_scanners import build_live_scanner
     from engines.auto_remediation import AutoRemediation
 
-    live_scanner = build_live_scanner()
+    # The optional scanner is supplied only by an independently reviewed
+    # lifecycle owner (or an inert test fixture). Ordinary gateway assembly
+    # does not construct or start it.
     remediator = remediator or AutoRemediation()
 
     @app.route("/api/v1/scanner/scan", methods=["POST"])
@@ -2385,6 +2387,8 @@ def create_security_api(
         if require_ack and not bool(body.get("acknowledge_authorized")):
             return jsonify({"error": "authorization_ack_required"}), 400
 
+        if live_scanner is None:
+            return jsonify({"error": "live_scanner_unavailable"}), 503
         scan_type = body.get("scan_type", "full")
         ports = body.get("ports", None)
         try:
@@ -2399,6 +2403,8 @@ def create_security_api(
     @require_permission("read")
     def api_get_scan(scan_id):
         """Get scan report by ID"""
+        if live_scanner is None:
+            return jsonify({"error": "live_scanner_unavailable"}), 503
         report = live_scanner.get_scan(scan_id)
         if report:
             return jsonify(report)
@@ -2410,6 +2416,8 @@ def create_security_api(
         """Get all findings, optionally filtered by severity"""
         severity = request.args.get("severity")
         status = request.args.get("status", "open")
+        if live_scanner is None:
+            return jsonify({"error": "live_scanner_unavailable"}), 503
         findings = live_scanner.get_all_findings(severity=severity, status=status)
         return jsonify({"findings": findings, "total": len(findings)})
 
@@ -2417,12 +2425,16 @@ def create_security_api(
     @require_permission("read")
     def api_baselines():
         """Get learned network baselines"""
+        if live_scanner is None:
+            return jsonify({"error": "live_scanner_unavailable"}), 503
         return jsonify({"baselines": live_scanner.get_baselines()})
 
     @app.route("/api/v1/scanner/status", methods=["GET"])
     @require_permission("read")
     def api_scanner_status():
         """Get live scanner status"""
+        if live_scanner is None:
+            return jsonify({"error": "live_scanner_unavailable"}), 503
         return jsonify(live_scanner.get_status())
 
     # ─── Remediation Endpoints ─────────────────────────────────────────────
@@ -2434,6 +2446,8 @@ def create_security_api(
         body = request.get_json(force=True, silent=True) or {}
         findings = body.get("findings", None)
         if not findings:
+            if live_scanner is None:
+                return jsonify({"error": "live_scanner_unavailable"}), 503
             findings = live_scanner.get_all_findings()
         target = body.get("target", "localhost")
         mode = body.get("mode", "preview")
@@ -2485,6 +2499,8 @@ def create_security_api(
     @require_permission("execute")
     def api_remediate_finding(finding_id):
         """One-click: generate and preview remediation for a single finding"""
+        if live_scanner is None:
+            return jsonify({"error": "live_scanner_unavailable"}), 503
         findings = live_scanner.get_all_findings()
         target_finding = [f for f in findings if f.get("finding_id") == finding_id]
         if not target_finding:
@@ -2674,57 +2690,30 @@ def create_security_api(
 
     # ─── Quantum Engine ────────────────────────────────────────────────
 
-    try:
-        from engines.quantum_engine import (
-            QuantumKeyVault, LatticeKeyGenerator, EntropyPool,
-            assess_quantum_readiness, quantum_hash, LatticeAlgorithm,
-        )
-        _qe_entropy = EntropyPool()
-        _qe_keygen = LatticeKeyGenerator(_qe_entropy)
-        _qe_vault = QuantumKeyVault(_qe_keygen)
-        # Auto-bootstrap: generate initial PQ keypairs for vault activation
-        _qe_vault.generate_and_store(LatticeAlgorithm.KYBER_768, purpose="kem")
-        _qe_vault.generate_and_store(LatticeAlgorithm.DILITHIUM_3, purpose="signing")
-        _qe_hybrid = os.environ.get("QC_HYBRID_SIGNATURES", "1") == "1"
-    except Exception:
-        _qe_vault = None
-        _qe_hybrid = False
+    # No qualified, authority-bound persistent vault is connected to this
+    # gateway. Do not create ephemeral keys or infer readiness at startup.
+    # A separately qualified lifecycle must supply it in a future change.
 
     @app.route("/api/v1/quantum/readiness", methods=["GET"])
     @require_permission("read")
     def api_quantum_readiness():
         """Assess post-quantum cryptographic readiness"""
-        try:
-            report = assess_quantum_readiness(vault=_qe_vault, hybrid_enabled=_qe_hybrid)
-            return jsonify({"readiness": report.__dict__ if hasattr(report, "__dict__") else report})
-        except Exception:
-            return jsonify({"error": "quantum readiness unavailable"}), 500
+        return jsonify({
+            "error": "quantum_vault_unqualified",
+            "key_vault_active": False,
+        }), 503
 
     @app.route("/api/v1/quantum/keygen", methods=["POST"])
     @require_permission("admin")
     def api_quantum_keygen():
         """Generate a post-quantum keypair. Body: {algorithm?, purpose?}"""
-        if not _qe_vault:
-            return jsonify({"error": "Quantum engine not available"}), 503
-        body = request.get_json(force=True, silent=True) or {}
-        alg_name = body.get("algorithm", "kyber768")
-        purpose = body.get("purpose", "kem")
-        _alg_map = {a.value: a for a in LatticeAlgorithm}
-        alg = _alg_map.get(alg_name, LatticeAlgorithm.KYBER_768)
-        key_id = _qe_vault.generate_and_store(alg, purpose=purpose)
-        return jsonify({"key_id": key_id, "algorithm": alg.value, "purpose": purpose})
+        return jsonify({"error": "quantum_vault_unqualified"}), 503
 
     @app.route("/api/v1/quantum/vault", methods=["GET"])
     @require_permission("admin")
     def api_quantum_vault():
         """Get quantum key vault status"""
-        if not _qe_vault:
-            return jsonify({"error": "Quantum engine not available"}), 503
-        return jsonify({
-            "key_count": _qe_vault.key_count,
-            "expired_keys": len(_qe_vault.expired_keys()),
-            "rotation_history": _qe_vault.rotation_history,
-        })
+        return jsonify({"error": "quantum_vault_unqualified"}), 503
 
     @app.route("/api/v1/quantum/hash", methods=["POST"])
     @require_permission("read")
@@ -2733,17 +2722,18 @@ def create_security_api(
         body = request.get_json(force=True, silent=True) or {}
         data = body.get("data", "")
         alg = body.get("algorithm", "sha3_256")
-        h = quantum_hash(data.encode() if isinstance(data, str) else data, algorithm=alg)
+        # Explicit hash requests do not need a vault; import only on demand.
+        try:
+            from engines.quantum_engine import quantum_hash
+            h = quantum_hash(data.encode() if isinstance(data, str) else data, algorithm=alg)
+        except Exception:
+            return jsonify({"error": "quantum hash unavailable"}), 503
         return jsonify({"hash": h, "algorithm": alg})
 
     # ─── Threat Intelligence ───────────────────────────────────────────
 
-    if threat_intel is None:
-        try:
-            from engines.threat_intel_auto import ThreatIntelEngine
-            threat_intel = ThreatIntelEngine()
-        except Exception:
-            threat_intel = None
+    # A missing threat-intelligence adapter remains unavailable. Never
+    # fall back to a constructor that might create unrelated local state.
 
     @app.route("/api/v1/threat-intel/status", methods=["GET"])
     @require_permission("read")
