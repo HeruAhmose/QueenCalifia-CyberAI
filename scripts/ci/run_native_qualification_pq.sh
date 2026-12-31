@@ -14,18 +14,19 @@ print("QC_NATIVE_PQ_BACKEND",oqs.oqs_version(),oqs.oqs_python_version())
 print("QC_NATIVE_PQ_ENABLED_KEM",oqs.get_enabled_kem_mechanisms())
 print("QC_NATIVE_PQ_ENABLED_SIG",oqs.get_enabled_sig_mechanisms())
 PY
-# Only the nine previously unavailable cryptographic tests. No red-team,
-# external scanner, worker, deployed identity or live key vault.
+# All original quantum-only controls plus the new real recovery/negative cases.
+# No red-team, external scanner, worker, deployed identity or live key vault.
 python -m pytest -p qc_native_full_guard -p no:cacheprovider -q --tb=line --junitxml=/tmp/pq.xml \
+ tests/test_v35_purple_quantum.py::TestQuantumEntropy \
  tests/test_v35_purple_quantum.py::TestQuantumLatticeKeys \
- tests/test_v35_purple_quantum.py::TestQuantumKeyVault::test_generate_and_store \
- tests/test_v35_purple_quantum.py::TestQuantumKeyVault::test_rotate_key \
- tests/test_v35_purple_quantum.py::TestQuantumKeyVault::test_revoke \
- tests/test_v35_purple_quantum.py::TestQuantumReadiness::test_assessment_with_vault
-python - <<'PY'
+ tests/test_v35_purple_quantum.py::TestQuantumKeyVault \
+ tests/test_v35_purple_quantum.py::TestQuantumReadiness \
+ tests/test_pq_isolated_recovery.py
+python - <<'PY2'
 import xml.etree.ElementTree as E, json
 cases=list(E.parse('/tmp/pq.xml').iter('testcase'))
-assert len(cases)==9
+assert len(cases)==39, len(cases)
 assert all(all(t.find(k) is None for k in ('error','failure','skipped')) for t in cases)
-print("QC_NATIVE_PQ_NINE_PASS "+json.dumps([t.attrib['name'] for t in cases]))
-PY
+print("QC_NATIVE_PQ_NINE_PASS 9")
+print("QC_NATIVE_PQ_CORRECTIONS_PASS "+json.dumps([t.attrib['name'] for t in cases]))
+PY2

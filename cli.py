@@ -659,60 +659,23 @@ def cmd_one_click(args):
 
 
 def cmd_quantum(args):
-    """Quantum cryptographic readiness assessment"""
-    from engines.quantum_engine import assess_quantum_readiness, QuantumKeyVault, LatticeKeyGenerator, EntropyPool, LatticeAlgorithm
+    """Report local cryptographic capability, without bootstrapping a live vault."""
+    from engines.quantum_engine import assess_quantum_readiness
 
-    print_section("⚛️  QUANTUM READINESS ASSESSMENT")
-
-    # Optional vault bootstrap (requires oqs or QC_ALLOW_SIMULATED_PQ=1)
-    entropy = EntropyPool()
-    keygen = LatticeKeyGenerator(entropy)
-    vault = None
-    try:
-        vault = QuantumKeyVault(keygen)
-        vault.generate_and_store(LatticeAlgorithm.KYBER_768, purpose="kem")
-        vault.generate_and_store(LatticeAlgorithm.DILITHIUM_3, purpose="signing")
-    except RuntimeError as exc:
-        print(f"  {C.YELLOW}Sample key bootstrap skipped:{C.RESET} {exc}")
-        print(
-            f"  {C.DIM}Install liboqs / set QC_ALLOW_SIMULATED_PQ=1 for local demo keys, "
-            f"or use the Docker/Render image with oqs.{C.RESET}\n"
-        )
-
-    report = assess_quantum_readiness(vault=vault, hybrid_enabled=True)
-
-    rc = C.GREEN if report.score >= 0.7 else C.YELLOW if report.score >= 0.4 else C.RED
-    print(f"  Overall Readiness: {rc}{C.BOLD}{report.score*100:.0f}%{C.RESET}")
-    print(f"  Entropy Health:    {C.GREEN if report.entropy_health else C.RED}{'✓ Healthy' if report.entropy_health else '✗ Degraded'}{C.RESET}")
-    print(f"  Key Vault:         {C.GREEN if report.key_vault_active else C.YELLOW}{'✓ Active (' + str(vault.key_count) + ' keys)' if report.key_vault_active else '○ Inactive'}{C.RESET}")
-    print(f"  Hybrid Mode:       {C.GREEN if report.hybrid_mode_enabled else C.YELLOW}{'✓ Enabled' if report.hybrid_mode_enabled else '○ Disabled'}{C.RESET}")
+    print_section("⚛️  QUANTUM CAPABILITY OBSERVATION")
+    report = assess_quantum_readiness(vault=None, hybrid_enabled=False)
+    print(f"  Local capability heuristic: {report.score*100:.0f}% (not qualification)")
+    print(f"  Entropy health observation: {'Healthy' if report.entropy_health else 'Degraded'}")
+    print("  Production vault: HELD / independently qualified custody unavailable")
+    print("  Hybrid integration: not verified")
     if report.pq_algorithms_available:
-        print(f"  PQ Algorithms:     {C.GREEN}{', '.join(report.pq_algorithms_available)}{C.RESET}")
+        print(f"  PQ provider mechanisms: {', '.join(report.pq_algorithms_available)}")
     if report.classical_algorithms_in_use:
-        print(f"  Classical (vuln):  {C.YELLOW}{', '.join(report.classical_algorithms_in_use)}{C.RESET}")
-    if report.recommendations:
-        print(f"\n  {C.BOLD}Recommendations:{C.RESET}")
-        for r in report.recommendations:
-            print(f"    • {r}")
-    else:
-        print(f"\n  {C.GREEN}{C.BOLD}✓ No critical recommendations — quantum posture is strong{C.RESET}")
-
+        print(f"  Classical algorithms: {', '.join(report.classical_algorithms_in_use)}")
+    for recommendation in report.recommendations:
+        print(f"    • {recommendation}")
     if args.keygen:
-        print_section("🔑 GENERATING POST-QUANTUM KEYPAIR")
-        if vault is None:
-            try:
-                vault = QuantumKeyVault(keygen)
-            except Exception as exc:
-                print(f"  {C.RED}Cannot create vault: {exc}{C.RESET}")
-                return
-        try:
-            key_id = vault.generate_and_store(LatticeAlgorithm.KYBER_1024, purpose="kem")
-            print(f"  Key ID:     {C.CYAN}{key_id}{C.RESET}")
-            print(f"  Algorithm:  Kyber-1024 (NIST PQC Standard)")
-            print(f"  Vault Keys: {vault.key_count} total")
-            print(f"  Status:     {C.GREEN}✓ Stored in vault{C.RESET}")
-        except RuntimeError as exc:
-            print(f"  {C.RED}Keygen failed:{C.RESET} {exc}")
+        print("  Key generation denied: explicit owner custody and live vault qualification required.")
 
 
 def cmd_evolution(args):

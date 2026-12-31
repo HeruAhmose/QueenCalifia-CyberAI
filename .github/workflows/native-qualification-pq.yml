@@ -6,6 +6,10 @@ on:
       - ".github/workflows/native-qualification-pq.yml"
       - "scripts/ci/native_qualification_pq.Dockerfile"
       - "scripts/ci/run_native_qualification_pq.sh"
+      - "engines/quantum_engine.py"
+      - "tests/test_v35_purple_quantum.py"
+      - "tests/test_pq_isolated_recovery.py"
+      - "cli.py"
 permissions:
   contents: read
 jobs:
@@ -49,7 +53,8 @@ jobs:
           docker start -a "$name" | tee "$RUNNER_TEMP/qc-native-pq.log"
           test "$(docker inspect "$name" --format '{{.State.ExitCode}}')" = 0
           grep -q 'QC_NATIVE_TEST_GUARD_DENIED_COUNT=0' "$RUNNER_TEMP/qc-native-pq.log"
-          grep -q '^QC_NATIVE_PQ_NINE_PASS ' "$RUNNER_TEMP/qc-native-pq.log"
+          grep -q '^QC_NATIVE_PQ_NINE_PASS 9$' "$RUNNER_TEMP/qc-native-pq.log"
+          grep -q '^QC_NATIVE_PQ_CORRECTIONS_PASS ' "$RUNNER_TEMP/qc-native-pq.log"
           cleanup
           trap - EXIT
           ! docker container inspect "$name" >/dev/null 2>&1

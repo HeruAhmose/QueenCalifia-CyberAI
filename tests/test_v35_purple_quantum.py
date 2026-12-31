@@ -10,6 +10,7 @@ Tests for:
   - Policy: new action categories, engagement requirements
 """
 import os
+import secrets
 import time
 import pytest
 
@@ -70,71 +71,75 @@ class TestQuantumEntropy:
 
 class TestQuantumLatticeKeys:
 
-    def test_generate_dilithium3(self):
+    def test_generate_dilithium3(self, pq_generator):
         _require_pq_runtime()
         from engines.quantum_engine import LatticeKeyGenerator, LatticeAlgorithm
-        gen = LatticeKeyGenerator()
-        kp = gen.generate_keypair(LatticeAlgorithm.DILITHIUM_3)
+        gen = pq_generator
+        with pytest.raises(ValueError, match="legacy request"):
+            gen.generate_keypair(LatticeAlgorithm.DILITHIUM_3)
+        kp = gen.generate_keypair(LatticeAlgorithm.DILITHIUM_3, allow_legacy_request=True)
         assert len(kp.public_key) == 1952
-        assert kp.algorithm == LatticeAlgorithm.DILITHIUM_3
+        assert kp.algorithm == LatticeAlgorithm.ML_DSA_65
+        assert kp.requested_algorithm == LatticeAlgorithm.DILITHIUM_3
         assert kp.key_id
 
-    def test_generate_kyber768(self):
+    def test_generate_kyber768(self, pq_generator):
         _require_pq_runtime()
         from engines.quantum_engine import LatticeKeyGenerator, LatticeAlgorithm
-        gen = LatticeKeyGenerator()
-        kp = gen.generate_keypair(LatticeAlgorithm.KYBER_768, purpose="kem")
+        gen = pq_generator
+        kp = gen.generate_keypair(LatticeAlgorithm.KYBER_768, purpose="kem", allow_legacy_request=True)
+        assert kp.algorithm == LatticeAlgorithm.KYBER_768
         assert len(kp.public_key) == 1184
         assert kp.purpose == "kem"
 
-    def test_generate_falcon512(self):
+    def test_generate_falcon512(self, pq_generator):
         _require_pq_runtime()
         from engines.quantum_engine import LatticeKeyGenerator, LatticeAlgorithm
-        kp = LatticeKeyGenerator().generate_keypair(LatticeAlgorithm.FALCON_512)
+        kp = pq_generator.generate_keypair(LatticeAlgorithm.FALCON_512)
         assert len(kp.public_key) == 897
 
-    def test_kem_encapsulation(self):
+    def test_kem_encapsulation(self, pq_generator):
         _require_pq_runtime()
         from engines.quantum_engine import LatticeKeyGenerator, LatticeAlgorithm
-        gen = LatticeKeyGenerator()
-        kp = gen.generate_keypair(LatticeAlgorithm.KYBER_768)
+        gen = pq_generator
+        kp = gen.generate_keypair(LatticeAlgorithm.KYBER_768, allow_legacy_request=True)
         result = gen.generate_kem_encapsulation(LatticeAlgorithm.KYBER_768, kp.public_key)
         assert len(result.shared_secret) == 32
         assert len(result.ciphertext) == 1088
 
-    def test_key_ttl(self):
+    def test_key_ttl(self, pq_generator):
         _require_pq_runtime()
         from engines.quantum_engine import LatticeKeyGenerator, LatticeAlgorithm
-        kp = LatticeKeyGenerator().generate_keypair(LatticeAlgorithm.DILITHIUM_3, ttl_hours=1)
+        kp = pq_generator.generate_keypair(LatticeAlgorithm.ML_DSA_65, ttl_hours=1)
         assert kp.expires_at > kp.created_at
         assert kp.expires_at - kp.created_at == pytest.approx(3600, abs=2)
 
 
 class TestQuantumKeyVault:
 
-    def test_generate_and_store(self):
+    def test_generate_and_store(self, pq_generator):
         _require_pq_runtime()
         from engines.quantum_engine import QuantumKeyVault, LatticeAlgorithm
-        vault = QuantumKeyVault()
-        kid = vault.generate_and_store(LatticeAlgorithm.DILITHIUM_5)
+        vault = QuantumKeyVault(pq_generator)
+        kid = vault.generate_and_store(LatticeAlgorithm.DILITHIUM_5, allow_legacy_request=True)
         assert vault.key_count == 1
         assert vault.get_public_key(kid) is not None
 
-    def test_rotate_key(self):
+    def test_rotate_key(self, pq_generator):
         _require_pq_runtime()
         from engines.quantum_engine import QuantumKeyVault, LatticeAlgorithm
-        vault = QuantumKeyVault()
-        old = vault.generate_and_store(LatticeAlgorithm.DILITHIUM_3)
+        vault = QuantumKeyVault(pq_generator)
+        old = vault.generate_and_store(LatticeAlgorithm.ML_DSA_65)
         new = vault.rotate_key(old)
         assert new is not None and new != old
         assert vault.key_count == 2
         assert len(vault.rotation_history) == 1
 
-    def test_revoke(self):
+    def test_revoke(self, pq_generator):
         _require_pq_runtime()
         from engines.quantum_engine import QuantumKeyVault, LatticeAlgorithm
-        vault = QuantumKeyVault()
-        kid = vault.generate_and_store(LatticeAlgorithm.KYBER_768)
+        vault = QuantumKeyVault(pq_generator)
+        kid = vault.generate_and_store(LatticeAlgorithm.KYBER_768, allow_legacy_request=True)
         assert vault.revoke(kid)
         assert vault.key_count == 0
 
@@ -155,11 +160,11 @@ class TestQuantumReadiness:
         else:
             assert report.pq_algorithms_available == []
 
-    def test_assessment_with_vault(self):
+    def test_assessment_with_vault(self, pq_generator):
         _require_pq_runtime()
         from engines.quantum_engine import assess_quantum_readiness, QuantumKeyVault, LatticeAlgorithm
-        vault = QuantumKeyVault()
-        vault.generate_and_store(LatticeAlgorithm.DILITHIUM_3)
+        vault = QuantumKeyVault(pq_generator)
+        vault.generate_and_store(LatticeAlgorithm.ML_DSA_65)
         report = assess_quantum_readiness(vault=vault, hybrid_enabled=True)
         assert report.score > 0.5
         assert report.hybrid_mode_enabled
