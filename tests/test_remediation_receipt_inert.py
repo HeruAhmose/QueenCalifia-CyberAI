@@ -88,7 +88,8 @@ with tempfile.TemporaryDirectory() as d:
  root=Path(d);gen=e['http_server'](Factory(d));sv=next(gen)
  assert sv.address==('127.0.0.1',0) and Path(sv.handler.keywords['directory']).parent==root and (root/'qc-http-fixture'/'index.html').read_text().startswith('<html>')
  gen.close();assert events==['thread-spy','shutdown','close','join']
- a=e['scanner'](root/'a');b=e['scanner'](root/'b');r=e['remediator'](root/'r')
+ a=e['scanner'](root/'a',Monkey());b=e['scanner'](root/'b',Monkey());r=e['remediator'](root/'r')
+ assert fake_socket.getfqdn('127.0.0.1')=='127.0.0.1'
  assert a.config['deny_public'] is True and a.config['scan_allowlist']=='127.0.0.0/8' and a.config['db_path']!=b.config['db_path'] and r.config['allow_execute'] is False
  q=e['closed_port']();assert next(q)==49101;q.close();assert events[-1]=='socket-close-spy'
 for n in ('test_resolve_hostname','test_resolve_invalid'):
