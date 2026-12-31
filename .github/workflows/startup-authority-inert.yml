@@ -16,6 +16,7 @@ on:
       - "engines/threat_intel_auto.py"
       - "engines/runtime_state.py"
       - "tests/test_startup_authority.py"
+      - "tests/conftest.py"
 
 permissions:
   contents: read

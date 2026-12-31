@@ -254,12 +254,54 @@ def test_gateway_unwired_optional_routes_hold_without_initializing_engines():
     assert route("api_live_scan", {"target": "fixture", "acknowledge_authorized": True})()[1] == 503
     scanner = types.SimpleNamespace(get_status=lambda: {"fixture": "held"}, scan=denied)
     threat = types.SimpleNamespace(get_stats=lambda: {"scheduler": {"running": False}}, sync_due_feeds=denied)
+    # Error-redaction contract retains the same harmless in-memory invocation.
+    for error, expected in ((PermissionError, 403), (RuntimeError, 500)):
+        def fail(*args, **kwargs):
+            raise error("private-fixture-marker")
+        fake = types.SimpleNamespace(scan=fail)
+        response = route("api_live_scan", {"target": "fixture", "acknowledge_authorized": True}, scanner=fake)()
+        assert response[1] == expected and "private-fixture-marker" not in str(response)
     assert route("api_scanner_status", scanner=scanner)() == {"fixture": "held"}
     assert route("api_threat_intel_status", threat=threat)() == {"scheduler": {"running": False}}
     # No route authentication/authorization decorators were changed.
     current = (ROOT / path).read_text(encoding="utf-8")
     assert '@require_permission("admin")\n    def api_quantum_keygen' in current
     assert '@require_permission("execute")\n    def api_live_scan' in current
+
+
+def test_existing_gateway_fixture_supplies_in_memory_scanner():
+    # Execute the actual fixture with no pytest/product imports and harmless
+    # spies. This preserves existing scanner-route test behavior after
+    # retiring eager construction, without any real scanner invocation.
+    path = "tests/conftest.py"
+    calls = Recorder()
+    class Dummy:
+        pass
+
+    n = next(x for x in tree(path).body if isinstance(x, ast.ClassDef) and x.name == "DummyLiveScanner")
+    ns = {}
+    exec(compile(ast.fix_missing_locations(ast.Module(body=[n], type_ignores=[])), path, "exec"), ns)
+    dummy_scanner = ns["DummyLiveScanner"]
+
+    def gateway(*args, **kw):
+        assert type(kw["live_scanner"]) is dummy_scanner
+        assert kw["live_scanner"].get_status()["storage_backend"] == "memory-test-double"
+        calls.calls.append(("gateway", args, kw))
+        return types.SimpleNamespace(testing=False)
+
+    mp = types.SimpleNamespace(setenv=lambda *a, **k: None, delenv=lambda *a, **k: None, setattr=denied)
+    env = extract(path, ["app_factory"], {
+        "os": fake_os({}), "SecurityConfig": lambda **kw: kw,
+        "create_security_api": gateway, "DummyMesh": Dummy, "DummyVuln": Dummy,
+        "DummyIR": Dummy, "DummyLiveScanner": dummy_scanner,
+        "_make_keys_json": lambda *a: "inert-fixture",
+    })
+    make = env["app_factory"](Path("never-used-for-io"), mp)
+    for prod in (False, True):
+        for auth in (False, True):
+            result = make(require_api_key=auth, production=prod)
+            assert result.testing
+    assert len(calls.calls) == 4
 
 
 if __name__ == "__main__":

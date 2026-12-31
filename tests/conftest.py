@@ -286,16 +286,14 @@ def app_factory(tmp_path, monkeypatch):
         else:
             monkeypatch.delenv("QC_API_KEYS_JSON", raising=False)
 
-        # app_factory isolates gateway policy tests from live-scanner persistence.
-        # Real application composition still calls the production fail-closed
-        # build_live_scanner() factory; only this test fixture substitutes memory.
-        monkeypatch.setattr(
-            "engines.externalized_scanners.build_live_scanner",
-            lambda config=None: DummyLiveScanner(),
-        )
-
+        # The gateway accepts an explicitly supplied inert scanner; it no
+        # longer constructs one at startup. Preserve the existing in-memory
+        # fixture surface without touching the externalized factory.
         cfg = SecurityConfig(require_api_key=require_api_key, rate_limit_requests_per_minute=120)
-        app = create_security_api(DummyMesh(), DummyVuln(), DummyIR(), config=cfg)
+        app = create_security_api(
+            DummyMesh(), DummyVuln(), DummyIR(), config=cfg,
+            live_scanner=DummyLiveScanner(),
+        )
         app.testing = True
         return app
 
