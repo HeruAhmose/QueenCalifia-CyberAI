@@ -10,6 +10,7 @@ on:
       - "tests/test_v35_purple_quantum.py"
       - "tests/test_pq_isolated_recovery.py"
       - "cli.py"
+      - "deploy/edge/Dockerfile"
 permissions:
   contents: read
 jobs:
@@ -55,6 +56,7 @@ jobs:
           grep -q 'QC_NATIVE_TEST_GUARD_DENIED_COUNT=0' "$RUNNER_TEMP/qc-native-pq.log"
           grep -q '^QC_NATIVE_PQ_NINE_PASS 9$' "$RUNNER_TEMP/qc-native-pq.log"
           grep -q '^QC_NATIVE_PQ_CORRECTIONS_PASS ' "$RUNNER_TEMP/qc-native-pq.log"
+          grep -q '^QC_NATIVE_PQ_PATCHED_DEPENDENCY_PASS 22$' "$RUNNER_TEMP/qc-native-pq.log"
           cleanup
           trap - EXIT
           ! docker container inspect "$name" >/dev/null 2>&1

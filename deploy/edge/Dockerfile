@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/opt/queen-califia
 
 ARG LIBOQS_VERSION=0.16.0
-ARG LIBOQS_PYTHON_VERSION=0.16.0
+ARG LIBOQS_PYTHON_VERSION=0.16.0.2
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash \
@@ -28,6 +28,8 @@ RUN python -m pip install --upgrade pip setuptools wheel \
     && test "$(git -C /tmp/liboqs describe --tags --exact-match)" = "${LIBOQS_VERSION}" \
     && git clone --depth=1 --branch "${LIBOQS_PYTHON_VERSION}" https://github.com/open-quantum-safe/liboqs-python /tmp/liboqs-python \
     && test "$(git -C /tmp/liboqs-python describe --tags --exact-match)" = "${LIBOQS_PYTHON_VERSION}" \
+    && test "$(git -C /tmp/liboqs-python rev-parse HEAD)" = "64c76ad0a80d6c69f2003219eb27b253782a3d68" \
+    && printf "QC_PQ_WRAPPER_SOURCE_COMMIT=%s\n" "$(git -C /tmp/liboqs-python rev-parse HEAD)" \
     && cmake -S /tmp/liboqs -B /tmp/liboqs/build -GNinja -DBUILD_SHARED_LIBS=ON -DCMAKE_INSTALL_PREFIX="${OQS_INSTALL_DIR}" \
     && cmake --build /tmp/liboqs/build \
     && cmake --install /tmp/liboqs/build \
