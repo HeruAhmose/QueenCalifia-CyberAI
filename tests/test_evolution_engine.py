@@ -335,9 +335,42 @@ class TestStatusReporting:
 # ─── One-Click Operation Tests ──────────────────────────────────────────────
 
 class TestOneClick:
-    def test_one_click_structure(self, engine):
-        """Test the one-click operation returns proper structure (will scan localhost)."""
-        # Note: actual scanning will hit localhost/127.0.0.1 which is allowed by default
+    def test_one_click_structure(self, engine, monkeypatch):
+        """Exercise the orchestration contract without scanning, learning or executing."""
+        calls = []
+        report = {
+            "scan_id": "synthetic-structure-test",
+            "total_hosts_alive": 1,
+            "total_findings": 0,
+            "critical_findings": 0,
+            "high_findings": 0,
+            "overall_risk": 0,
+            "quantum_risk_summary": "fixture only",
+            "hosts": [],
+        }
+
+        def inert_scan(self, target, scan_type="full"):
+            assert (target, scan_type) == ("127.0.0.1", "quick")
+            calls.append("scan")
+            return report
+
+        def inert_learning(scan_report):
+            assert scan_report is report
+            calls.append("learning")
+            return {"fixture": "learning not executed"}
+
+        def inert_evolution():
+            calls.append("evolution")
+            return {"fixture": "evolution not executed"}
+
+        def deny_execution(*args, **kwargs):
+            pytest.fail("structure-only fixture attempted actual execution")
+
+        monkeypatch.setattr("engines.live_scanner.LiveScanner.scan", inert_scan)
+        monkeypatch.setattr(engine, "learn_from_scan", inert_learning)
+        monkeypatch.setattr(engine, "evolve", inert_evolution)
+        monkeypatch.setattr("engines.auto_remediation.AutoRemediation.execute_plan", deny_execution)
+        monkeypatch.setattr(engine, "learn_from_remediation", deny_execution)
         result = engine.one_click_scan_and_fix(
             target="127.0.0.1",
             scan_type="quick",
@@ -352,6 +385,14 @@ class TestOneClick:
         assert result["status"] == "completed"
         assert "risk_level" in result
         assert "recommendation" in result
+        assert calls == ["scan", "learning", "evolution"]
+        assert result["phases"]["scan"]["scan_id"] == report["scan_id"]
+        assert result["phases"]["learning"] == {"fixture": "learning not executed"}
+        assert result["phases"]["evolution"] == {"fixture": "evolution not executed"}
+        assert result["phases"]["remediation"]["total_actions"] == 0
+        assert "execution" not in result["phases"]
+        assert result["remediation_status"] == "not_executed"
+        assert result["mitigation_verified"] is False
 
     def test_one_click_exposes_remediation_action_details(self, engine, monkeypatch):
         class _FakeScanResult:

@@ -33,7 +33,7 @@ jobs:
           cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
           trap cleanup EXIT
           image="$(docker image inspect "qc-native-full:$GITHUB_SHA" --format '{{.Id}}')"
-          docker create --name "$name" --network none --read-only --user 65532:65532             --cap-drop ALL --security-opt no-new-privileges --memory 5g --pids-limit 512             --tmpfs /tmp:rw,nosuid,nodev,size=3g --env HOME=/tmp             "$image" bash /qc-src/scripts/ci/run_native_qualification_full.sh >/dev/null
+          docker create --name "$name" --network none --read-only --user 65532:65532             --cap-drop ALL --security-opt no-new-privileges --memory 5g --pids-limit 512             --tmpfs /tmp:rw,nosuid,nodev,exec,size=3g --env HOME=/tmp             "$image" bash /qc-src/scripts/ci/run_native_qualification_full.sh >/dev/null
           docker inspect "$name" > "$RUNNER_TEMP/qc-full-inspect.json"
           python - <<'PY'
           import os,json
