@@ -37,6 +37,16 @@ def _require_pq_runtime():
 # QUANTUM ENGINE
 # ═══════════════════════════════════════════════════════════════════════════════
 
+@pytest.fixture
+def pq_generator(monkeypatch):
+    """Explicit synthetic authority; no owner key or production vault."""
+    from engines.quantum_engine import FixtureWrappingAuthority, LatticeKeyGenerator
+    monkeypatch.setenv("QC_PRODUCTION", "0")
+    return LatticeKeyGenerator(wrapping_authority=FixtureWrappingAuthority(
+        "historical-control-fixture", secrets.token_bytes(32),
+    ))
+
+
 class TestQuantumEntropy:
 
     def test_random_bytes_length(self):

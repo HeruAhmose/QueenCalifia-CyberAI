@@ -25,7 +25,7 @@ python -m pytest -p qc_native_full_guard -p no:cacheprovider -q --tb=line --juni
 python - <<'PY2'
 import xml.etree.ElementTree as E, json
 cases=list(E.parse('/tmp/pq.xml').iter('testcase'))
-assert len(cases)==39, len(cases)
+assert len(cases)==41, len(cases)
 assert all(all(t.find(k) is None for k in ('error','failure','skipped')) for t in cases)
 print("QC_NATIVE_PQ_NINE_PASS 9")
 print("QC_NATIVE_PQ_CORRECTIONS_PASS "+json.dumps([t.attrib['name'] for t in cases]))

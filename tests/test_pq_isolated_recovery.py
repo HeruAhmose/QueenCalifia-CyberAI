@@ -98,10 +98,14 @@ def test_real_sign_verify_message_and_signature_tamper(isolated, alg):
 
 @real_pq
 @pytest.mark.parametrize("alg", [A.ML_DSA_65, A.ML_DSA_87])
-def test_native_signature_wrong_length_denied(isolated, alg):
+def test_native_signature_wrong_length_denied(isolated, alg, monkeypatch):
     _, _, g = isolated
     kp = g.generate_keypair(alg)
     sig = g.sign(kp, b"fixture")
+    import oqs
+    def forbidden(*args, **kwargs):
+        pytest.fail("malformed public key/signature crossed the native verify boundary")
+    monkeypatch.setattr(oqs.Signature, "verify", forbidden)
     for key in (b"", b"x", kp.public_key[:-1], kp.public_key + b"x"):
         with pytest.raises(ValueError, match="public key length"):
             g.verify_signature(alg, key, b"fixture", sig)
@@ -135,16 +139,54 @@ def test_real_kem_roundtrip_distinct_wire_identifiers(isolated, alg, legacy):
 
 
 @real_pq
-def test_native_kem_wrong_length_denied(isolated):
+def test_native_kem_wrong_length_denied(isolated, monkeypatch):
     _, _, g = isolated
     kp = g.generate_keypair(A.ML_KEM_768)
     result = g.generate_kem_encapsulation(A.ML_KEM_768, kp.public_key)
+    import oqs
+    def forbidden(*args, **kwargs):
+        pytest.fail("malformed public key/ciphertext crossed the native KEM boundary")
+    monkeypatch.setattr(oqs.KeyEncapsulation, "encap_secret", forbidden)
+    monkeypatch.setattr(oqs.KeyEncapsulation, "decap_secret", forbidden)
     for key in (b"", b"x", kp.public_key[:-1], kp.public_key + b"x"):
         with pytest.raises(ValueError, match="public key length"):
             g.generate_kem_encapsulation(A.ML_KEM_768, key)
     for ct in (b"", b"x", result.ciphertext[:-1], result.ciphertext + b"x"):
         with pytest.raises(ValueError, match="ciphertext length"):
             g.decapsulate(kp, ct)
+
+
+@real_pq
+@pytest.mark.parametrize("algorithm,kind", [(A.ML_DSA_65, "signature"), (A.ML_KEM_768, "kem")])
+def test_authenticated_malformed_secret_denied_before_native_import(isolated, algorithm, kind, monkeypatch):
+    import oqs
+    _, authority, g = isolated
+    kp = g.generate_keypair(algorithm)
+    if kind == "signature":
+        native = oqs.Signature
+        native_type = "Signature"
+        def operation(candidate):
+            return g.sign(candidate, b"fixture")
+    else:
+        native = oqs.KeyEncapsulation
+        native_type = "KeyEncapsulation"
+        result = g.generate_kem_encapsulation(algorithm, kp.public_key)
+        def operation(candidate):
+            return g.decapsulate(candidate, result.ciphertext)
+    with native(algorithm.value) as probe:
+        n = probe.details["length_secret_key"]
+    def constructor(mech, *args, **kwargs):
+        if args or "secret_key" in kwargs:
+            pytest.fail("malformed secret key crossed the native constructor boundary")
+        return native(mech, *args, **kwargs)
+    monkeypatch.setattr(oqs, native_type, constructor)
+    # Deliberately create authenticated *synthetic malformed* envelopes to
+    # exercise the deepest length guard, not just AES-GCM tamper detection.
+    for length in (0, 1, n-1, n+1):
+        sealed = authority._seal(bytes(length), kp._aad())
+        candidate = dataclasses.replace(kp, private_key_encrypted=sealed)
+        with pytest.raises(ValueError, match="private key length"):
+            operation(candidate)
 
 
 @real_pq
