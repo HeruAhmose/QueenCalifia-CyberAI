@@ -510,9 +510,10 @@ class LiveScanner:
 
         # Phase 1: Port scan
         open_ports = self._scan_ports(ip, ports, scan_type)
-        if not open_ports:
+        # Defensive intersection: all downstream probes stay inside the caller's selected port set.
+        result.open_ports = sorted(set(open_ports).intersection(ports))
+        if not result.open_ports:
             return None
-        result.open_ports = sorted(open_ports)
 
         # Phase 2: Banner grabbing + service identification
         for port in result.open_ports:
@@ -520,7 +521,7 @@ class LiveScanner:
             result.services[port] = svc
 
         # Phase 3: OS fingerprinting
-        result.os_guess, result.os_confidence, result.ttl = self._fingerprint_os(ip)
+        result.os_guess, result.os_confidence, result.ttl = self._fingerprint_os(ip, result.open_ports[0])
 
         # Phase 4: TLS/Cipher analysis on HTTPS ports
         for port in result.open_ports:
@@ -780,18 +781,17 @@ class LiveScanner:
 
     # ─── OS Fingerprinting ───────────────────────────────────────────────────
 
-    def _fingerprint_os(self, ip: str) -> Tuple[str, float, int]:
-        """Guess OS from TCP/IP stack behavior (TTL + window size)"""
+    def _fingerprint_os(self, ip: str, open_port: Optional[int] = None) -> Tuple[str, float, int]:
+        """Guess OS using only the already observed, approved port; never probe alternatives."""
+        if type(open_port) is not int or not 1 <= open_port <= 65535:
+            return "Unknown", 0.0, 0
         try:
-            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            sock.settimeout(2.0)
-            sock.connect((ip, self._find_open_port(ip)))
+            self._assert_target_allowed(ip)
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                sock.settimeout(2.0)
+                sock.connect((ip, open_port))
+                ttl = sock.getsockopt(socket.IPPROTO_IP, socket.IP_TTL)
 
-            # Get TTL from IP header via IP_TTL
-            ttl = sock.getsockopt(socket.IPPROTO_IP, socket.IP_TTL)
-            sock.close()
-
-            # TTL heuristics
             if ttl <= 64:
                 return "Linux/Unix", 0.75, ttl
             elif ttl <= 128:
@@ -802,20 +802,6 @@ class LiveScanner:
                 return "Unknown", 0.3, ttl
         except Exception:
             return "Unknown", 0.0, 0
-
-    def _find_open_port(self, ip: str) -> int:
-        """Find any open port for OS fingerprinting"""
-        for port in [80, 443, 22, 8080, 3389]:
-            try:
-                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-                s.settimeout(0.5)
-                if s.connect_ex((ip, port)) == 0:
-                    s.close()
-                    return port
-                s.close()
-            except Exception:
-                pass
-        return 80
 
     # ─── TLS Analysis ────────────────────────────────────────────────────────
 

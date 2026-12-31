@@ -1,0 +1,28 @@
+#!/bin/bash
+set -euo pipefail
+# This is a hosted qualification harness, never a local operator command.
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+[[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+name="qc-native-frontend-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+image="$(docker image inspect "qc-native-frontend:$GITHUB_SHA" --format '{{.Id}}')"
+docker create --name "$name" --network none --read-only --user 65532:65532 --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=64m --memory 1g --pids-limit 128 --env HOME=/tmp "$image" node /qc-src/scripts/ci/verify_native_frontend.mjs >/dev/null
+docker inspect "$name" > "$RUNNER_TEMP/qc-frontend-inspect.json"
+python - <<'PYTHON'
+import json,os
+x=json.load(open(os.environ['RUNNER_TEMP']+'/qc-frontend-inspect.json'))[0];h=x['HostConfig']
+assert h['NetworkMode']=='none' and h['ReadonlyRootfs'] and not h['Privileged']
+assert x['Config']['User']=='65532:65532' and 'ALL' in h['CapDrop']
+assert any(s.startswith('no-new-privileges') for s in h['SecurityOpt'])
+assert not h.get('Binds') and not h.get('PortBindings') and not h.get('Devices')
+assert all(m.get('Type')=='tmpfs' and m.get('Destination')=='/tmp' for m in x.get('Mounts',[]))
+print('QC_NATIVE_FRONTEND_BOUNDARY=PASS')
+PYTHON
+docker start -a "$name" | tee "$RUNNER_TEMP/qc-native-frontend.log"
+test "$(docker inspect "$name" --format '{{.State.ExitCode}}')" = 0
+grep -q '^QC_NATIVE_FRONTEND_PASS' "$RUNNER_TEMP/qc-native-frontend.log"
+cleanup
+trap - EXIT
+! docker container inspect "$name" >/dev/null 2>&1
+echo 'QC_NATIVE_FRONTEND_CLEANUP=PASS'

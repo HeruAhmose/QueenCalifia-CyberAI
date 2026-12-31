@@ -15,6 +15,7 @@ import io
 import json
 import logging
 import os
+from core.startup_authority import startup_activation_allowed
 import sqlite3
 import threading
 import time
@@ -217,18 +218,14 @@ class ThreatIntelEngine:
         if load_default_feeds:
             self._register_default_feeds()
 
-        if auto_start is None:
-            sync_flag = os.environ.get("QC_THREAT_INTEL_AUTO_SYNC", "").strip().lower()
-            if sync_flag in ("1", "true", "yes", "on"):
-                auto_start = True
-            elif sync_flag in ("0", "false", "no", "off"):
-                auto_start = False
-            else:
-                # Production default: keep feeds syncing unless explicitly disabled.
-                auto_start = os.environ.get("QC_PRODUCTION", "").strip() == "1"
-        self._auto_start = bool(auto_start)
-        if self._auto_start:
-            self.start_scheduler()
+        # Constructor flags express intent only. Passive state construction
+        # never starts a scheduler, including in production configuration.
+        self._scheduler_requested = (
+            auto_start is True if auto_start is not None else
+            os.environ.get("QC_THREAT_INTEL_AUTO_SYNC", "").strip().lower()
+            in ("1", "true", "yes", "on")
+        )
+        self._auto_start = False
 
     def _connect(self) -> sqlite3.Connection:
         Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -1128,19 +1125,29 @@ class ThreatIntelEngine:
                 logger.exception("Threat intel scheduler tick failed")
 
     def start_scheduler(self) -> None:
-        if self._scheduler_thread and self._scheduler_thread.is_alive():
+        # Explicit lifecycle entry, not a constructor side effect.
+        if not startup_activation_allowed(
+            "threat_feed_scheduler", requested=self._scheduler_requested
+        ):
+            logger.info("threat scheduler held: verified capability authorization required")
             return
-        self._scheduler_thread = threading.Thread(
-            target=self._scheduler_loop,
-            name="qc-threat-intel-scheduler",
-            daemon=True,
-        )
-        self._scheduler_thread.start()
+        with self._lock:
+            if self._scheduler_thread and self._scheduler_thread.is_alive():
+                return
+            self._stop_event.clear()
+            self._scheduler_thread = threading.Thread(
+                target=self._scheduler_loop,
+                name="qc-threat-intel-scheduler",
+                daemon=True,
+            )
+            self._scheduler_thread.start()
+            self._auto_start = True
 
     def stop_scheduler(self) -> None:
         self._stop_event.set()
         if self._scheduler_thread and self._scheduler_thread.is_alive():
             self._scheduler_thread.join(timeout=2)
+        self._auto_start = False
 
     def get_stats(self) -> Dict[str, Any]:
         with self._lock:

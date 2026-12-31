@@ -27,6 +27,7 @@ import hashlib
 import hmac
 import logging
 import threading
+from core.startup_authority import startup_activation_allowed
 import json
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, List, Optional, Tuple, Set
@@ -249,24 +250,34 @@ class TamerianSecurityMesh:
             thread_name_prefix="qc_detect"
         )
 
-        # ── Self-healing background thread ──
-        self._healing_active = True
-        self._healing_thread = threading.Thread(
-            target=self._self_healing_loop, daemon=True, name="qc_healing"
-        )
-        self._healing_thread.start()
-
-        # ── IOC expiry background thread ──
-        self._ioc_cleanup_thread = threading.Thread(
-            target=self._ioc_cleanup_loop, daemon=True, name="qc_ioc_cleanup"
-        )
-        self._ioc_cleanup_thread.start()
+        # Passive mesh construction is not an authorization to start maintenance.
+        self._healing_active = False
+        self._healing_thread = None
+        self._ioc_cleanup_thread = None
 
         logger.info(
             f"🕷️  Tamerian Security Mesh [{self.mesh_id}] online | "
             f"{len(self.nodes)} nodes | {len(self.circuits)} circuits | "
             f"{len(self.signature_rules)} signatures loaded"
         )
+
+    def start_background_maintenance(self) -> None:
+        """Optional lifecycle entry; never invoked by ordinary assembly."""
+        if not startup_activation_allowed("mesh_maintenance", requested=True):
+            logger.info("mesh maintenance held: verified capability authorization required")
+            return
+        with self._lock:
+            if self._healing_active:
+                return
+            self._healing_active = True
+            self._healing_thread = threading.Thread(
+                target=self._self_healing_loop, daemon=True, name="qc_healing"
+            )
+            self._ioc_cleanup_thread = threading.Thread(
+                target=self._ioc_cleanup_loop, daemon=True, name="qc_ioc_cleanup"
+            )
+            self._healing_thread.start()
+            self._ioc_cleanup_thread.start()
 
     def register_node_recovery_check(self, node_id: str, check_fn) -> None:
         self.node_recovery_checks[node_id] = check_fn

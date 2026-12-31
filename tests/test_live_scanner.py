@@ -3,6 +3,8 @@
 import json
 import time
 import http.server
+import functools
+import socket
 import threading
 import pytest
 
@@ -20,24 +22,48 @@ from engines.auto_remediation import (
 # ─── Fixtures ────────────────────────────────────────────────────────────────
 
 @pytest.fixture(scope="module")
-def http_server():
-    """Start a real HTTP server for testing"""
-    server = http.server.HTTPServer(("127.0.0.1", 18899), http.server.SimpleHTTPRequestHandler)
+def http_server(tmp_path_factory):
+    """Serve only an owned synthetic document root on a dynamically bound loopback port."""
+    root = tmp_path_factory.mktemp("qc-http-fixture")
+    (root / "index.html").write_text("<html><body>QC synthetic fixture</body></html>", encoding="utf-8")
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(root))
+    server = http.server.HTTPServer(("127.0.0.1", 0), handler)
     t = threading.Thread(target=server.serve_forever, daemon=True)
     t.start()
-    time.sleep(0.3)
-    yield server
-    server.shutdown()
+    try:
+        yield server
+    finally:
+        try:
+            server.shutdown()
+        finally:
+            server.server_close()
+            t.join(timeout=5)
 
 
 @pytest.fixture
-def scanner():
-    return LiveScanner({"deny_public": False, "db_path": "/tmp/qc_test_scans.db"})
+def closed_port():
+    """Reserve a loopback port that is bound but never listening."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        yield sock.getsockname()[1]
 
 
 @pytest.fixture
-def remediator():
-    return AutoRemediation({"mode": "preview"})
+def scanner(tmp_path, monkeypatch):
+    def fixture_reverse_dns(host):
+        assert host == "127.0.0.1"
+        return host
+    monkeypatch.setattr(socket, "getfqdn", fixture_reverse_dns)
+    return LiveScanner({
+        "deny_public": True,
+        "scan_allowlist": "127.0.0.0/8",
+        "db_path": str(tmp_path / "qc_test_scans.db"),
+    })
+
+
+@pytest.fixture
+def remediator(tmp_path):
+    return AutoRemediation({"mode": "preview", "allow_execute": False, "db_path": str(tmp_path / "qc_test_remediation.db")})
 
 
 # ─── LiveScanner Tests ───────────────────────────────────────────────────────
@@ -56,20 +82,20 @@ class TestLiveScannerInit:
         assert status["drift_detection"] is True
         assert status["learning"] is True
 
-    def test_allowlist_default_private(self):
-        s = LiveScanner({"db_path": "/tmp/qc_test2.db"})
+    def test_allowlist_default_private(self, tmp_path):
+        s = LiveScanner({"db_path": str(tmp_path / "qc_test2.db")})
         # Should allow private IPs
         s._assert_target_allowed("192.168.1.1")
         s._assert_target_allowed("10.0.0.1")
         s._assert_target_allowed("172.16.0.1")
 
-    def test_allowlist_blocks_public(self):
-        s = LiveScanner({"db_path": "/tmp/qc_test3.db"})
+    def test_allowlist_blocks_public(self, tmp_path):
+        s = LiveScanner({"db_path": str(tmp_path / "qc_test3.db")})
         with pytest.raises(PermissionError, match="Public IP"):
             s._assert_target_allowed("8.8.8.8")
 
-    def test_allowlist_custom(self):
-        s = LiveScanner({"scan_allowlist": "192.168.1.0/24", "db_path": "/tmp/qc_test4.db"})
+    def test_allowlist_custom(self, tmp_path):
+        s = LiveScanner({"scan_allowlist": "192.168.1.0/24", "db_path": str(tmp_path / "qc_test4.db")})
         s._assert_target_allowed("192.168.1.50")
         with pytest.raises(PermissionError):
             s._assert_target_allowed("10.0.0.1")
@@ -84,36 +110,44 @@ class TestTargetResolution:
         targets = scanner._resolve_targets("127.0.0.0/30")
         assert len(targets) == 2  # .1 and .2 (hosts only)
 
-    def test_resolve_hostname(self, scanner):
+    def test_resolve_hostname(self, scanner, monkeypatch):
+        def fixture_resolver(host):
+            assert host == "localhost"
+            return "127.0.0.1"
+        monkeypatch.setattr(socket, "gethostbyname", fixture_resolver)
         targets = scanner._resolve_targets("localhost")
         assert len(targets) >= 1
         assert targets[0] == "127.0.0.1"
 
-    def test_resolve_invalid(self, scanner):
+    def test_resolve_invalid(self, scanner, monkeypatch):
+        def fixture_resolver(host):
+            assert host == "nonexistent.invalid.tld"
+            raise socket.gaierror("synthetic unresolved host")
+        monkeypatch.setattr(socket, "gethostbyname", fixture_resolver)
         targets = scanner._resolve_targets("nonexistent.invalid.tld")
         assert targets == []
 
 
 class TestPortScanning:
     def test_scan_open_port(self, scanner, http_server):
-        open_ports = scanner._scan_ports("127.0.0.1", [18899], "quick")
-        assert 18899 in open_ports
+        open_ports = scanner._scan_ports("127.0.0.1", [http_server.server_port], "quick")
+        assert http_server.server_port in open_ports
 
-    def test_scan_closed_port(self, scanner):
-        open_ports = scanner._scan_ports("127.0.0.1", [19999], "quick")
-        assert 19999 not in open_ports
+    def test_scan_closed_port(self, scanner, closed_port):
+        open_ports = scanner._scan_ports("127.0.0.1", [closed_port], "quick")
+        assert closed_port not in open_ports
 
 
 class TestBannerGrabbing:
     def test_grab_http_banner(self, scanner, http_server):
-        svc = scanner._grab_banner("127.0.0.1", 18899)
-        # Port 18899 isn't standard, but banner should contain HTTP data
-        assert svc.port == 18899
+        svc = scanner._grab_banner("127.0.0.1", http_server.server_port)
+        # The fixture owns an ephemeral port; banner should contain HTTP data.
+        assert svc.port == http_server.server_port
         assert len(svc.banner) > 0
         assert "HTTP" in svc.banner or svc.service == "http"
 
-    def test_closed_port_banner(self, scanner):
-        svc = scanner._grab_banner("127.0.0.1", 19999)
+    def test_closed_port_banner(self, scanner, closed_port):
+        svc = scanner._grab_banner("127.0.0.1", closed_port)
         assert "connect failed" in svc.banner or svc.banner == ""
 
 
@@ -155,20 +189,20 @@ class TestServiceIdentification:
 
 class TestHTTPAnalysis:
     def test_http_security_headers(self, scanner, http_server):
-        findings = scanner._analyze_http("127.0.0.1", 18899)
+        findings = scanner._analyze_http("127.0.0.1", http_server.server_port)
         assert len(findings) > 0
         header_names = [f.title for f in findings]
         assert any("Strict-Transport-Security" in h for h in header_names)
         assert any("Content-Security-Policy" in h for h in header_names)
 
     def test_findings_have_remediation(self, scanner, http_server):
-        findings = scanner._analyze_http("127.0.0.1", 18899)
+        findings = scanner._analyze_http("127.0.0.1", http_server.server_port)
         for f in findings:
             assert f.remediation != ""
             assert f.affected_asset == "127.0.0.1"
 
     def test_info_disclosure_detection(self, scanner, http_server):
-        findings = scanner._analyze_http("127.0.0.1", 18899)
+        findings = scanner._analyze_http("127.0.0.1", http_server.server_port)
         server_findings = [f for f in findings if "Information Disclosure" in f.title]
         assert len(server_findings) > 0  # SimpleHTTPServer sends Server header
 
@@ -257,7 +291,7 @@ class TestRiskCalculation:
 
 class TestFullScanPipeline:
     def test_full_scan_localhost(self, scanner, http_server):
-        report = scanner.scan("127.0.0.1", scan_type="quick", ports=[18899])
+        report = scanner.scan("127.0.0.1", scan_type="quick", ports=[http_server.server_port])
         assert report.total_hosts_alive >= 1
         assert report.total_open_ports >= 1
         assert report.total_findings > 0
@@ -265,7 +299,7 @@ class TestFullScanPipeline:
         assert report.scan_id != ""
 
     def test_scan_report_structure(self, scanner, http_server):
-        report = scanner.scan("127.0.0.1", scan_type="quick", ports=[18899])
+        report = scanner.scan("127.0.0.1", scan_type="quick", ports=[http_server.server_port])
         d = report.to_dict()
         assert "scan_id" in d
         assert "hosts" in d
@@ -274,7 +308,7 @@ class TestFullScanPipeline:
         assert "quantum_risk_summary" in d
 
     def test_scan_persistence(self, scanner, http_server):
-        report = scanner.scan("127.0.0.1", scan_type="quick", ports=[18899])
+        report = scanner.scan("127.0.0.1", scan_type="quick", ports=[http_server.server_port])
         retrieved = scanner.get_scan(report.scan_id)
         assert retrieved is not None
         assert retrieved["scan_id"] == report.scan_id
@@ -282,13 +316,13 @@ class TestFullScanPipeline:
 
 class TestLearning:
     def test_baseline_created(self, scanner, http_server):
-        scanner.scan("127.0.0.1", scan_type="quick", ports=[18899])
+        scanner.scan("127.0.0.1", scan_type="quick", ports=[http_server.server_port])
         baselines = scanner.get_baselines()
         assert len(baselines) >= 1
         assert baselines[0]["host_ip"] == "127.0.0.1"
 
     def test_findings_persisted(self, scanner, http_server):
-        scanner.scan("127.0.0.1", scan_type="quick", ports=[18899])
+        scanner.scan("127.0.0.1", scan_type="quick", ports=[http_server.server_port])
         findings = scanner.get_all_findings()
         assert len(findings) > 0
 
@@ -298,7 +332,7 @@ class TestLearning:
 class TestRemediationInit:
     def test_init_defaults(self, remediator):
         assert remediator.default_mode == RemediationMode.PREVIEW
-        assert remediator.allow_execute is True
+        assert remediator.allow_execute is False
 
     def test_status(self, remediator):
         status = remediator.get_status()
@@ -434,7 +468,7 @@ class TestApproval:
 class TestEndToEnd:
     def test_scan_then_remediate(self, scanner, remediator, http_server):
         """Full pipeline: scan → findings → remediation plan"""
-        report = scanner.scan("127.0.0.1", scan_type="quick", ports=[18899])
+        report = scanner.scan("127.0.0.1", scan_type="quick", ports=[http_server.server_port])
         assert report.total_findings > 0
 
         # Get findings as dicts
