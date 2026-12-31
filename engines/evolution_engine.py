@@ -725,29 +725,14 @@ class EvolutionEngine:
         return learned
 
     def learn_from_remediation(self, plan_result: Dict[str, Any]) -> Dict[str, Any]:
-        """Learn which remediation strategies work."""
-        learned = {"playbook_improvements": 0}
+        """Record disposition counts only; command exit is not a verified mitigation."""
+        # A verified-mitigation admission contract is not connected. Do not
+        # learn a successful defensive playbook from a command-exit receipt,
+        # held manual action, failed command, or caller-supplied success claim.
+        actions = plan_result.get("actions", []) if isinstance(plan_result, dict) else []
+        actions = actions if isinstance(actions, list) else []
+        return {"playbook_improvements": 0, "unverified_actions": len(actions)}
 
-        actions = plan_result.get("actions", [])
-        for action in actions:
-            success = action.get("status") == "completed"
-            self._record_pattern(
-                pattern_id=f"fix:{action.get('category', '')}:{action.get('title', '')[:30]}",
-                learning_type=LearningType.REMEDIATION,
-                source="auto_remediation",
-                data={
-                    "category": action.get("category"),
-                    "title": action.get("title"),
-                    "commands": action.get("commands", []),
-                    "success": success,
-                    "risk_level": action.get("risk_level"),
-                    "execution_time": action.get("execution_time"),
-                },
-            )
-            if success:
-                learned["playbook_improvements"] += 1
-
-        return learned
 
     def _record_pattern(self, pattern_id: str, learning_type: LearningType,
                         source: str, data: Dict[str, Any]):
@@ -1351,6 +1336,14 @@ class EvolutionEngine:
         report["completed_at"] = datetime.now(timezone.utc).isoformat()
         report["duration_seconds"] = round(elapsed, 2)
         report["status"] = "completed"
+        execution = report["phases"].get("execution")
+        report["remediation_status"] = (
+            execution.get("status", "unverified") if isinstance(execution, dict)
+            else "not_executed"
+        )
+        report["mitigation_verified"] = False
+        if isinstance(execution, dict) and report["remediation_status"] != "completed":
+            report["status"] = "partial"
 
         # Risk assessment
         risk = report["phases"]["scan"].get("overall_risk", 0)

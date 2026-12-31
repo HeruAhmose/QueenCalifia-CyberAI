@@ -1999,25 +1999,41 @@ def create_security_api(
             )
             return jsonify({"success": False, "error": exec_result["error"], "data": exec_result}), 400
 
-        actions_applied = []
-        for a in exec_result.get("actions") or []:
-            if isinstance(a, dict) and a.get("status") == "completed" and a.get("title"):
-                actions_applied.append(a["title"])
+        # Command execution receipts are not independent mitigation proof.
+        actions_executed = []
+        for action in exec_result.get("actions") or []:
+            if not isinstance(action, dict):
+                continue
+            attempted = action.get("commands_attempted")
+            succeeded = action.get("commands_succeeded")
+            if (action.get("status") == "completed" and type(attempted) is int
+                    and type(succeeded) is int and attempted > 0 and attempted == succeeded
+                    and action.get("title")):
+                actions_executed.append(action["title"])
 
+        execution_complete = (
+            exec_result.get("status") == "completed"
+            and bool(exec_result.get("actions"))
+            and len(actions_executed) == len(exec_result["actions"])
+        )
         audit.log(
             "remediation_execute",
             _safe_remote_addr(),
             g.user_role,
             200,
-            details={"plan_id": plan_id, "actions": len(actions_applied)},
+            details={"plan_id": plan_id, "commands_completed_actions": len(actions_executed),
+                     "plan_status": exec_result.get("status"), "mitigation_verified": False},
         )
         return jsonify(
             {
-                "success": True,
+                "success": execution_complete,  # command completion only, not mitigation proof
+                "receipt_returned": True,
                 "data": {
                     "plan_id": plan_id,
-                    "actions_applied": actions_applied,
-                    "actions_executed": actions_applied,
+                    "actions_applied": [],
+                    "actions_executed": actions_executed,
+                    "execution_completed": execution_complete,
+                    "mitigation_verified": False,
                     "plan": exec_result,
                 },
             }

@@ -1,3 +1,20 @@
+// An execution receipt can confirm a command exited, never that the finding was mitigated.
+export function summarizeRemediationExecution(receipt) {
+  const plan = receipt?.phases?.execution || receipt?.plan || null;
+  const actions = Array.isArray(plan?.actions) ? plan.actions : [];
+  const completed = actions.filter((a) =>
+    a?.status === "completed" && Number.isInteger(a.commands_attempted) &&
+    a.commands_attempted > 0 && Number.isInteger(a.commands_succeeded) &&
+    a.commands_attempted === a.commands_succeeded
+  );
+  const held = actions.filter((a) => a?.status === "held").length;
+  const failed = actions.filter((a) => a?.status === "failed").length;
+  const unverified = actions.length - completed.length - held - failed;
+  const commandComplete = actions.length > 0 && completed.length === actions.length && plan?.status === "completed";
+  return { completed: completed.length, held, failed, unverified, commandComplete, mitigationVerified: false,
+    titles: completed.map((a) => a.title || a.action_id || "Unnamed action") };
+}
+
 /**
  * Normalize remediation API payloads (vuln engine vs AutoRemediation) for dashboard UI.
  * @param {object|null} plan

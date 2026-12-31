@@ -177,7 +177,8 @@ class TestSelfLearning:
             ],
         }
         result = engine.learn_from_remediation(plan_result)
-        assert result["playbook_improvements"] == 1  # Only the successful one
+        assert result["playbook_improvements"] == 0  # Command exit is not independent mitigation proof.
+        assert result["unverified_actions"] == 2
 
     def test_persisted_state_reloads_after_restart(self):
         db = os.path.join(tempfile.gettempdir(), f"qc_evo_reload_{uuid.uuid4().hex[:8]}.db")

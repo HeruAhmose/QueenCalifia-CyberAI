@@ -17,6 +17,16 @@ on:
       - "engines/runtime_state.py"
       - "tests/test_startup_authority.py"
       - "tests/conftest.py"
+      - "engines/auto_remediation.py"
+      - "engines/evolution_engine.py"
+      - "tests/test_remediation_receipt_inert.py"
+      - "tests/test_remediation_ui_inert.mjs"
+      - "tests/test_live_scanner.py"
+      - "tests/test_backend_realism_persistence.py"
+      - "tests/test_security_engine_postgres_state.py"
+      - "tests/test_evolution_engine.py"
+      - "frontend/src/utils/qcNormalize.js"
+      - "frontend/src/QueenCalifia_Unified_Command_Dashboard.jsx"
 
 permissions:
   contents: read
@@ -34,3 +44,9 @@ jobs:
           python-version: "3.12"
       - name: Execute isolated startup decision and wiring fixtures
         run: python -I -B tests/test_startup_authority.py
+
+      - name: Execute isolated remediation receipt and fixture guards
+        run: python -I -B tests/test_remediation_receipt_inert.py
+
+      - name: Verify isolated dashboard remediation receipt projection
+        run: node tests/test_remediation_ui_inert.mjs
