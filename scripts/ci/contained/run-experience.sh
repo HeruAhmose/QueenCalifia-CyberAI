@@ -29,12 +29,20 @@ docker logs "$name" | tee "$RUNNER_TEMP/qc-experience-isolation.log"
 grep -q '^NATIVE_ISOLATION_CANARY=PASS ' "$RUNNER_TEMP/qc-experience-isolation.log"
 docker exec "$name" bash /qc-src/scripts/ci/run_contained_experience.sh | tee "$RUNNER_TEMP/qc-contained-experience.log"
 grep -q '^QC_CONTAINED_EXPERIENCE_PASS' "$RUNNER_TEMP/qc-contained-experience.log"
-docker cp "$name:/tmp/qc-experience/frontend/qc-experience-audit.json" frontend/qc-experience-audit.json
+# docker cp cannot reliably see tmpfs-backed files. Stream the exact
+# known artifacts while the contained fixture remains alive; no bind mounts.
+docker exec "$name" cat /tmp/qc-experience/frontend/qc-experience-audit.json > frontend/qc-experience-audit.json
+expected="$(docker exec "$name" sha256sum /tmp/qc-experience/frontend/qc-experience-audit.json | cut -d' ' -f1)"
+test "$(sha256sum frontend/qc-experience-audit.json | cut -d' ' -f1)" = "$expected"
+python -c 'import json; assert json.load(open("frontend/qc-experience-audit.json"))["failures"] == 0' 
 mapfile -t paths < <(docker exec "$name" find /tmp/qc-experience/frontend -maxdepth 1 -type f -name 'qc-sovereign-*.png' -printf '%f\n')
 test "${#paths[@]}" -gt 0
 for path in "${paths[@]}"; do
   [[ "$path" =~ ^qc-sovereign-[A-Za-z0-9_-]+\.png$ ]]
-  docker cp "$name:/tmp/qc-experience/frontend/$path" "frontend/$path"
+  docker exec "$name" cat "/tmp/qc-experience/frontend/$path" > "frontend/$path"
+  expected="$(docker exec "$name" sha256sum "/tmp/qc-experience/frontend/$path" | cut -d' ' -f1)"
+  test "$(sha256sum "frontend/$path" | cut -d' ' -f1)" = "$expected"
+  python -c 'import sys; assert open(sys.argv[1],"rb").read(8)==b"\x89PNG\r\n\x1a\n"' "frontend/$path"
 done
 cleanup
 trap - EXIT
