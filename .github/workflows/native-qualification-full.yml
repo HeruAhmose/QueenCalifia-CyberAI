@@ -1,0 +1,55 @@
+name: native-qualification-full
+on:
+  push:
+    branches: [fix/optional-startup-authority-20261230]
+    paths:
+      - ".github/workflows/native-qualification-full.yml"
+      - "scripts/ci/run_native_qualification_full.sh"
+      - "scripts/ci/qc_native_full_guard.py"
+permissions:
+  contents: read
+jobs:
+  isolated-full-backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build exact isolated test image
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/qc-full-context"
+          git archive HEAD | tar -xf - -C "$RUNNER_TEMP/qc-full-context"
+          grep -vxF 'tests/' "$RUNNER_TEMP/qc-full-context/.dockerignore" > "$RUNNER_TEMP/qc-full-context/scripts/ci/native_qualification_backend.Dockerfile.dockerignore"
+          docker build --file "$RUNNER_TEMP/qc-full-context/scripts/ci/native_qualification_backend.Dockerfile"             --tag "qc-native-full:$GITHUB_SHA" "$RUNNER_TEMP/qc-full-context"
+      - name: Prove isolation and run unfiltered contained backend suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="qc-native-full-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          image="$(docker image inspect "qc-native-full:$GITHUB_SHA" --format '{{.Id}}')"
+          docker create --name "$name" --network none --read-only --user 65532:65532             --cap-drop ALL --security-opt no-new-privileges --memory 5g --pids-limit 512             --tmpfs /tmp:rw,nosuid,nodev,size=3g --env HOME=/tmp             "$image" bash /qc-src/scripts/ci/run_native_qualification_full.sh >/dev/null
+          docker inspect "$name" > "$RUNNER_TEMP/qc-full-inspect.json"
+          python - <<'PY'
+          import os,json
+          x=json.load(open(os.environ['RUNNER_TEMP']+'/qc-full-inspect.json'))[0];h=x['HostConfig']
+          assert h['NetworkMode']=='none' and h['ReadonlyRootfs'] and not h['Privileged']
+          assert x['Config']['User']=='65532:65532' and 'ALL' in h['CapDrop']
+          assert any(s.startswith('no-new-privileges') for s in h['SecurityOpt'])
+          assert not h.get('Binds') and not h.get('PortBindings') and not h.get('Devices')
+          assert all(m.get('Type')=='tmpfs' and m.get('Destination')=='/tmp' for m in x.get('Mounts',[]))
+          print('QC_NATIVE_FULL_CONTAINER_BOUNDARY=PASS')
+          PY
+          docker start -a "$name" | tee "$RUNNER_TEMP/qc-native-full.log"
+          test "$(docker inspect "$name" --format '{{.State.ExitCode}}')" = 0
+          grep -q '^QC_NATIVE_FULL_SUITE_PASS' "$RUNNER_TEMP/qc-native-full.log"
+          grep -q 'QC_NATIVE_TEST_GUARD_DENIED_COUNT=0' "$RUNNER_TEMP/qc-native-full.log"
+          cleanup
+          trap - EXIT
+          ! docker container inspect "$name" >/dev/null 2>&1
+          echo 'QC_NATIVE_FULL_CLEANUP=PASS'
