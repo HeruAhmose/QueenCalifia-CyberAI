@@ -4,6 +4,7 @@ import qc_native_full_guard as guard
 from qc_native_pytest_guard import DENIED
 ROOT = pathlib.Path.cwd()
 assert ROOT == pathlib.Path("/tmp/qc-run")
+sys.path.insert(0,str(ROOT))
 assert len(sys.argv) == 2 and sys.argv[1] in ("seed", "verify")
 mode = sys.argv[1]
 os.environ["QC_NATIVE_SCOPE"] = "backup"
