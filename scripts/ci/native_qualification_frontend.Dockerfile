@@ -4,6 +4,8 @@ COPY frontend/package*.json ./
 RUN npm ci
 COPY frontend/ ./
 COPY tests/test_remediation_ui_inert.mjs /qc-src/tests/test_remediation_ui_inert.mjs
+COPY tests/test_sovereignty*.py /qc-src/tests/
+COPY sovereignty/ /qc-src/sovereignty/
 COPY scripts/ci/verify_native_frontend.mjs /qc-src/scripts/ci/verify_native_frontend.mjs
 COPY scripts/ci/verify_native_pages_static.sh /qc-src/scripts/ci/verify_native_pages_static.sh
 ENV VITE_SAME_ORIGIN_API=1 VITE_API_URL="" VITE_QC_API_URL=""

@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 python -I -B /qc-src/scripts/ci/check_native_isolation_canary.py
+[[ "${2:-}" =~ ^[0-9a-f]{40}$ ]]
+export QC_CI_SOURCE_COMMIT="$2"
 mkdir -p /tmp/qc-run /tmp/qc-home
 cp -a --no-preserve=ownership /qc-src/. /tmp/qc-run/
 cd /tmp/qc-run
