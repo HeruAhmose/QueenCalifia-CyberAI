@@ -39,6 +39,8 @@ require(
     "cloudflare/cloudflared:2026.7.3",
     "container_name: queen-califia-api",
     "container_name: queen-califia-worker",
+    'profiles: ["qualified-worker"]',
+    'QC_EDGE_API_ONLY: "1"',
     "container_name: queen-califia-valkey",
     "container_name: queen-califia-cloudflared",
     "QC_EDGE_RUNTIME_GATE: \"1\"",
@@ -93,7 +95,7 @@ require(
     "USER 10001:10001",
     "scripts/edge/container-entrypoint.sh",
 )
-require(ENTRYPOINT.read_text(encoding="utf-8"), "SOVEREIGN_EDGE_RUNTIME_AUTHORIZED", "validate-runtime-env.py", "exit 78")
+require(ENTRYPOINT.read_text(encoding="utf-8"), "SOVEREIGN_EDGE_RUNTIME_AUTHORIZED", "check-runtime-marker.py", "validate-runtime-env.py", "exit 78")
 require(
     VALIDATOR.read_text(encoding="utf-8"),
     "-pooler.",
@@ -127,6 +129,9 @@ require(
     VERIFY_RUNTIME.read_text(encoding="utf-8"),
     "--preauth",
     "--authorized",
+    "--absent",
+    "full-worker authorized verification held",
+    "check-runtime-marker.py",
     "-h 127.0.0.1 -p 6379",
     "plaintext Valkey unexpectedly accepted a request",
     "docker exec -i queen-califia-api python -",
@@ -141,12 +146,22 @@ require(
     "boot ID did not change",
     "qc:edge:reboot-proof",
     "Valkey AOF reboot persistence failed",
+    "check-runtime-marker.py",
+    "activate-runtime.sh",
+    "backend_only_transport",
 )
 require(
     WATCHDOG.read_text(encoding="utf-8"),
     "authorization gate closed; no runtime recovery attempted",
+    "check-runtime-marker.py",
+    "marker_authorized",
     "never creates, edits, or repairs the authorization marker",
-    "for service in worker frontend caddy cloudflared",
+    "for service in frontend caddy",
+    "http://caddy:8080/healthz",
+    "no_published_ports",
+    "up -d --no-deps cloudflared",
+    "worker_held",
+    "contained backend receipt required",
     'container="queen-califia-${service}"',
 )
 require(WATCHDOG_SERVICE.read_text(encoding="utf-8"), "NoNewPrivileges=true", "ProtectSystem=strict", "/run/docker.sock")
@@ -218,7 +233,7 @@ prior_host = {
 if host.get("prior_final_host_evidence") != [prior_host]:
     raise SystemExit("historical physical-host evidence must remain preserved")
 if host.get("api_replicas") != 1 or host.get("worker_replicas") != 1:
-    raise SystemExit("Sovereign Edge must keep exactly one API and one worker")
+    raise SystemExit("Recorded historical one-API/one-worker plan must remain unchanged; it is not runtime authority")
 
 ingress = state.get("ingress", {})
 if ingress.get("provider") != "cloudflare-tunnel" or ingress.get("outbound_only") is not True:

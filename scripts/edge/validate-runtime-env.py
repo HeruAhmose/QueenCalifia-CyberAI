@@ -18,12 +18,23 @@ def require_query(query: dict[str, list[str]], key: str, value: str) -> None:
 def main() -> None:
     if os.environ.get("QC_PRODUCTION") != "1":
         fail("QC_PRODUCTION must be 1")
-    if os.environ.get("QC_USE_CELERY") != "1" or os.environ.get("QC_REQUIRE_REDIS") != "1":
-        fail("Celery and Redis-compatible queue authority are required")
-
     role = os.environ.get("QC_SERVICE_ROLE")
     if role not in {"api", "worker"}:
         fail("QC_SERVICE_ROLE must be api or worker")
+    # Merely opting into a Compose profile or presenting the generic runtime
+    # marker cannot qualify a worker. A trusted capability-specific authority
+    # is not connected in this release; do not start its process.
+    if role == "worker":
+        fail("worker qualification authority is not connected")
+    required_api_settings = {
+        "QC_EDGE_API_ONLY": "1", "QC_USE_CELERY": "0",
+        "QC_ALLOW_LOCAL_SCAN_FALLBACK": "0", "QC_REQUIRE_REDIS": "1",
+        "QC_AUTONOMY_ENABLED": "0", "QC_AUTO_LEARNING_ENABLED": "0",
+        "QC_DENY_PUBLIC_TARGETS": "1", "QC_SCAN_ALLOWLIST": "",
+    }
+    for name, expected in required_api_settings.items():
+        if os.environ.get(name) != expected:
+            fail(f"contained backend profile requires {name}={expected}")
 
     db_url = os.environ.get("QC_DATABASE_URL") or os.environ.get("DATABASE_URL") or ""
     parsed_db = urlparse(db_url)

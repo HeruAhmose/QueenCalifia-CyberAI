@@ -94,7 +94,7 @@ class GuestCrashPolicy(unittest.TestCase):
             env = {"PATH": os.environ["PATH"], "HOME": str(root),
                    "CF_TUNNEL_TOKEN": "synthetic-not-a-token"}
             raw = subprocess.check_output(["docker", "compose", "--project-directory",
-                str(edge), "-f", str(source), "config", "--format", "json"],
+                str(edge), "-f", str(source), "--profile", "*", "config", "--format", "json"],
                 env=env, cwd=edge, timeout=30)
             obj = json.loads(raw)
             print("Normalized core fields:", {n: v.get("ulimits", {}).get("core")

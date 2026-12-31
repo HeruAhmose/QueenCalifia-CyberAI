@@ -8,12 +8,14 @@ case "$ACTION" in
 esac
 
 ROOT="${QC_EDGE_STATE_ROOT:-/srv/queen-califia}"
+REPO_ROOT="${QC_EDGE_REPO_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)}"
+MARKER_CHECK="$REPO_ROOT/scripts/edge/check-runtime-marker.py"
 ENV_FILE="${QC_EDGE_ENV_FILE:-.env.edge}"
 COMPOSE_FILE="${QC_EDGE_COMPOSE_FILE:-deploy/edge/docker-compose.edge.yml}"
 CHALLENGE="$ROOT/evidence/reboot-challenge.json"
 GATE="$ROOT/app/cutover/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED"
 [[ -f "$ENV_FILE" ]] || { echo "missing $ENV_FILE" >&2; exit 2; }
-[[ -f "$GATE" && "$(tr -d '\r\n' < "$GATE")" == "AUTHORIZED" ]] || { echo "reboot persistence proof requires an already-authorized runtime" >&2; exit 3; }
+python3 "$MARKER_CHECK" --authorized "$GATE" || { echo "reboot persistence proof requires an already-authorized runtime" >&2; exit 3; }
 set -a
 # shellcheck disable=SC1090
 . "$ENV_FILE"
@@ -50,7 +52,11 @@ PY
 fi
 
 [[ -f "$CHALLENGE" ]] || { echo "missing reboot challenge; run prepare before reboot" >&2; exit 4; }
-"${compose[@]}" up -d
+# The transport runtime may already have recovered via systemd. If it has
+# not, always use contained activation ordering, never a bare Compose start.
+if ! "$REPO_ROOT/scripts/edge/activate-runtime.sh" status >/dev/null 2>&1; then
+  "$REPO_ROOT/scripts/edge/activate-runtime.sh" start
+fi
 for _ in $(seq 1 45); do
   [[ "$(docker inspect -f '{{.State.Health.Status}}' queen-califia-valkey 2>/dev/null || true)" == "healthy" ]] && break
   sleep 2
@@ -82,6 +88,8 @@ record.update({
     "valkey_aof_value_persisted": True,
     "api_healthy_after_reboot": True,
     "cloudflared_running_after_reboot": True,
+    "scope": "backend_only_transport",
+    "product_qualified": False,
 })
 path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
 path.chmod(0o600)

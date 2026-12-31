@@ -17,22 +17,32 @@ import logging
 import os
 import sys
 
+from core.backend_only_profile import edge_api_only_profile
+
+# Refuse malformed restricted startup before importing application modules.
+_EDGE_ONLY_BOOT = edge_api_only_profile()
+if (not _EDGE_ONLY_BOOT and os.environ.get("QC_PRODUCTION", "0").strip() == "1"
+        and os.environ.get("QC_USE_CELERY", "0").strip() != "1"):
+    raise RuntimeError("QC_PRODUCTION=1 requires QC_USE_CELERY=1 for vulnerability scan jobs")
+
 from api.gateway import create_security_api, SecurityConfig
 from core.cors_boundary import CorsOriginBoundaryMiddleware
 from core.database import database_backend
 from core.externalized_artifacts import PostgresAPIKeyStore, PostgresAuditLog
 from core.logging_setup import configure_logging
-from core.tamerian_mesh import TamerianSecurityMesh
-from engines.advanced_telemetry import AdvancedTelemetry
-from engines.externalized_scanners import build_live_scanner, build_vulnerability_engine
-from engines.runtime_state import (
-    build_auto_remediation,
-    build_evolution_engine,
-    build_incident_response_orchestrator,
-    build_threat_intel_engine,
-)
-from engines.zero_day_predictor import ZeroDayPredictor
 
+# Ordinary startup retains its original constructor names/import path.
+if not _EDGE_ONLY_BOOT:
+    from core.tamerian_mesh import TamerianSecurityMesh
+    from engines.advanced_telemetry import AdvancedTelemetry
+    from engines.externalized_scanners import build_live_scanner, build_vulnerability_engine
+    from engines.runtime_state import (
+        build_auto_remediation,
+        build_evolution_engine,
+        build_incident_response_orchestrator,
+        build_threat_intel_engine,
+    )
+    from engines.zero_day_predictor import ZeroDayPredictor
 configure_logging()
 logger = logging.getLogger("queencalifia")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -53,12 +63,14 @@ def _parse_origins(origins_str: str) -> list[str]:
     return [o.strip() for o in origins_str.split(",") if o.strip()]
 
 
-def _install_gateway_external_state_factories() -> None:
+def _install_gateway_external_state_factories(*, edge_api_only: bool = False) -> None:
     """Replace legacy gateway constructors only when shared authority is active."""
     import api.gateway as gateway_module
-    import engines.live_scanner as live_scanner_module
+    if not edge_api_only:
+        import engines.live_scanner as live_scanner_module
+        from engines.externalized_scanners import build_live_scanner
 
-    live_scanner_module.LiveScanner = build_live_scanner  # type: ignore[assignment]
+        live_scanner_module.LiveScanner = build_live_scanner  # type: ignore[assignment]
     if database_backend() == "postgresql":
         gateway_module.APIKeyStore = PostgresAPIKeyStore  # type: ignore[assignment]
         gateway_module.AuditLog = PostgresAuditLog  # type: ignore[assignment]
@@ -66,6 +78,40 @@ def _install_gateway_external_state_factories() -> None:
 
 def build_system(no_auth: bool, origins: str) -> dict:
     """Assemble passive request services; optional background work stays closed."""
+    # Fast ordinary path keeps the established build_system contract. Both
+    # malformed nonzero flags and exact edge mode use the strict validator.
+    edge_api_only = (
+        edge_api_only_profile()
+        if (os.environ.get("QC_EDGE_API_ONLY", "0") != "0"
+            or os.environ.get("QC_EDGE_RUNTIME_GATE", "0") != "0")
+        else False
+    )
+    if edge_api_only:
+        if no_auth or database_backend() != "postgresql":
+            raise RuntimeError("contained backend requires PostgreSQL and authentication")
+        _install_gateway_external_state_factories(edge_api_only=True)
+        api_config = SecurityConfig(
+            require_api_key=True,
+            allowed_origins=_parse_origins(origins),
+            rate_limit_requests_per_minute=int(os.environ.get("QC_RATE_LIMIT", 120)),
+            enforce_https=os.environ.get("QC_ENFORCE_HTTPS", "0") == "1",
+        )
+        # Register the real gateway inventory with zero optional engine
+        # objects. Its immutable profile denies every product handler.
+        app = create_security_api(
+            security_mesh=None, vuln_engine=None,
+            incident_orchestrator=None, config=api_config,
+        )
+        app.wsgi_app = CorsOriginBoundaryMiddleware(
+            app.wsgi_app, configured_origins=origins, production=True
+        )
+        return {
+            "app": app, "security_mesh": None, "vuln_engine": None,
+            "incident_orchestrator": None, "remediator": None,
+            "evolution_engine": None, "zero_day_predictor": None,
+            "advanced_telemetry": None, "threat_intel": None,
+        }
+
     mesh_config = {
         "detection_threads": int(os.environ.get("QC_DETECTION_THREADS", 8)),
         "conn_burst_threshold": int(os.environ.get("QC_CONN_BURST", 100)),

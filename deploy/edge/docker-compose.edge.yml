@@ -34,7 +34,11 @@ services:
     environment:
       QC_SERVICE_ROLE: api
       QC_PRODUCTION: "1"
-      QC_USE_CELERY: "1"
+      QC_USE_CELERY: "0"
+      QC_EDGE_API_ONLY: "1"
+      QC_ALLOW_LOCAL_SCAN_FALLBACK: "0"
+      QC_AUTONOMY_ENABLED: "0"
+      QC_AUTO_LEARNING_ENABLED: "0"
       QC_REQUIRE_REDIS: "1"
       QC_EDGE_RUNTIME_GATE: "1"
       QC_EDGE_RUNTIME_GATE_FILE: /var/lib/queen-califia/cutover/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED
@@ -47,8 +51,8 @@ services:
       QC_AUDIT_LOG_FILE: /var/lib/queen-califia/legacy/audit.log.jsonl
       QC_SPKI_LOG_FILE: /var/lib/queen-califia/legacy/spki.jsonl
       QC_MEMORY_BACKUP_DIR: /var/lib/queen-califia/legacy/memory-backups
-      QC_DENY_PUBLIC_TARGETS: ${QC_DENY_PUBLIC_TARGETS:-1}
-      QC_SCAN_ALLOWLIST: ${QC_SCAN_ALLOWLIST:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8}
+      QC_DENY_PUBLIC_TARGETS: "1"
+      QC_SCAN_ALLOWLIST: ""
     volumes:
       - ${QC_EDGE_STATE_ROOT:-/srv/queen-califia}/app:/var/lib/queen-califia
       - ${QC_EDGE_STATE_ROOT:-/srv/queen-califia}/pki/valkey:/run/valkey-pki:ro
@@ -69,6 +73,7 @@ services:
       core:
         soft: 0
         hard: 0
+    profiles: ["qualified-worker"]
     container_name: queen-califia-worker
     build:
       context: ../..
@@ -89,8 +94,8 @@ services:
       QC_REDIS_URL: rediss://valkey:6379/0?ssl_cert_reqs=required&ssl_ca_certs=/run/valkey-pki/ca.crt&ssl_certfile=/run/valkey-pki/worker.crt&ssl_keyfile=/run/valkey-pki/worker.key
       QC_CELERY_BROKER_URL: rediss://valkey:6379/0?ssl_cert_reqs=required&ssl_ca_certs=/run/valkey-pki/ca.crt&ssl_certfile=/run/valkey-pki/worker.crt&ssl_keyfile=/run/valkey-pki/worker.key
       QC_CELERY_RESULT_BACKEND: rediss://valkey:6379/0?ssl_cert_reqs=required&ssl_ca_certs=/run/valkey-pki/ca.crt&ssl_certfile=/run/valkey-pki/worker.crt&ssl_keyfile=/run/valkey-pki/worker.key
-      QC_DENY_PUBLIC_TARGETS: ${QC_DENY_PUBLIC_TARGETS:-1}
-      QC_SCAN_ALLOWLIST: ${QC_SCAN_ALLOWLIST:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8}
+      QC_DENY_PUBLIC_TARGETS: "1"
+      QC_SCAN_ALLOWLIST: ""
     volumes:
       - ${QC_EDGE_STATE_ROOT:-/srv/queen-califia}/app:/var/lib/queen-califia:ro
       - ${QC_EDGE_STATE_ROOT:-/srv/queen-califia}/pki/valkey:/run/valkey-pki:ro
@@ -98,7 +103,7 @@ services:
     depends_on:
       valkey:
         condition: service_healthy
-    restart: unless-stopped
+    restart: "no"
 
   frontend:
     ulimits:

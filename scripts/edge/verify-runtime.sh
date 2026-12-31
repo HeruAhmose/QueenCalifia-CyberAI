@@ -9,14 +9,33 @@ case "$MODE" in
 esac
 
 ROOT="${QC_EDGE_STATE_ROOT:-/srv/queen-califia}"
+REPO_ROOT="${QC_EDGE_REPO_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)}"
+MARKER_CHECK="$REPO_ROOT/scripts/edge/check-runtime-marker.py"
 ENV_FILE="${QC_EDGE_ENV_FILE:-.env.edge}"
 COMPOSE_FILE="${QC_EDGE_COMPOSE_FILE:-deploy/edge/docker-compose.edge.yml}"
 gate="$ROOT/app/cutover/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED"
 
+# A failed absence observation always denies. The second check classifies the
+# diagnostic only; it never re-opens a proof after the first check failed.
+require_preauth_absence() {
+  local authorized_message="$1" invalid_message="$2"
+  python3 "$MARKER_CHECK" --absent "$gate" && return 0
+  if python3 "$MARKER_CHECK" --authorized "$gate"; then
+    echo "$authorized_message" >&2
+  else
+    echo "$invalid_message" >&2
+  fi
+  exit 6
+}
+
 if [[ "$MODE" == "--preauth" ]]; then
-  [[ ! -e "$gate" ]] || { echo "preauthorization proof refused: runtime authorization marker already exists" >&2; exit 6; }
+  require_preauth_absence "preauthorization proof refused: runtime authorization marker already exists" "preauthorization proof refused: marker present, malformed, inaccessible, or path invalid"
 else
-  [[ -f "$gate" && "$(tr -d '\r\n' < "$gate")" == "AUTHORIZED" ]] || { echo "runtime authorization marker missing/invalid" >&2; exit 6; }
+  python3 "$MARKER_CHECK" --authorized "$gate" || { echo "runtime authorization marker missing/invalid" >&2; exit 6; }
+  # This source release holds workers and product execution. Preserve the
+  # historical procedure for a future independently qualified revision only.
+  echo "full-worker authorized verification held; generic marker is transport-only" >&2
+  exit 78
 fi
 
 [[ -f "$ENV_FILE" ]] || { echo "missing $ENV_FILE" >&2; exit 2; }
@@ -79,7 +98,7 @@ if [[ "$MODE" == "--preauth" ]]; then
       exit 6
     }
   done
-  [[ ! -e "$gate" ]] || { echo "preauthorization proof invalidated: runtime authorization marker appeared during proof" >&2; exit 6; }
+  require_preauth_absence "preauthorization proof invalidated: runtime authorization marker appeared during proof" "preauthorization proof invalidated: marker malformed, inaccessible, or path changed during proof"
 else
   "${compose[@]}" up -d --build
   for _ in $(seq 1 45); do
@@ -122,13 +141,13 @@ print("no Sovereign Edge container publishes a host port")
 PY
 
 if [[ "$MODE" == "--preauth" ]]; then
-  [[ ! -e "$gate" ]] || { echo "preauthorization evidence refused: runtime authorization marker appeared before evidence write" >&2; exit 6; }
+  require_preauth_absence "preauthorization evidence refused: runtime authorization marker appeared before evidence write" "preauthorization evidence refused: marker malformed, inaccessible, or path invalid before evidence write"
 fi
 
 mkdir -p "$ROOT/evidence"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 evidence="$ROOT/evidence/runtime-${stamp}.json"
-MODE="$MODE" EVIDENCE="$evidence" ROOT="$ROOT" ENV_FILE="$ENV_FILE" COMPOSE_FILE="$COMPOSE_FILE" RENDERED_COMPOSE="$rendered_compose" python3 - <<'PY'
+MODE="$MODE" EVIDENCE="$evidence" ROOT="$ROOT" ENV_FILE="$ENV_FILE" COMPOSE_FILE="$COMPOSE_FILE" RENDERED_COMPOSE="$rendered_compose" REPO_ROOT="$REPO_ROOT" python3 - <<'PY'
 import datetime
 import hashlib
 import json
@@ -136,6 +155,10 @@ import os
 import pathlib
 import socket
 import subprocess
+import sys
+
+sys.path.insert(0, os.environ["REPO_ROOT"])
+from core.runtime_marker import ABSENT, AUTHORIZED, authorization_marker_status
 
 root = pathlib.Path(os.environ["ROOT"])
 pki = root / "pki" / "valkey"
@@ -189,6 +212,17 @@ cert_fingerprints = {
     for name in ("ca", "server", "health", "api", "worker")
 }
 mode = os.environ["MODE"]
+
+def require_evidence_marker_absent():
+    status = authorization_marker_status(gate)
+    if status != ABSENT:
+        if status == AUTHORIZED:
+            raise SystemExit("preauthorization evidence refused: runtime authorization marker appeared before evidence write")
+        raise SystemExit("preauthorization evidence refused: marker malformed, inaccessible, or path invalid before evidence write")
+
+if mode != "--preauth":
+    raise SystemExit("full-worker authorized verification held; generic marker is transport-only")
+require_evidence_marker_absent()
 record = {
     "schema": "queen-califia-sovereign-edge-runtime-evidence-v2",
     "mode": mode,
@@ -202,7 +236,7 @@ record = {
         "environment_file": str(pathlib.Path(os.environ["ENV_FILE"]).resolve()),
         "compose_file": str(pathlib.Path(os.environ["COMPOSE_FILE"]).resolve()),
     },
-    "authorization_marker_present": gate.exists(),
+    "authorization_marker_present": False,
     "compose_sha256": hashlib.sha256(compose).hexdigest(),
     "valkey_certificate_fingerprints_sha256": cert_fingerprints,
     "containers": containers,
@@ -222,6 +256,7 @@ record = {
 path = pathlib.Path(os.environ["EVIDENCE"])
 if path.exists():
     raise SystemExit(f"refusing to overwrite existing runtime evidence: {path}")
+require_evidence_marker_absent()
 path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 path.chmod(0o600)
 print(path)

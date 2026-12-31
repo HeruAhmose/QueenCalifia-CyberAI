@@ -7,7 +7,7 @@ REPO_ROOT="${QC_EDGE_REPO_ROOT:-/opt/queen-califia}"
 PREFIX="/QueenCalifia/SovereignEdge"
 
 case "$STATE" in
-  STARTING|READY|BLOCKED|FAILED|STOPPING|STOPPED|DEGRADED) ;;
+  STARTING|BACKEND_ONLY_READY|BLOCKED|FAILED|STOPPING|STOPPED|DEGRADED) ;;
   *)
     echo "invalid Queen Califia runtime state: $STATE" >&2
     exit 2

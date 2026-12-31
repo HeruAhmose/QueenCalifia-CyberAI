@@ -8,6 +8,7 @@ ENV_FILE="${QC_EDGE_ENV_FILE:-$REPO_ROOT/.env.edge}"
 COMPOSE_FILE="${QC_EDGE_COMPOSE_FILE:-$REPO_ROOT/deploy/edge/docker-compose.edge.yml}"
 AUTH_MARKER="$STATE_ROOT/app/cutover/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED"
 STATE_HELPER="$REPO_ROOT/scripts/edge/vbox-runtime-state.sh"
+MARKER_CHECK="$REPO_ROOT/scripts/edge/check-runtime-marker.py"
 
 [[ "${EUID}" -eq 0 ]] || { echo "Queen Califia runtime control must run as root/systemd." >&2; exit 1; }
 [[ -d "$REPO_ROOT" ]] || { echo "missing Queen Califia repository: $REPO_ROOT" >&2; exit 2; }
@@ -26,7 +27,16 @@ compose() {
   docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
 }
 
+require_authorization_marker() {
+  if ! python3 "$MARKER_CHECK" --authorized "$AUTH_MARKER"; then
+    signal_state BLOCKED "runtime authorization gate is closed"
+    echo "runtime authorization marker missing/invalid" >&2
+    return 78
+  fi
+}
+
 require_runtime_contract() {
+  require_authorization_marker || exit $?
   [[ -f "$ENV_FILE" ]] || {
     signal_state BLOCKED "missing .env.edge"
     echo "missing runtime environment: $ENV_FILE" >&2
@@ -37,11 +47,7 @@ require_runtime_contract() {
     echo "missing compose file: $COMPOSE_FILE" >&2
     exit 2
   }
-  [[ -f "$AUTH_MARKER" && "$(tr -d '\r\n' < "$AUTH_MARKER")" == "AUTHORIZED" ]] || {
-    signal_state BLOCKED "runtime authorization gate is closed"
-    echo "runtime authorization marker missing/invalid: $AUTH_MARKER" >&2
-    exit 78
-  }
+
 
   local rendered
   rendered="$(mktemp)"
@@ -72,18 +78,22 @@ wait_container_health() {
 }
 
 assert_no_published_ports() {
-  python3 - <<'PY'
+  python3 - "$@" <<'PY'
 import json
 import subprocess
+import sys
 
 names = [
     "queen-califia-valkey",
     "queen-califia-api",
-    "queen-califia-worker",
     "queen-califia-frontend",
     "queen-califia-caddy",
     "queen-califia-cloudflared",
 ]
+if sys.argv[1:] == ["private"]:
+    names.remove("queen-califia-cloudflared")
+elif sys.argv[1:]:
+    raise SystemExit("unknown port inspection scope")
 for name in names:
     result = subprocess.run(["docker", "inspect", name], capture_output=True, text=True)
     if result.returncode != 0:
@@ -97,12 +107,53 @@ print("QC_EDGE_HOST_PORTS=NONE")
 PY
 }
 
+assert_worker_held() {
+  # Distinguish Docker failure from an absent worker; never infer absence on error.
+  local ids info
+  ids="$(docker ps -aq --filter name=^/queen-califia-worker$)" || return 1
+  [[ -z "$ids" ]] && return 0
+  [[ "$(wc -l <<<"$ids")" -eq 1 ]] || return 1
+  info="$(docker inspect -f '{{.State.Status}} {{.HostConfig.RestartPolicy.Name}}' "$ids")" || return 1
+  [[ "$info" == "exited no" || "$info" == "created no" ]]
+}
+
+assert_contained_probes() {
+  docker exec -i queen-califia-api python - <<'PY'
+import json
+import urllib.request
+
+for url, scope in (
+    ("http://localhost:5000/healthz", "transport"),
+    ("http://localhost:5000/readyz", "backend_only_transport"),
+    ("http://caddy:8080/healthz", "transport"),
+):
+    with urllib.request.urlopen(url, timeout=5) as response:
+        obj = json.load(response)
+        if response.status != 200 or obj.get("scope") != scope or obj.get("product_qualified") is not False:
+            raise SystemExit(f"contained backend probe failed: {url}")
+        if scope == "backend_only_transport" and obj.get("ready") is not True:
+            raise SystemExit("transport dependency readiness failed")
+print("QC_EDGE_PRIVATE_HEALTH=PASS (transport only)")
+PY
+}
+
 start_runtime() {
-  signal_state STARTING "authorized runtime activation in progress"
   require_runtime_contract
+  signal_state STARTING "authorized runtime activation in progress"
 
   cd "$REPO_ROOT"
-  if ! compose up -d; then
+  local tunnel_running
+  tunnel_running="$(docker ps -q --filter name=^/queen-califia-cloudflared$)" || return 17
+  if [[ -n "$tunnel_running" ]]; then
+    signal_state FAILED "existing public connector must be isolated before contained activation"
+    return 17
+  fi
+  if ! assert_worker_held; then
+    signal_state FAILED "unqualified worker running or restart policy active"
+    return 17
+  fi
+  require_authorization_marker || return $?
+  if ! compose up -d valkey api frontend caddy; then
     signal_state FAILED "docker compose activation failed"
     return 10
   fi
@@ -119,7 +170,7 @@ start_runtime() {
     return 12
   fi
 
-  for name in queen-califia-worker queen-califia-frontend queen-califia-caddy queen-califia-cloudflared; do
+  for name in queen-califia-frontend queen-califia-caddy; do
     if ! wait_container_health "$name" 45 2; then
       docker logs --tail 100 "$name" >&2 || true
       signal_state FAILED "$name did not become ready"
@@ -127,43 +178,43 @@ start_runtime() {
     fi
   done
 
-  if ! docker exec -i queen-califia-api python - <<'PY'
-import urllib.request
-
-for url in (
-    "http://localhost:5000/healthz",
-    "http://localhost:5000/readyz",
-    "http://caddy:8080/healthz",
-):
-    with urllib.request.urlopen(url, timeout=5) as response:
-        if response.status != 200:
-            raise SystemExit(f"probe failed: {url} -> {response.status}")
-print("QC_EDGE_PRIVATE_HEALTH=PASS")
-PY
-  then
+  if ! assert_contained_probes; then
     signal_state FAILED "private API/readiness/Caddy probes failed"
     return 14
   fi
 
-  if ! docker exec queen-califia-worker celery -A celery_app.celery_app inspect ping --timeout=10 | grep -qi pong; then
-    signal_state FAILED "Celery worker ping failed"
+  if ! assert_worker_held; then
+    signal_state FAILED "unqualified worker not held"
     return 15
   fi
 
-  if ! assert_no_published_ports; then
-    signal_state FAILED "host-port isolation verification failed"
+  if ! assert_no_published_ports private; then
+    signal_state FAILED "private host-port isolation verification failed"
+    return 16
+  fi
+  # Only expose ingress after the contained API responses and worker hold pass.
+  require_authorization_marker || return $?
+  if ! compose up -d --no-deps cloudflared || ! wait_container_health queen-califia-cloudflared 45 2; then
+    compose stop cloudflared || true
+    signal_state FAILED "connector did not become ready; stop requested"
+    return 18
+  fi
+
+  if ! assert_no_published_ports || ! assert_worker_held; then
+    compose stop cloudflared || true
+    signal_state FAILED "host-port isolation or worker hold failed; connector stop requested"
     return 16
   fi
 
-  signal_state READY "authorized runtime healthy"
-  echo "QUEEN_CALIFIA=READY"
+  signal_state BACKEND_ONLY_READY "transport probes passed; product capabilities held"
+  echo "QUEEN_CALIFIA=BACKEND_ONLY_READY"
 }
 
 stop_runtime() {
   signal_state STOPPING "runtime stop requested"
   if [[ -f "$ENV_FILE" && -f "$COMPOSE_FILE" ]]; then
     cd "$REPO_ROOT"
-    compose stop cloudflared caddy frontend worker api valkey || {
+    compose --profile qualified-worker stop cloudflared caddy frontend worker api valkey || {
       signal_state FAILED "runtime stop failed"
       return 20
     }
@@ -173,20 +224,23 @@ stop_runtime() {
 }
 
 status_runtime() {
-  if [[ ! -f "$AUTH_MARKER" || "$(tr -d '\r\n' < "$AUTH_MARKER" 2>/dev/null || true)" != "AUTHORIZED" ]]; then
-    signal_state BLOCKED "runtime authorization gate is closed"
-    return 78
-  fi
+  require_authorization_marker || return $?
 
-  local api=""
-  local tunnel=""
-  api="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' queen-califia-api 2>/dev/null || true)"
-  tunnel="$(docker inspect -f '{{.State.Status}}' queen-califia-cloudflared 2>/dev/null || true)"
-  if [[ "$api" == "healthy" && "$tunnel" == "running" ]]; then
-    signal_state READY "authorized runtime healthy"
+  local name status
+  for name in valkey api; do
+    status="$(docker inspect -f '{{.State.Health.Status}}' "queen-califia-$name" 2>/dev/null || true)"
+    [[ "$status" == "healthy" ]] || { signal_state DEGRADED "transport dependencies not healthy"; return 1; }
+  done
+  for name in frontend caddy cloudflared; do
+    status="$(docker inspect -f '{{.State.Status}}' "queen-califia-$name" 2>/dev/null || true)"
+    [[ "$status" == "running" ]] || { signal_state DEGRADED "transport dependency not running"; return 1; }
+  done
+  if assert_worker_held && assert_no_published_ports >/dev/null && assert_contained_probes >/dev/null; then
+    signal_state BACKEND_ONLY_READY "container readiness only; product capabilities held"
+    echo "QUEEN_CALIFIA=BACKEND_ONLY_READY"
     return 0
   fi
-  signal_state DEGRADED "runtime is not fully ready"
+  signal_state DEGRADED "worker hold or port isolation could not be verified"
   return 1
 }
 
@@ -194,6 +248,8 @@ case "$ACTION" in
   start|activate) start_runtime ;;
   stop) stop_runtime ;;
   restart)
+    # A rejected activation must not stop an existing runtime.
+    require_authorization_marker || exit $?
     stop_runtime
     start_runtime
     ;;
