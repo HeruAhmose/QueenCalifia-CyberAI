@@ -12,6 +12,7 @@ WORKDIR /qc-src
 COPY backend/requirements.txt /qc-src/backend/requirements.txt
 COPY scripts/bootstrap/requirements.txt /qc-src/scripts/bootstrap/requirements.txt
 RUN python -m pip install --no-cache-dir -r backend/requirements.txt -r scripts/bootstrap/requirements.txt pytest playwright==1.66.1
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/*
 RUN python -m playwright install --with-deps chromium && chmod -R a+rX /opt/pw-browsers
 COPY . /qc-src
 COPY --from=dashboard /build/frontend/dist /qc-frontend-dist
