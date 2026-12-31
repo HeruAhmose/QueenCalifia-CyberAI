@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import { spawnSync } from "node:child_process";
+assert(process.getuid() === 65532);
+assert.deepEqual(Object.keys(os.networkInterfaces()), ["lo"]);
+const status=fs.readFileSync("/proc/self/status","utf8");
+assert(/^CapEff:\s*0000000000000000$/m.test(status));
+assert(/^NoNewPrivs:\s*1$/m.test(status));
+assert(!fs.existsSync("/var/run/docker.sock"));
+assert(!process.env.QC_API_KEY && !process.env.DATABASE_URL && !process.env.QC_REDIS_URL);
+const external=await new Promise((resolve,reject)=>{
+    const s=net.createConnection({host:"192.0.2.1",port:443});
+    s.once("connect",()=>{s.destroy();reject(new Error("unexpected egress"));});
+    s.once("error",e=>resolve(e.code));
+    s.setTimeout(2000,()=>{s.destroy();reject(new Error("egress canary timed out"));});
+});
+assert.equal(external,"ENETUNREACH");
+const server=net.createServer(s=>s.end("local"));
+await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve)});
+await new Promise((resolve,reject)=>{
+    const s=net.createConnection({host:"127.0.0.1",port:server.address().port});
+    let data="";
+    s.on("data",b=>data+=b);s.on("error",reject);
+    s.on("end",()=>{assert.equal(data,"local");resolve()});
+});
+await new Promise(resolve=>server.close(resolve));
+assert.throws(()=>fs.writeFileSync("/qc-src/forbidden","x"),/EROFS/);
+console.log("QC_NATIVE_FRONTEND_CANARY=PASS");
+const tests=["src/utils/qcMetrics.test.mjs","src/contexts/soundConsent.test.mjs","src/utils/conversationResponse.test.mjs","src/utils/manualLearningRequest.test.mjs","src/utils/conversationSession.test.mjs","src/utils/proofReceipt.test.mjs","../tests/test_remediation_ui_inert.mjs"];
+for(const p of tests) assert(fs.existsSync(p),p);
+const result=spawnSync(process.execPath,["--test",...tests],{encoding:"utf8",maxBuffer:8*1024*1024});
+process.stdout.write(result.stdout||"");
+process.stderr.write(result.stderr||"");
+assert.equal(result.status,0);
+assert(fs.statSync("dist/index.html").size>0);
+console.log("QC_NATIVE_FRONTEND_PASS");
