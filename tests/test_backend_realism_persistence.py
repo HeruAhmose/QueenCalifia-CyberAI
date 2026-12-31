@@ -51,7 +51,10 @@ def test_auto_remediation_state_persists(tmp_path):
     assert result["plan_id"] == plan.plan_id
     assert loaded is not None
     assert loaded["plan_id"] == plan.plan_id
-    assert len(restored.get_action_log()) >= 1
+    assert result["status"] == loaded["status"] == "held"
+    assert loaded["held_actions"] == 1 and loaded["completed_actions"] == 0
+    assert loaded["failed_actions"] == 0
+    assert restored.get_action_log()[-1]["status"] == "held"
 
 
 def test_sqlite_approval_store_persists_records(tmp_path):

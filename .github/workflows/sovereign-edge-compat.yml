@@ -68,9 +68,28 @@ jobs:
       - name: Prove TLS-only mTLS Valkey
         run: |
           set -euo pipefail
+          docker compose --env-file .env.edge -f deploy/edge/docker-compose.edge.yml config --format json > "$RUNNER_TEMP/qc-edge-fixture-compose.json"
+          python - <<'PYTHON'
+          import json,os,pathlib
+          d=json.load(open(os.environ["RUNNER_TEMP"]+"/qc-edge-fixture-compose.json"))
+          v=d["services"]["valkey"]; n=d["networks"]["queue"]
+          assert set(v["networks"])=={"queue"} and n["internal"] is True
+          assert not v.get("ports") and not v.get("privileged") and v.get("network_mode")!="host"
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"qc-edge"
+          for m in v["volumes"]:
+              if m["target"]=="/etc/valkey/valkey.conf":
+                  assert m["read_only"] is True
+              else:
+                  assert pathlib.Path(m["source"]).is_relative_to(root)
+          print("QC_VALKEY_PRIVATE_FIXTURE_CONFIG=PASS")
+          PYTHON
           docker compose --env-file .env.edge -f deploy/edge/docker-compose.edge.yml up -d valkey
           cleanup() { docker compose --env-file .env.edge -f deploy/edge/docker-compose.edge.yml down -v || true; }
           trap cleanup EXIT
+          test "$(docker network inspect queen-califia-queue --format '{{.Internal}}')" = true
+          test "$(docker inspect queen-califia-valkey --format '{{len .NetworkSettings.Networks}}')" = 1
+          test "$(docker inspect queen-califia-valkey --format '{{len .HostConfig.PortBindings}}')" = 0
+          echo 'QC_VALKEY_PRIVATE_FIXTURE_RUNTIME=PASS'
           for _ in $(seq 1 30); do
             status="$(docker inspect -f '{{.State.Health.Status}}' queen-califia-valkey 2>/dev/null || true)"
             [ "$status" = healthy ] && break

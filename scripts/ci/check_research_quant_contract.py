@@ -5,7 +5,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from collections import defaultdict
 ROOT=pathlib.Path(__file__).resolve().parents[2]
-SOURCE_COMMIT=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
+# Hosted contained execution uses git archive of the independently verified checkout.
+SOURCE_COMMIT=os.environ.get('QC_CI_SOURCE_COMMIT')
+if SOURCE_COMMIT is None:
+ SOURCE_COMMIT=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
+else:
+ import re
+ if not re.fullmatch(r'[0-9a-f]{40}',SOURCE_COMMIT) or (ROOT/'.git').exists():
+  raise RuntimeError('invalid contained archive commit receipt')
 sys.path.insert(0,str(ROOT/'backend'))
 sys.path.insert(0,str(ROOT))
 # Explicitly sever all production state/config; use fake values only.

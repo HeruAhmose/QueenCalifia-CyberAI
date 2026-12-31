@@ -18,7 +18,6 @@ import os
 import sys
 
 from api.gateway import create_security_api, SecurityConfig
-from core.autonomy_loop import start_autonomy_loop
 from core.cors_boundary import CorsOriginBoundaryMiddleware
 from core.database import database_backend
 from core.externalized_artifacts import PostgresAPIKeyStore, PostgresAuditLog
@@ -66,7 +65,7 @@ def _install_gateway_external_state_factories() -> None:
 
 
 def build_system(no_auth: bool, origins: str) -> dict:
-    """Build and wire all subsystems. Safe to call from WSGI factories."""
+    """Assemble passive request services; optional background work stays closed."""
     mesh_config = {
         "detection_threads": int(os.environ.get("QC_DETECTION_THREADS", 8)),
         "conn_burst_threshold": int(os.environ.get("QC_CONN_BURST", 100)),
@@ -87,7 +86,7 @@ def build_system(no_auth: bool, origins: str) -> dict:
     remediator = build_auto_remediation()
     evolution_engine = build_evolution_engine()
     try:
-        threat_intel = build_threat_intel_engine()
+        threat_intel = build_threat_intel_engine(auto_start=False, load_default_feeds=False)
     except Exception:
         threat_intel = None
 
@@ -270,11 +269,8 @@ def build_system(no_auth: bool, origins: str) -> dict:
         production=os.environ.get("QC_PRODUCTION", "0") == "1",
     )
 
-    start_autonomy_loop(
-        db_path=os.environ.get("QC_DB_PATH", "data/qc_os.db"),
-        vuln_engine=vuln_engine,
-        evolution_engine=evolution_engine,
-    )
+    # Optional background capabilities must be qualified independently.
+    # WSGI assembly is not an authorization event.
 
     return {
         "app": app,

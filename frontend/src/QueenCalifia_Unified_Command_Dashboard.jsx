@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Cell, PieChart, Pie } from "recharts";
 import QueenCalifiaAvatar from "./components/QueenCalifiaAvatar.jsx";
 import { useSound } from "./contexts/SoundContext.jsx";
-import { normalizeRemediationPlan, enrichScanResultForUi } from "./utils/qcNormalize.js";
+import { normalizeRemediationPlan, enrichScanResultForUi, summarizeRemediationExecution } from "./utils/qcNormalize.js";
 import { getQcApiBase } from "./utils/qcApiBase.js";
 import { submitConversationOnce } from "./utils/conversationResponse.mjs";
 import { createConversationSession } from "./utils/conversationSession.mjs";
@@ -1728,8 +1728,12 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
           await fetchRemediation();
         } catch {}
       }
+      const executionSummary = summarizeRemediationExecution(result);
       setOneClickPhase("done");
-      ocLog("✅ All done — one-click workflow completed.", "#10b981");
+      ocLog(executionSummary.commandComplete
+        ? "Command execution completed; mitigation not independently verified."
+        : "Workflow returned; remediation is held, failed, absent or unverified.",
+        executionSummary.commandComplete ? "#60a5fa" : "#f59e0b");
       onSound?.((scan.critical || 0) > 0 ? "threat_alert" : "scan_complete");
       onAvatarStateChange?.((scan.critical || 0) > 0 ? "ascended" : "active");
     } catch (e) {
@@ -1885,14 +1889,11 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
               </div>
             ))}
             {oneClickPhase === "done" && oneClickResult && (
-              <div style={{ marginTop: 8, color: "#10b981", fontWeight: 600 }}>
-                ✅ Actions applied: {JSON.stringify(
-                  oneClickResult?.actions_executed
-                  || oneClickResult?.phases?.execution?.actions?.map((a) => a.title || a.action_id)
-                  || oneClickResult?.phases?.execution?.total_actions
-                  || oneClickResult?.total
-                  || "see plan below"
-                )}
+              <div style={{ marginTop: 8, color: "#f59e0b", fontWeight: 600 }}>
+                Command receipts: {summarizeRemediationExecution(oneClickResult).completed} completed,{" "}
+                {summarizeRemediationExecution(oneClickResult).held} held,{" "}
+                {summarizeRemediationExecution(oneClickResult).failed} failed,{" "}
+                {summarizeRemediationExecution(oneClickResult).unverified} unknown. Mitigation not independently verified.
               </div>
             )}
           </div>

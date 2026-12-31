@@ -120,7 +120,8 @@ def test_remediation_plan_executes_at_most_once_across_replicas(postgres_url):
     with psycopg.connect(postgres_url) as conn:
         count = conn.execute("SELECT COUNT(*) FROM qc_remediation_action_log").fetchone()[0]
     assert count == 1
-    assert any(result.get("status") == "completed" for result in results)
+    held = [result for result in results if result.get("status") == "held"]
+    assert held and all(result["completed_actions"] == 0 and result["failed_actions"] == 0 and result["held_actions"] == 1 for result in held)
 
 
 def test_completed_scan_learning_is_exactly_once_across_replicas(postgres_url):

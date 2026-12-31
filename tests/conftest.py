@@ -7,6 +7,51 @@ import json
 import os
 import sys
 
+# Validate fixture authority before importing any QC product package.
+# This is a test-run precondition, not production/runtime authorization.
+from urllib.parse import urlsplit
+
+
+def _validate_test_services(env):
+    for key in ("QC_DATABASE_URL", "DATABASE_URL", "QC_CELERY_BROKER_URL",
+                "QC_CELERY_RESULT_BACKEND"):
+        if env.get(key, "").strip():
+            raise RuntimeError("pytest refuses inherited runtime service configuration: " + key)
+
+    def split_fixture(raw, kind):
+        try:
+            value = urlsplit(raw)
+            if value.hostname not in ("127.0.0.1", "::1") or value.port is None:
+                raise ValueError()
+            if value.query or value.fragment:
+                raise ValueError()
+            if kind == "postgres":
+                if value.scheme not in ("postgresql", "postgres") or value.path != "/queen_ci" or value.username != "queen":
+                    raise ValueError()
+            else:
+                if value.scheme not in ("redis", "rediss") or value.path not in tuple("/" + str(n) for n in range(1, 16)):
+                    raise ValueError()
+        except (ValueError, TypeError):
+            raise RuntimeError("pytest requires a named, explicitly isolated loopback " + kind + " fixture") from None
+        return value
+
+    test_pg = env.get("QC_TEST_POSTGRES_URL", "").strip()
+    if test_pg:
+        split_fixture(test_pg, "postgres")
+    test_redis = env.get("QC_TEST_REDIS_URL", "").strip()
+    runtime_redis = env.get("QC_REDIS_URL", "").strip()
+    if runtime_redis and runtime_redis != test_redis:
+        raise RuntimeError("pytest refuses inherited Redis; set the explicit isolated QC_TEST_REDIS_URL fixture")
+    if test_redis:
+        split_fixture(test_redis, "redis")
+        env["QC_REDIS_URL"] = test_redis
+    else:
+        env.pop("QC_REDIS_URL", None)
+
+
+_validate_test_services(os.environ)
+
+
 # Ensure repo root is importable under all pytest import modes
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from core.api_key_crypto import (
@@ -18,18 +63,6 @@ from dataclasses import dataclass
 from typing import Any, Dict
 
 import pytest
-
-def _maybe_flush_redis() -> None:
-    url = os.environ.get("QC_REDIS_URL", "").strip()
-    if not url:
-        return
-    try:
-        from core.redis_client import get_redis
-        r = get_redis()
-        r.flushdb()
-    except Exception:
-        return
-
 
 from api.gateway import SecurityConfig, create_security_api
 
@@ -241,13 +274,6 @@ class DummyIR:
         return {"status": "ok"}
 
 
-def _ensure_redis_prefix() -> None:
-    if not os.environ.get("QC_REDIS_URL", "").strip():
-        return
-    if os.environ.get("QC_REDIS_PREFIX", "").strip():
-        return
-    os.environ["QC_REDIS_PREFIX"] = f"qc:test:{uuid.uuid4().hex}:"
-
 def _make_keys_json(api_key: str, pepper: str) -> str:
     key_hash = api_key_fingerprint(api_key, pepper)
     data = {
@@ -286,28 +312,29 @@ def app_factory(tmp_path, monkeypatch):
         else:
             monkeypatch.delenv("QC_API_KEYS_JSON", raising=False)
 
-        # app_factory isolates gateway policy tests from live-scanner persistence.
-        # Real application composition still calls the production fail-closed
-        # build_live_scanner() factory; only this test fixture substitutes memory.
-        monkeypatch.setattr(
-            "engines.externalized_scanners.build_live_scanner",
-            lambda config=None: DummyLiveScanner(),
-        )
-
+        # The gateway accepts an explicitly supplied inert scanner; it no
+        # longer constructs one at startup. Preserve the existing in-memory
+        # fixture surface without touching the externalized factory.
         cfg = SecurityConfig(require_api_key=require_api_key, rate_limit_requests_per_minute=120)
-        app = create_security_api(DummyMesh(), DummyVuln(), DummyIR(), config=cfg)
+        app = create_security_api(
+            DummyMesh(), DummyVuln(), DummyIR(), config=cfg,
+            live_scanner=DummyLiveScanner(),
+        )
         app.testing = True
         return app
 
     return _make
 
-@pytest.fixture(scope="session", autouse=True)
-def redis_prefix_and_flush_session():
-    _ensure_redis_prefix()
-    _maybe_flush_redis()
-
 @pytest.fixture(autouse=True)
-def redis_flush_each_test():
-    _maybe_flush_redis()
-    yield
-    _maybe_flush_redis()
+def redis_namespace_each_test(monkeypatch):
+    """Unique namespace per test; no database-wide cleanup or connection."""
+    if os.environ.get("QC_TEST_REDIS_URL", "").strip():
+        monkeypatch.setenv("QC_REDIS_PREFIX", f"qc:test:{uuid.uuid4().hex}:")
+        from core.redis_client import get_redis
+        get_redis.cache_clear()
+        try:
+            yield
+        finally:
+            get_redis.cache_clear()
+    else:
+        yield

@@ -13,13 +13,15 @@ def test_autonomy_disabled_explicitly(monkeypatch):
 def test_autonomy_enabled_explicitly(monkeypatch):
     monkeypatch.delenv("QC_PRODUCTION", raising=False)
     monkeypatch.setenv("QC_AUTONOMY_ENABLED", "1")
-    assert autonomy._autonomy_enabled() is True
+    assert autonomy._autonomy_requested() is True
+    assert autonomy._autonomy_enabled() is False
 
 
-def test_autonomy_enabled_by_production_default(monkeypatch):
+def test_autonomy_denied_by_production_default(monkeypatch):
     monkeypatch.delenv("QC_AUTONOMY_ENABLED", raising=False)
     monkeypatch.setenv("QC_PRODUCTION", "1")
-    assert autonomy._autonomy_enabled() is True
+    assert autonomy._autonomy_requested() is False
+    assert autonomy._autonomy_enabled() is False
 
 
 def test_localhost_scan_interval_respects_zero(monkeypatch):

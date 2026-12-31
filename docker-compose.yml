@@ -99,6 +99,10 @@ services:
       QC_REDIS_URL: redis://redis:6379/0
       QC_USE_CELERY: "1"
       QC_PRODUCTION: "1"
+      # Defense in depth: these are requests/configuration, never authority.
+      QC_AUTONOMY_ENABLED: "0"
+      QC_AUTONOMY_LOCALHOST_SCAN_SECONDS: "0"
+      QC_THREAT_INTEL_AUTO_SYNC: "0"
       # Required when QC_PRODUCTION=1 (gateway refuses empty pepper). Override in .env for anything real.
       QC_API_KEY_PEPPER: ${QC_API_KEY_PEPPER:-compose-local-dev-pepper-not-for-production}
       QC_AUDIT_HMAC_KEY: ${QC_AUDIT_HMAC_KEY:-compose-local-dev-audit-hmac-not-for-production}

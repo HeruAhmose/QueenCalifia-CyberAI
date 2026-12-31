@@ -371,7 +371,7 @@ class PostgresAutoRemediation(_SQLiteAutoRemediation):
                 return {"error": f"Plan {plan_id} not found"}
             if plan.status == "executing":
                 return {"error": f"Plan {plan_id} is already executing"}
-            if plan.status in {"completed", "partial"}:
+            if plan.status in {"completed", "partial", "held"}:
                 self.plans[plan_id] = plan
                 return plan.to_dict()
             plan.status = "executing"
@@ -381,13 +381,9 @@ class PostgresAutoRemediation(_SQLiteAutoRemediation):
         self.plans[plan_id] = plan
         for action in plan.actions:
             action.approved_by = approved_by
-            result = self.execute_action(action, plan.target_host)
-            if result["status"] == "completed":
-                plan.completed_actions += 1
-            else:
-                plan.failed_actions += 1
+            self.execute_action(action, plan.target_host)
 
-        plan.status = "completed" if plan.failed_actions == 0 else "partial"
+        self._summarize_execution(plan)
         self._persist_plan(plan)
         self.plans[plan_id] = plan
         return plan.to_dict()

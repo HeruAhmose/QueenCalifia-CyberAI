@@ -19,24 +19,11 @@ concurrency:
 jobs:
   backend-check:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: queen
-          POSTGRES_PASSWORD: queen-ci
-          POSTGRES_DB: queen_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U queen -d queen_ci"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: "3.12"
@@ -49,37 +36,6 @@ jobs:
 
       - name: Container and Kubernetes runtime isolation guard
         run: python scripts/ci/check_runtime_isolation.py
-
-      - name: Install backend dependencies
-        working-directory: backend
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt -r ../scripts/bootstrap/requirements.txt pytest
-
-      - name: Isolated market and quant research contracts
-        run: python scripts/ci/check_research_quant_contract.py
-
-      - name: PostgreSQL runtime-state and cutover evidence contracts
-        env:
-          QC_TEST_POSTGRES_URL: postgresql://queen:queen-ci@127.0.0.1:5432/queen_ci
-        run: |
-          python -m pytest -q \
-            tests/test_primary_database_contract.py \
-            tests/test_conversation_session_boundary.py \
-            tests/test_dashboard_route_grants.py \
-            tests/test_conversation_memory_chronology.py \
-            tests/test_sovereignty_postgres_state.py \
-            tests/test_security_engine_postgres_state.py \
-            tests/test_runtime_state_migration.py \
-            tests/test_externalized_scanner_state.py \
-            tests/test_externalized_gateway_artifacts.py \
-            tests/test_legacy_state_disposition.py \
-            tests/test_production_cutover_evidence.py
-
-      - name: PostgreSQL whole-database backup and restore contract
-        env:
-          QC_TEST_POSTGRES_URL: postgresql://queen:queen-ci@127.0.0.1:5432/queen_ci
-        run: bash scripts/ci/verify_postgres_backup_restore.sh
 
       - name: Production immutable image promotion guard
         if: github.event_name == 'pull_request' && github.base_ref == 'production'
@@ -101,117 +57,55 @@ jobs:
           print(f'{ok} Python files — all clean')
           "
 
-      - name: Flask app boots
-        working-directory: backend
+      - name: Inert startup authority, remediation receipt and scanner-boundary controls
         run: |
-          python -c "
-          import sys; sys.path.insert(0, '.')
-          from app import app
-          rules = [r.rule for r in app.url_map.iter_rules() if r.rule != '/static/<path:filename>']
-          critical = ['/healthz', '/api/vulns/scan', '/api/v1/evolution/status']
-          missing = [r for r in critical if r not in rules]
-          print(f'{len(rules)} routes registered')
-          assert not missing, f'Missing critical routes: {missing}'
-          print('App boots successfully.')
-          "
+          python -I -B tests/test_startup_authority.py
+          python -I -B tests/test_remediation_receipt_inert.py
+          python -I -B tests/test_scanner_scope_inert.py
 
-      - name: CORS origin policy smoke
-        working-directory: backend
-        run: |
-          python - <<'PY'
-          import sys
-          sys.path.insert(0, '.')
-          from app import app
+      - name: Build exact dependency-resolved backend image
+        run: bash scripts/ci/contained/build-backend.sh
 
-          client = app.test_client()
-          approved = "http://localhost:5173"
-          denied = "https://untrusted.example"
+      - name: Contained isolated market and quant research contracts
+        run: bash scripts/ci/contained/run-misc.sh research
 
-          approved_response = client.get("/api/config", headers={"Origin": approved})
-          assert approved_response.status_code == 200, approved_response.status_code
-          assert approved_response.headers.get("Access-Control-Allow-Origin") == approved, approved_response.headers
-          assert approved_response.headers.get("Access-Control-Allow-Credentials") is None, approved_response.headers
+      - name: Contained PostgreSQL runtime-state and cutover evidence contracts
+        run: bash scripts/ci/contained/run-backend.sh pg16
 
-          denied_response = client.get("/api/config", headers={"Origin": denied})
-          assert denied_response.status_code == 200, denied_response.status_code
-          assert denied_response.headers.get("Access-Control-Allow-Origin") is None, denied_response.headers
+      - name: Contained PostgreSQL whole-database backup and restore contract
+        run: bash scripts/ci/contained/run-backup.sh
 
-          print("CORS allowlist policy verified for approved and unapproved origins.")
-          PY
+      - name: Contained real scanner against owned loopback fixture
+        run: bash scripts/ci/contained/run-backend.sh scanner
 
-      - name: Production Gunicorn runtime smoke
-        working-directory: backend
-        run: |
-          set -euo pipefail
-          expected_version="$(sed -n 's/^gunicorn==\([^[:space:];]*\).*/\1/p' requirements.txt)"
-          test -n "$expected_version"
-          gunicorn --version | tee /tmp/qc-gunicorn.version
-          grep -Fx "gunicorn (version ${expected_version})" /tmp/qc-gunicorn.version || \
-            grep -Fx "gunicorn ${expected_version}" /tmp/qc-gunicorn.version
-          gunicorn app:app \
-            --bind 127.0.0.1:18000 \
-            --workers 1 \
-            --threads 2 \
-            --timeout 30 \
-            --keep-alive 5 \
-            --graceful-timeout 10 \
-            >/tmp/qc-gunicorn.log 2>&1 &
-          pid=$!
-          cleanup() {
-            kill "$pid" 2>/dev/null || true
-            wait "$pid" 2>/dev/null || true
-          }
-          trap cleanup EXIT
+      - name: Contained Flask app boot, mounted routes, CORS and production Gunicorn smoke
+        run: bash scripts/ci/contained/run-smoke.sh
 
-          ready=0
-          for _ in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:18000/healthz >/dev/null; then
-              ready=1
-              break
-            fi
-            if ! kill -0 "$pid" 2>/dev/null; then
-              cat /tmp/qc-gunicorn.log
-              exit 1
-            fi
-            sleep 1
-          done
+      - name: Contained backend pytest (full collection, no forced skips)
+        run: bash scripts/ci/contained/run-full.sh
 
-          if [ "$ready" -ne 1 ]; then
-            cat /tmp/qc-gunicorn.log
-            echo "Gunicorn did not become healthy" >&2
-            exit 1
-          fi
-
-          curl --fail --show-error --silent \
-            http://127.0.0.1:18000/healthz \
-            --output /tmp/qc-health.body
-          test -s /tmp/qc-health.body
-
-          kill -TERM "$pid"
-          wait "$pid"
-          trap - EXIT
-
-      - name: Backend pytest
-        working-directory: .
-        run: |
-          python -m pytest -q
+      - name: Contained real Valkey budget contract
+        run: bash scripts/ci/contained/run-redis.sh
 
   frontend-check:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
-          node-version: "22"
+          persist-credentials: false
 
-      - name: Install, test, and build
-        working-directory: frontend
-        run: |
-          npm ci
-          node --test src/utils/qcMetrics.test.mjs src/contexts/soundConsent.test.mjs src/utils/conversationResponse.test.mjs src/utils/manualLearningRequest.test.mjs src/utils/conversationSession.test.mjs src/utils/proofReceipt.test.mjs
-          npm run build
+      - name: Build exact dashboard and frontend test image
+        run: bash scripts/ci/contained/build-frontend.sh
+
+      - name: Contained frontend unit tests and UI remediation receipt controls
+        run: bash scripts/ci/contained/run-frontend.sh
+
+      - name: Build exact mounted-browser test image
+        run: bash scripts/ci/contained/build-browser.sh
+
+      - name: Independently contained mounted browser
+        run: bash scripts/ci/contained/run-browser.sh
 
   docker-prod-frontend:
     runs-on: ubuntu-latest

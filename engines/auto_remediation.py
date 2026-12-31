@@ -73,6 +73,7 @@ class RemediationStatus(Enum):
     EXECUTING = "executing"
     COMPLETED = "completed"
     FAILED = "failed"
+    HELD = "held"
     ROLLED_BACK = "rolled_back"
 
 
@@ -106,6 +107,9 @@ class RemediationAction:
     estimated_downtime: str = "none"
     approved_by: str = ""
     cvss_score: Optional[float] = None
+    commands_attempted: int = 0
+    commands_succeeded: int = 0
+    mitigation_verified: bool = False
 
     def to_dict(self) -> Dict:
         return asdict(self)
@@ -124,6 +128,7 @@ class RemediationPlan:
     total_actions: int = 0
     completed_actions: int = 0
     failed_actions: int = 0
+    held_actions: int = 0
 
     def to_dict(self) -> Dict:
         d = asdict(self)
@@ -295,6 +300,7 @@ class AutoRemediation:
             total_actions=int(payload.get("total_actions", len(actions))),
             completed_actions=int(payload.get("completed_actions", 0)),
             failed_actions=int(payload.get("failed_actions", 0)),
+            held_actions=int(payload.get("held_actions", 0)),
         )
 
     # ─── Plan Generation ─────────────────────────────────────────────────────
@@ -659,29 +665,40 @@ class AutoRemediation:
 
     # ─── Execution ───────────────────────────────────────────────────────────
 
+    @staticmethod
+    def _summarize_execution(plan: RemediationPlan) -> None:
+        """Classify command receipts; a held action is neither completed nor failed."""
+        plan.completed_actions = sum(action.status == "completed" for action in plan.actions)
+        plan.held_actions = sum(action.status == "held" for action in plan.actions)
+        plan.failed_actions = len(plan.actions) - plan.completed_actions - plan.held_actions
+        if not plan.actions or plan.held_actions == len(plan.actions):
+            plan.status = "held"
+        elif plan.completed_actions == len(plan.actions):
+            plan.status = "completed"
+        else:
+            plan.status = "partial"
+
     def execute_plan(self, plan_id: str, approved_by: str = "operator") -> Dict:
-        """Execute all actions in a remediation plan"""
+        """Execute all actions in a remediation plan; report command outcomes only."""
         plan = self.plans.get(plan_id)
         if not plan:
             return {"error": f"Plan {plan_id} not found"}
 
         if not self.allow_execute:
             return {"error": "Execution disabled. Set allow_execute=True in config."}
+        if plan.status == "executing":
+            return {"error": f"Plan {plan_id} is already executing"}
+        if plan.status in {"completed", "partial", "held"}:
+            return plan.to_dict()
 
         plan.status = "executing"
         plan.executed_at = datetime.now(timezone.utc).isoformat()
-        results = []
 
         for action in plan.actions:
             action.approved_by = approved_by
-            result = self.execute_action(action, plan.target_host)
-            results.append(result)
-            if result["status"] == "completed":
-                plan.completed_actions += 1
-            else:
-                plan.failed_actions += 1
+            self.execute_action(action, plan.target_host)
 
-        plan.status = "completed" if plan.failed_actions == 0 else "partial"
+        self._summarize_execution(plan)
         self._persist_plan(plan)
         return plan.to_dict()
 
@@ -689,40 +706,54 @@ class AutoRemediation:
         """Execute a single remediation action"""
         action.status = "executing"
         action.started_at = datetime.now(timezone.utc).isoformat()
+        action.completed_at = ""
+        action.error = ""
+        action.output = ""
+        action.commands_attempted = 0
+        action.commands_succeeded = 0
+        action.mitigation_verified = False
         outputs = []
+        commands = [cmd for cmd in action.commands if cmd.strip() and not cmd.strip().startswith("#")]
 
-        try:
-            for cmd in action.commands:
-                # Skip comments
-                if cmd.strip().startswith("#") or not cmd.strip():
-                    continue
-
-                if target == "localhost" or target == "127.0.0.1":
-                    result = subprocess.run(
-                        cmd, shell=True, capture_output=True, text=True, timeout=30
-                    )
-                    outputs.append(f"$ {cmd}\n{result.stdout}{result.stderr}")
+        if not commands:
+            # Manual review or an empty plan is not an executed mitigation.
+            action.status = "held"
+            action.error = "No executable command; manual review or an executable action is required."
+        else:
+            try:
+                for cmd in commands:
+                    action.commands_attempted += 1
+                    if target == "localhost" or target == "127.0.0.1":
+                        result = subprocess.run(
+                            cmd, shell=True, capture_output=True, text=True, timeout=30
+                        )
+                        outputs.append(f"$ {cmd}\n{result.stdout}{result.stderr}")
+                    else:
+                        # Remote execution via SSH; existing execution policy is unchanged.
+                        ssh_cmd = f"ssh -o StrictHostKeyChecking=no {self.ssh_user}@{target} {shlex.quote(cmd)}"
+                        result = subprocess.run(
+                            ssh_cmd, shell=True, capture_output=True, text=True, timeout=30
+                        )
+                        outputs.append(f"[{target}]$ {cmd}\n{result.stdout}{result.stderr}")
                     if result.returncode != 0:
-                        action.error = result.stderr
+                        action.status = "failed"
+                        action.error = f"Command exited with code {result.returncode}"
+                        # Do not run dependent commands after a failed step.
+                        break
+                    action.commands_succeeded += 1
                 else:
-                    # Remote execution via SSH
-                    ssh_cmd = f"ssh -o StrictHostKeyChecking=no {self.ssh_user}@{target} {shlex.quote(cmd)}"
-                    result = subprocess.run(
-                        ssh_cmd, shell=True, capture_output=True, text=True, timeout=30
-                    )
-                    outputs.append(f"[{target}]$ {cmd}\n{result.stdout}{result.stderr}")
+                    # This represents command completion, not independently verified mitigation.
+                    action.status = "completed"
+
+            except subprocess.TimeoutExpired:
+                action.status = "failed"
+                action.error = "Command timed out after 30 seconds"
+            except Exception as e:
+                action.status = "failed"
+                action.error = str(e)
 
             action.output = "\n".join(outputs)
-            action.status = "completed"
-
-        except subprocess.TimeoutExpired:
-            action.status = "failed"
-            action.error = "Command timed out after 30 seconds"
-        except Exception as e:
-            action.status = "failed"
-            action.error = str(e)
-
-        action.completed_at = datetime.now(timezone.utc).isoformat()
+            action.completed_at = datetime.now(timezone.utc).isoformat()
 
         log_entry = {
             "action_id": action.action_id,
@@ -730,7 +761,10 @@ class AutoRemediation:
             "title": action.title,
             "status": action.status,
             "target": target,
-            "timestamp": action.completed_at,
+            "commands_attempted": action.commands_attempted,
+            "commands_succeeded": action.commands_succeeded,
+            "mitigation_verified": False,
+            "timestamp": action.completed_at or datetime.now(timezone.utc).isoformat(),
         }
         self._append_action_log(log_entry)
 
