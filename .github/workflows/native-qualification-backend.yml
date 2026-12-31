@@ -29,6 +29,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir "$RUNNER_TEMP/qc-image-context"
           git archive HEAD | tar -xf - -C "$RUNNER_TEMP/qc-image-context"
+          # Preserve production secret/data exclusions; only the native test image includes tests.
+          grep -vxF 'tests/' "$RUNNER_TEMP/qc-image-context/.dockerignore" >             "$RUNNER_TEMP/qc-image-context/scripts/ci/native_qualification_backend.Dockerfile.dockerignore"
+          test -f "$RUNNER_TEMP/qc-image-context/tests/test_live_scanner.py"
           docker build --file "$RUNNER_TEMP/qc-image-context/scripts/ci/native_qualification_backend.Dockerfile"             --tag "qc-native-backend:$GITHUB_SHA" "$RUNNER_TEMP/qc-image-context"
           docker image inspect "qc-native-backend:$GITHUB_SHA" --format 'EXACT_RUNTIME_IMAGE={{.Id}}'
       - name: Inspect and prove isolated runtime before native tests
@@ -56,15 +59,26 @@ jobs:
             pg_image="$(docker image inspect "postgres:$major-alpine" --format '{{.Id}}')"
             pg_uid="$(docker run --rm --network none --entrypoint id "$pg_image" -u postgres)"
             pg_gid="$(docker run --rm --network none --entrypoint id "$pg_image" -g postgres)"
-            pg_mount=/var/lib/postgresql/data
-            if [ "$major" = 18 ]; then pg_mount=/var/lib/postgresql; fi
-            docker create --name "$pg" --network none --read-only --user "$pg_uid:$pg_gid"               --cap-drop ALL --security-opt no-new-privileges --memory 1g --pids-limit 128               --tmpfs "/tmp:rw,nosuid,nodev,size=256m,uid=$pg_uid,gid=$pg_gid"               --tmpfs "/var/run/postgresql:rw,nosuid,nodev,size=32m,uid=$pg_uid,gid=$pg_gid"               --tmpfs "/var/lib/postgresql:rw,nosuid,nodev,size=1g,uid=$pg_uid,gid=$pg_gid"               --env PGDATA=/var/lib/postgresql/qc-fixture-data               --env POSTGRES_USER=queen --env POSTGRES_PASSWORD=queen-ci --env POSTGRES_DB=queen_ci               "$pg_image" postgres -c listen_addresses=127.0.0.1 >/dev/null
+            # Official image declares version-specific data volumes. Mask only
+            # those explicit paths with tmpfs; the actual cluster uses fresh /tmp.
+            volumes="$(docker image inspect "$pg_image" --format '{{json .Config.Volumes}}')"
+            echo "PG_IMAGE_DECLARED_VOLUMES=$volumes"
+            mapfile -t volume_paths < <(python -c 'import json,sys; print("\n".join(sorted((json.loads(sys.argv[1]) or {}).keys())))' "$volumes")
+            volume_args=()
+            for v in "${volume_paths[@]}"; do
+              if [ -z "$v" ]; then continue; fi
+              case "$v" in /var/lib/postgresql|/var/lib/postgresql/data) ;;
+                *) echo "unexpected postgres image volume" >&2; exit 2;; esac
+              volume_args+=(--tmpfs "$v:rw,nosuid,nodev,size=32m,uid=$pg_uid,gid=$pg_gid")
+            done
+            docker create --name "$pg" --network none --read-only --user "$pg_uid:$pg_gid"               --cap-drop ALL --security-opt no-new-privileges --memory 1g --pids-limit 128               --tmpfs "/tmp:rw,nosuid,nodev,size=1g,uid=$pg_uid,gid=$pg_gid"               --tmpfs "/var/run/postgresql:rw,nosuid,nodev,size=32m,uid=$pg_uid,gid=$pg_gid"               "${volume_args[@]}" --env PGDATA=/tmp/qc-fixture-data               --env POSTGRES_USER=queen --env POSTGRES_PASSWORD=queen-ci --env POSTGRES_DB=queen_ci               "$pg_image" postgres -c listen_addresses=127.0.0.1 >/dev/null
             docker inspect "$pg" > "$RUNNER_TEMP/qc-pg-inspect.json"
             python - <<'PY'
           import os,json
           x=json.load(open(os.environ['RUNNER_TEMP']+'/qc-pg-inspect.json'))[0];h=x['HostConfig']
           assert h['NetworkMode']=='none' and h['ReadonlyRootfs'] and not h['Privileged']
           assert 'ALL' in h['CapDrop'] and not h.get('Binds') and not h.get('PortBindings')
+          print('QC_NATIVE_PG_SANITIZED_MOUNTS',[(m.get('Type'),m.get('Destination')) for m in x.get('Mounts',[])])
           assert all(m.get('Type')=='tmpfs' for m in x.get('Mounts',[]))
           print('QC_NATIVE_PG_CONTAINER_BOUNDARY=PASS')
           PY
