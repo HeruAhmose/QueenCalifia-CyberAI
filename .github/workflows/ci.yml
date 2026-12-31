@@ -112,6 +112,9 @@ jobs:
           missing = [r for r in critical if r not in rules]
           print(f'{len(rules)} routes registered')
           assert not missing, f'Missing critical routes: {missing}'
+          from scripts.ci.check_dashboard_mount import assert_dashboard_mount
+          mounted = assert_dashboard_mount(app)
+          print(f'{mounted} dashboard route/method pairs registered with no mount errors.')
           print('App boots successfully.')
           "
 
