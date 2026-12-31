@@ -1,0 +1,35 @@
+name: startup-authority-inert
+
+# Dedicated evidence-only branch check. No deployment, product imports, service
+# startup, credentials, databases, scanner, scheduler or worker execution.
+on:
+  push:
+    branches:
+      - fix/optional-startup-authority-20261230
+    paths:
+      - ".github/workflows/startup-authority-inert.yml"
+      - "app.py"
+      - "api/gateway.py"
+      - "core/autonomy_loop.py"
+      - "core/startup_authority.py"
+      - "core/tamerian_mesh.py"
+      - "engines/threat_intel_auto.py"
+      - "engines/runtime_state.py"
+      - "tests/test_startup_authority.py"
+
+permissions:
+  contents: read
+
+jobs:
+  inert-startup-authority:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - name: Execute isolated startup decision and wiring fixtures
+        run: python -I -B tests/test_startup_authority.py
