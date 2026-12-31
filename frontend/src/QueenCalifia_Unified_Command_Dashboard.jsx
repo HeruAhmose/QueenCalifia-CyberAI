@@ -4457,10 +4457,11 @@ export default function QueenCalifiaCommandDashboard() {
         aria-label="Dashboard sections"
         style={{
           display: "flex", gap: 2, padding: isNarrow ? "0 8px" : "0 24px",
+          ...(isNarrow ? { flexWrap: "wrap", minWidth: 0, boxSizing: "border-box" } : {}),
           borderBottom: `1px solid ${C.border}`, background: C.panel,
           position: "relative",
           zIndex: 2,
-          overflowX: "auto",
+          overflowX: isNarrow ? "visible" : "auto",
           scrollbarWidth: "thin",
         }}>
         {visibleNav.map(item => (
@@ -4472,7 +4473,11 @@ export default function QueenCalifiaCommandDashboard() {
             aria-controls={`tabpanel-${item.id}`}
             onClick={() => setActiveTab(item.id)}
             style={{
-              padding: "10px 16px", background: "transparent",
+              padding: isNarrow ? "10px 8px" : "10px 16px", background: "transparent",
+              ...(isNarrow ? {
+                flex: "1 1 132px", minWidth: 0, minHeight: 44, boxSizing: "border-box",
+                whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left",
+              } : {}),
               border: "none", borderBottom: `2px solid ${activeTab === item.id ? C.accent : "transparent"}`,
               color: activeTab === item.id ? C.text : C.textSoft,
               fontSize: 11, fontWeight: 600, cursor: "pointer",
