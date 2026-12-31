@@ -22,6 +22,8 @@ on:
       - "tests/test_remediation_receipt_inert.py"
       - "tests/test_remediation_ui_inert.mjs"
       - "tests/test_live_scanner.py"
+      - "engines/live_scanner.py"
+      - "tests/test_scanner_scope_inert.py"
       - "tests/test_backend_realism_persistence.py"
       - "tests/test_security_engine_postgres_state.py"
       - "tests/test_evolution_engine.py"
@@ -50,3 +52,6 @@ jobs:
 
       - name: Verify isolated dashboard remediation receipt projection
         run: node tests/test_remediation_ui_inert.mjs
+
+      - name: Verify scanner scope without actual sockets
+        run: python -I -B tests/test_scanner_scope_inert.py

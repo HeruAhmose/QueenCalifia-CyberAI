@@ -49,7 +49,11 @@ def closed_port():
 
 
 @pytest.fixture
-def scanner(tmp_path):
+def scanner(tmp_path, monkeypatch):
+    def fixture_reverse_dns(host):
+        assert host == "127.0.0.1"
+        return host
+    monkeypatch.setattr(socket, "getfqdn", fixture_reverse_dns)
     return LiveScanner({
         "deny_public": True,
         "scan_allowlist": "127.0.0.0/8",
