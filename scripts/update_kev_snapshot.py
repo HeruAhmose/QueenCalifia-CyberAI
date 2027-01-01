@@ -3,7 +3,7 @@
 
     python scripts/update_kev_snapshot.py            # download and rewrite
     python scripts/update_kev_snapshot.py --check    # validate the bundled snapshot offline
-    python scripts/update_kev_snapshot.py --from-file kev.json
+    python scripts/update_kev_snapshot.py --stdin < kev.json
 """
 from __future__ import annotations
 
@@ -47,14 +47,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--check", action="store_true")
-    group.add_argument("--from-file")
+    group.add_argument("--stdin", action="store_true")
     args = parser.parse_args()
     try:
         if args.check:
             catalog = parse_catalog(SNAPSHOT_PATH.read_bytes())
         else:
-            if args.from_file:
-                raw = Path(args.from_file).read_bytes()
+            if args.stdin:
+                raw = sys.stdin.buffer.read()
             else:
                 with urllib.request.urlopen(KEV_SOURCE_URL, timeout=30) as response:
                     raw = response.read()

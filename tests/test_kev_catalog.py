@@ -21,8 +21,7 @@ def catalog():
 
 
 @pytest.fixture
-def engine(tmp_path, monkeypatch):
-    monkeypatch.delenv("QC_KEV_CATALOG_FILE", raising=False)
+def engine(tmp_path):
     built = VulnerabilityEngine({"db_path": str(tmp_path / "q.db"), "target_allowlist": "127.0.0.0/8"})
     yield built
     built.executor.shutdown(wait=True)
@@ -73,15 +72,13 @@ def test_malformed_catalogs_are_rejected(raw):
         parse_catalog(raw)
 
 
-def test_unusable_configured_catalog_never_falls_back(tmp_path, monkeypatch):
+def test_unusable_configured_catalog_never_falls_back(tmp_path):
     bad = tmp_path / "kev.json"
     bad.write_text("{}")
-    monkeypatch.setenv("QC_KEV_CATALOG_FILE", str(bad))
-    held = load_catalog()
+    held = load_catalog(str(bad))
     assert not held.loaded and held.error and held.is_known_exploited("CVE-2021-44228") is None
     assert held.match_banner(_http("Server: Apache/2.4.49")) == []
-    monkeypatch.setenv("QC_KEV_CATALOG_FILE", str(tmp_path / "missing.json"))
-    assert load_catalog().status()["loaded"] is False
+    assert load_catalog(str(tmp_path / "missing.json")).status()["loaded"] is False
 
 
 # ── Version matching: both sides of every published boundary ──────────────────

@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -292,7 +291,7 @@ def load_catalog(path: Optional[str] = None) -> KevCatalog:
     A configured file that cannot be used is reported as unavailable. It never falls
     back silently to older bundled data.
     """
-    selected = path or os.environ.get("QC_KEV_CATALOG_FILE", "").strip() or str(SNAPSHOT_PATH)
+    selected = path or str(SNAPSHOT_PATH)
     try:
         with open(selected, "rb") as handle:
             return parse_catalog(handle.read(_MAX_CATALOG_BYTES + 1))
