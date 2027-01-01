@@ -47,7 +47,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from engines.kev_catalog import load_catalog
-from engines.nvd_catalog import load_snapshot
+from engines.nvd_catalog import epss_sentence, load_snapshot, unmatched_note
 
 logger = logging.getLogger("queencalifia.live_scanner")
 
@@ -230,6 +230,7 @@ class ScanReport:
     overall_risk: float = 0.0
     quantum_risk_summary: str = ""
     duration_seconds: float = 0.0
+    notes: List[str] = field(default_factory=list)  # What this scan could not determine
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
@@ -402,6 +403,8 @@ class LiveScanner:
                             else: report.info_findings += 1
                 except Exception as e:
                     logger.error(f"Error scanning {ip}: {e}")
+
+        report.notes = self._scope_notes(report.hosts)
 
         # Calculate overall risk
         if report.hosts:
@@ -949,15 +952,28 @@ Header always set X-Frame-Options "DENY"
 
     # ─── CVE Correlation ─────────────────────────────────────────────────────
 
+    def _scope_notes(self, hosts: List[HostResult]) -> List[str]:
+        """Say what CVE matching could not determine, so an empty result is not read as safe."""
+        notes = [] if self.kev_catalog.loaded else [f"CISA KEV matching unavailable: {self.kev_catalog.error}."]
+        notes.extend(self.nvd_catalog.notes())
+        for host in hosts:
+            for port, svc in sorted(host.services.items()):
+                note = self.kev_catalog.unversioned_note(svc.banner) or (
+                    "" if self.nvd_catalog.match_banner(svc.version) else unmatched_note(svc.banner))
+                if note:
+                    notes.append(f"{host.ip}:{port} {note}")
+        return notes
+
     def _correlate_cves(self, ip: str, port: int, svc: ServiceInfo) -> List[Finding]:
         """Match advertised versions against CISA KEV and the NVD snapshot"""
         findings = []
 
         # CISA KEV entries whose NVD-published range contains the advertised version.
         for match in self.kev_catalog.match_banner(svc.banner):
+            epss = self.nvd_catalog.epss(match.rule.cve_id)
             findings.append(Finding(
                 title=f"{match.rule.cve_id}: {match.entry['vulnerabilityName']}",
-                description=match.description,
+                description=match.description if epss is None else f"{match.description} {epss_sentence(epss)}",
                 severity=match.severity,
                 cvss_score=match.rule.cvss,
                 cve_id=match.rule.cve_id,
@@ -979,9 +995,10 @@ Header always set X-Frame-Options "DENY"
         for match in matches:
             if match.cve_id in seen:
                 continue
+            exploited = self.kev_catalog.is_known_exploited(match.cve_id) is True
             findings.append(Finding(
                 title=f"{match.cve_id}: {match.product} {match.version}",
-                description=match.description,
+                description=("CISA lists this CVE as exploited in the wild. " if exploited else "") + match.description,
                 severity=match.severity,
                 cvss_score=match.cvss,
                 cve_id=match.cve_id,

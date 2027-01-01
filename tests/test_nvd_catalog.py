@@ -165,3 +165,41 @@ def test_live_scanner_has_no_guessed_cves(tmp_path):
         assert not ids & {"CVE-2023-51764", "CVE-2024-6387", "CVE-2024-1351"}
     source = re.sub(r"#.*", "", open(LiveScanner.__init__.__globals__["__file__"], encoding="utf-8").read())
     assert not re.search(r"CVE-\d{4}-\d+", source)
+
+
+def test_known_exploited_findings_keep_their_epss_score(tmp_path, banner_server):  # noqa: F811
+    engine = VulnerabilityEngine({"db_path": str(tmp_path / "q.db"), "target_allowlist": "127.0.0.0/8"})
+    port, _ = banner_server(_http("Server: Apache/2.4.49 (Unix)"))
+    rows = {f["cve_id"]: f for f in _scan(engine, port).findings if f.get("cve_id")}
+    assert engine.kev_catalog.match_banner(_http("Server: Apache/2.4.49 (Unix)"))
+    assert rows["CVE-2021-41773"]["known_exploited"] is True and rows["CVE-2021-41773"]["epss_score"] > 0.5
+    engine.executor.shutdown(wait=True)
+
+
+def _live(tmp_path, **config):
+    return LiveScanner({"db_path": str(tmp_path / "s.db"), "scan_allowlist": "127.0.0.0/8", **config})
+
+
+def test_live_scanner_reports_exploitation_evidence(tmp_path):
+    scanner = _live(tmp_path)
+
+    def text(banner, cve_id):
+        found = scanner._correlate_cves("127.0.0.1", 1, ServiceInfo(port=1, banner=banner))
+        return next(f.description for f in found if f.cve_id == cve_id)
+
+    from_kev_rule = text(_http("Server: Apache/2.4.49 (Unix)"), "CVE-2021-41773")
+    assert "CISA lists" in from_kev_rule and "EPSS estimates" in from_kev_rule
+    # In CISA's catalog, but matched only through NVD's range.
+    only_nvd = text(_http("X-Powered-By: PHP/7.2.0"), "CVE-2019-11043")
+    assert only_nvd.count("CISA lists") == 1 and "EPSS estimates" in only_nvd
+    assert "CISA lists" not in text(_http("Server: Apache/2.4.49 (Unix)"), "CVE-2023-25690")
+
+
+def test_live_scanner_says_what_it_could_not_determine(tmp_path, banner_server):  # noqa: F811
+    hidden, _ = banner_server(_http("Server: Caddy"))
+    known, _ = banner_server(_http("Server: lighttpd/1.4.53"))
+    report = _live(tmp_path).scan("127.0.0.1", ports=[hidden, known])
+    assert len(report.notes) == 1 and f":{hidden} " in report.notes[0] and "do not mean" in report.notes[0]
+    assert report.to_dict()["notes"] == report.notes
+    missing = _live(tmp_path, nvd_snapshot_file=str(tmp_path / "absent.json")).scan("127.0.0.1", ports=[known])
+    assert any("NVD matching unavailable" in note for note in missing.notes)

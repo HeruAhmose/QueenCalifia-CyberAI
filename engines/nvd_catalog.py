@@ -135,6 +135,10 @@ def _affected(key: Key, entry: List[Any]) -> bool:
 
 # ─── Catalog ─────────────────────────────────────────────────────────────────
 
+def epss_sentence(epss: float) -> str:
+    return f"EPSS estimates a {epss:.1%} chance of exploitation activity in the next 30 days."
+
+
 @dataclass(frozen=True)
 class NvdMatch:
     cve: Dict[str, Any]
@@ -166,7 +170,7 @@ class NvdMatch:
         if self.cve["cvss"] is None:
             parts.append("NVD gives no CVSS score yet, so the severity shown is a placeholder.")
         if self.epss is not None:
-            parts.append(f"EPSS estimates a {self.epss:.1%} chance of exploitation activity in the next 30 days.")
+            parts.append(epss_sentence(self.epss))
         if self.platforms:
             parts.append(f"Applies only together with: {', '.join(self.platforms)}.")
         if self.cve["disputed"]:
@@ -192,6 +196,21 @@ class NvdCatalog:
     @property
     def cve_count(self) -> int:
         return len({c["id"] for rows in self.products.values() for c in rows})
+
+    @functools.cached_property
+    def _epss(self) -> Dict[str, float]:
+        return {c["id"]: c["epss"][0] for rows in self.products.values() for c in rows if c.get("epss")}
+
+    def epss(self, cve_id: str) -> Optional[float]:
+        """FIRST's estimate for a CVE, also for findings that came from another source such as KEV."""
+        return self._epss.get(cve_id) if self.loaded else None
+
+    def notes(self) -> List[str]:
+        """What limits every result in this scan."""
+        if not self.loaded:
+            return [f"NVD matching unavailable: {self.error}."]
+        status = self.status()
+        return [f"NVD data is {status['age_days']} days old; newer CVEs are not matched."] if status["stale"] else []
 
     def match_version(self, product: str, version: str, banner: str = "") -> List[NvdMatch]:
         key = version_key(version)
@@ -239,6 +258,14 @@ def identify(banner: str) -> List[Tuple[str, str]]:
         if match:
             found.append((product, match.group(1)))
     return found
+
+
+def unmatched_note(banner: str) -> str:
+    """Say so when a service introduced itself without a version that can be matched."""
+    if identify(banner) or not re.search(r"^(?:Server:[^\n]*[a-z]|220[ -]|SSH-)", banner or "", re.I | re.M):
+        return ""
+    return ("No software version that NVD matching supports was advertised; missing CVE findings do not mean "
+            "the service is unaffected.")
 
 
 def parse_snapshot(raw: bytes) -> NvdCatalog:
