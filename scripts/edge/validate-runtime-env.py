@@ -2,8 +2,13 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+
+# Direct entrypoint execution must resolve the fixed repository root, not CWD.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from core.restricted_database_authority import bind_restricted_authority
 
 
 def fail(message: str) -> None:
@@ -36,17 +41,6 @@ def main() -> None:
         if os.environ.get(name) != expected:
             fail(f"contained backend profile requires {name}={expected}")
 
-    db_url = os.environ.get("QC_DATABASE_URL") or os.environ.get("DATABASE_URL") or ""
-    parsed_db = urlparse(db_url)
-    if parsed_db.scheme not in {"postgresql", "postgres"}:
-        fail("PostgreSQL authority is required")
-    if parse_qs(parsed_db.query).get("sslmode") != ["require"]:
-        fail("PostgreSQL must require sslmode=require")
-    if os.environ.get("QC_EDGE_POSTGRES_PROVIDER") != "neon":
-        fail("Sovereign Edge production candidate must use Neon PostgreSQL authority")
-    if os.environ.get("QC_DATABASE_CONNECTION_MODE") != "pooled" or "-pooler." not in (parsed_db.hostname or ""):
-        fail("Neon application runtime must use the pooled endpoint")
-
     redis_url = os.environ.get("QC_REDIS_URL", "")
     parsed_redis = urlparse(redis_url)
     if parsed_redis.scheme != "rediss":
@@ -78,6 +72,13 @@ def main() -> None:
         fail("Celery broker must exactly match QC_REDIS_URL")
     if os.environ.get("QC_CELERY_RESULT_BACKEND") != redis_url:
         fail("Celery result backend must exactly match QC_REDIS_URL")
+
+    # The actual driver parser, separately supplied provider endpoint and fixed
+    # read-only CA identity must all agree before any restricted connector.
+    try:
+        bind_restricted_authority()
+    except RuntimeError:
+        fail("restricted PostgreSQL authority held")
 
 
 if __name__ == "__main__":

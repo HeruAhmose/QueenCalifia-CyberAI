@@ -18,6 +18,7 @@ import os
 import sys
 
 from core.backend_only_profile import edge_api_only_profile
+from core.restricted_database_authority import restricted_authority
 
 # Refuse malformed restricted startup before importing application modules.
 _EDGE_ONLY_BOOT = edge_api_only_profile()
@@ -86,6 +87,8 @@ def build_system(no_auth: bool, origins: str) -> dict:
             or os.environ.get("QC_EDGE_RUNTIME_GATE", "0") != "0")
         else False
     )
+    if not edge_api_only:
+        restricted_authority()  # no restricted-to-generic downgrade after binding
     if edge_api_only:
         if no_auth or database_backend() != "postgresql":
             raise RuntimeError("contained backend requires PostgreSQL and authentication")
