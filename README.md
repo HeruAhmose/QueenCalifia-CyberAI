@@ -275,6 +275,17 @@ Also: **`scripts/qc_perpetual_learner.py`** (live load, `QC_API_KEY`), **`script
 
 The response counts ignored and rejected records, so a parsing problem is visible. QC does not collect logs itself: a shipper must send them. Counting windows are held in memory per worker process, so with several workers a slow attack can be split between them and missed. Syslog lines without a time zone are read as UTC.
 
+### Known-exploited vulnerability catalog (CISA KEV)
+
+Both scanners read a reduced copy of the CISA KEV catalog from `config/cisa-kev-snapshot.json`. They never download it during a scan. Refresh it deliberately, then review the diff:
+
+```bash
+python scripts/update_kev_snapshot.py --check   # validate the bundled snapshot offline
+python scripts/update_kev_snapshot.py           # download from CISA and rewrite the snapshot
+```
+
+KEV lists which CVEs are exploited, not which versions are affected. QC therefore reports a match only for products with an explicit version rule in `engines/kev_catalog.py`; most catalog entries have none. A match means the **advertised version is in the affected range**. It does not prove the host is exploitable, because vendors often backport fixes without changing the version. If the catalog cannot be read, scans say so.
+
 ### NVD version matching and EPSS
 
 Both scanners compare the software versions that services advertise with the affected ranges NVD publishes, using `config/nvd-snapshot.json`. Findings include the CVSS score, whether CISA lists the CVE as exploited, and the FIRST EPSS score. Supported products are listed in `engines/nvd_catalog.py`.
@@ -289,17 +300,6 @@ python scripts/update_nvd_snapshot.py --check
 A match is based on the advertised version only. Linux distributions often fix a CVE without changing that version, so check the package version before acting. Software that hides its version cannot be matched, and the scan says so.
 
 This product uses data from the NVD API but is not endorsed or certified by the NVD. EPSS scores are provided by [FIRST](https://www.first.org/epss).
-
-### Known-exploited vulnerability catalog (CISA KEV)
-
-Both scanners read a reduced copy of the CISA KEV catalog from `config/cisa-kev-snapshot.json`. They never download it during a scan. Refresh it deliberately, then review the diff:
-
-```bash
-python scripts/update_kev_snapshot.py --check   # validate the bundled snapshot offline
-python scripts/update_kev_snapshot.py           # download from CISA and rewrite the snapshot
-```
-
-KEV lists which CVEs are exploited, not which versions are affected. QC therefore reports a match only for products with an explicit version rule in `engines/kev_catalog.py`; most catalog entries have none. A match means the **advertised version is in the affected range**. It does not prove the host is exploitable, because vendors often backport fixes without changing the version. If the catalog cannot be read, scans say so.
 
 ## Deploy
 
