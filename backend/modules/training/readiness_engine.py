@@ -121,7 +121,7 @@ def build_capabilities_catalog() -> list[dict[str, Any]]:
             "id": "post_quantum_readiness",
             "name": "Post-quantum / TLS quantum readiness",
             "probe_hints": [
-                "GET /api/v1/quantum/readiness (gateway; X-QC-API-Key)",
+                "GET /api/v1/quantum/readiness (gateway; X-QC-API-Key; 503 until a qualified key vault is connected)",
                 "Vuln scans expose quantum_readiness + quantum_risk_summary on results",
                 "Optional: QC_ALLOW_SIMULATED_PQ=1 for demo without liboqs",
             ],
@@ -213,12 +213,22 @@ def run_readiness_checks(app) -> dict[str, Any]:
         "severity": "high",
         "detail": "/api/v1/evolution/status present" if routes.get("api_evolution_status") else "evolution route missing",
     })
+    # These routes are mounted but answer 503 until a qualified vault is connected,
+    # so route presence alone is not a pass. Medium severity: the vault is held on
+    # purpose and its absence does not invalidate the other preflight checks.
+    quantum_route = routes.get("api_quantum_readiness", False)
+    vault_qualified = app.config.get("qc_quantum_vault_qualified") is True
     checks.append({
         "id": "routes_quantum_readiness",
-        "ok": routes.get("api_quantum_readiness", False),
-        "severity": "high",
-        "detail": "/api/v1/quantum/readiness present" if routes.get("api_quantum_readiness") else "quantum readiness route missing on gateway",
-        "routes": {"api_quantum_readiness": routes.get("api_quantum_readiness")},
+        "ok": quantum_route and vault_qualified,
+        "severity": "medium",
+        "detail": (
+            "quantum readiness route missing on gateway" if not quantum_route else
+            "quantum routes mounted and a qualified key vault is declared" if vault_qualified else
+            "quantum routes mounted but held: no qualified key vault, so readiness, keygen and vault return 503"
+        ),
+        "routes": {"api_quantum_readiness": quantum_route},
+        "vault_qualified": vault_qualified,
     })
     checks.append({
         "id": "routes_health",

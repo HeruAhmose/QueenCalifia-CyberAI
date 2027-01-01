@@ -878,6 +878,18 @@ PHASES = {
 }
 
 
+EXIT_PASSED = 0
+EXIT_TESTS_FAILED = 1
+EXIT_NOT_RUN = 2
+
+
+def exit_code(report) -> int:
+    """Process status for a run: 0 only when tests ran and every one passed."""
+    if not report or not report["results"]:
+        return EXIT_NOT_RUN
+    return EXIT_PASSED if all(r["passed"] is True for r in report["results"]) else EXIT_TESTS_FAILED
+
+
 def run(phase_name="all", depth="standard", save_report=True):
     global _DEPTH
     results = TrainingResults()
@@ -897,7 +909,7 @@ def run(phase_name="all", depth="standard", save_report=True):
     else:
         print(f"{_C.RED}Unknown phase: {phase_name}{_C.RESET}")
         print(f"Available: {', '.join(PHASES.keys())}, all, advanced")
-        return
+        return None
 
     _banner("QC SOVEREIGN TRAINING SERVICE v3")
     print(f"  {_C.DIM}Target:{_C.RESET}     {QC_BASE_URL}")
@@ -979,6 +991,11 @@ Examples:
 
   # Target a specific backend URL
   QC_BASE_URL=http://localhost:5000 python scripts/qc_sovereign_training.py --phase all
+
+Exit status:
+  0  every test passed
+  1  at least one test failed, or the backend could not be reached
+  2  nothing ran (for example, an unknown phase)
 
 Environment:
   QC_BASE_URL    Backend URL (default: https://queencalifia-cyberai.onrender.com)
@@ -1080,4 +1097,4 @@ Environment:
         print(f"{_C.GOLD}status={status} — proceeding anyway{_C.RESET}")
         break
 
-    run(phase_name=args.phase, depth=args.depth, save_report=not args.no_report)
+    sys.exit(exit_code(run(phase_name=args.phase, depth=args.depth, save_report=not args.no_report)))

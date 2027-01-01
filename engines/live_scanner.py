@@ -46,6 +46,8 @@ from enum import Enum, IntEnum
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from engines.kev_catalog import load_catalog
+
 logger = logging.getLogger("queencalifia.live_scanner")
 
 
@@ -315,6 +317,8 @@ class LiveScanner:
         allowlist_str = config.get("scan_allowlist", os.environ.get("QC_SCAN_ALLOWLIST", ""))
         self.deny_public = config.get("deny_public", True)
         self._build_allowlist(allowlist_str)
+
+        self.kev_catalog = load_catalog(config.get("kev_catalog_file"))
 
         # State
         self._lock = threading.Lock()
@@ -1026,6 +1030,29 @@ Header always set X-Frame-Options "DENY"
                         auto_remediable=False,
                         remediation_risk="medium",
                     ))
+
+        # CISA KEV entries whose NVD-published range contains the advertised version.
+        seen = {f.cve_id for f in findings}
+        for match in self.kev_catalog.match_banner(svc.banner):
+            if match.rule.cve_id in seen:
+                continue
+            findings.append(Finding(
+                title=f"{match.rule.cve_id}: {match.entry['vulnerabilityName']}",
+                description=match.description,
+                severity=match.severity,
+                cvss_score=match.rule.cvss,
+                cve_id=match.rule.cve_id,
+                affected_asset=ip,
+                affected_component=f"{match.product} ({match.version})",
+                port=port,
+                evidence=f"Banner: {match.product} {match.version}",
+                remediation=f"Confirm the installed package version, then update {match.product} "
+                            f"to a release outside the affected range for {match.rule.cve_id}.",
+                mitre_techniques=["T1190"],
+                category="cve_match",
+                auto_remediable=False,
+                remediation_risk="medium",
+            ))
 
         return findings
 

@@ -28,7 +28,7 @@ await new Promise((resolve,reject)=>{
 await new Promise(resolve=>server.close(resolve));
 assert.throws(()=>fs.writeFileSync("/qc-src/forbidden","x"),/EROFS/);
 console.log("QC_NATIVE_FRONTEND_CANARY=PASS");
-const tests=["src/utils/qcMetrics.test.mjs","src/contexts/soundConsent.test.mjs","src/utils/conversationResponse.test.mjs","src/utils/manualLearningRequest.test.mjs","src/utils/conversationSession.test.mjs","src/utils/proofReceipt.test.mjs","../tests/test_remediation_ui_inert.mjs","scripts/sovereign-twelve.test.mjs","src/utils/researchForecast.test.mjs"];
+const tests=["src/utils/qcMetrics.test.mjs","src/contexts/soundConsent.test.mjs","src/utils/conversationResponse.test.mjs","src/utils/manualLearningRequest.test.mjs","src/utils/conversationSession.test.mjs","src/utils/proofReceipt.test.mjs","../tests/test_remediation_ui_inert.mjs","scripts/sovereign-twelve.test.mjs","src/utils/researchForecast.test.mjs","src/utils/complianceCoverage.test.mjs"];
 for(const p of tests) assert(fs.existsSync(p),p);
 const result=spawnSync(process.execPath,["--test",...tests],{encoding:"utf8",maxBuffer:8*1024*1024});
 process.stdout.write(result.stdout||"");

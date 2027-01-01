@@ -239,6 +239,17 @@ def _detect_intent(message, mode, recent_turns=None):
             ]
         ) or ("financial" in low and "capabilit" in low):
             return "financial_cross_capabilities"
+    vendor_names = r"(?:dark\s?trace|crowd\s?strike|sentinel\s?one|palo alto|cortex|microsoft defender|splunk|vectra)"
+    # A question that ranks QC itself against a named product. Requests that only mention
+    # a vendor (integrations, log parsing, alerts) keep their ordinary route.
+    vendor_comparison = re.compile(
+        r"\b(?:you|queen califia|qc)\b.{0,40}\b(?:compare|better|worse|stack up|differ|different|replace|versus|vs)\b.{0,60}" + vendor_names
+        + r"|\b(?:compare|better|worse|versus|vs)\b.{0,20}\b(?:you|yourself|queen califia|qc)\b.{0,40}" + vendor_names
+        + r"|" + vendor_names + r".{0,40}\b(?:compare|versus|vs|better than|worse than)\b.{0,20}\b(?:you|queen califia|qc)\b",
+        re.I | re.S,
+    )
+    if vendor_comparison.search(low):
+        return "vendor_comparison"
     if any(p in low for p in ["what exactly can you do", "what can you do", "your capabilities", "capabilities", "how can you help"]):
         return "capabilities"
     # Follow-ups after capabilities / small talk — avoid the generic "tight loop" template.
@@ -475,6 +486,17 @@ def _local_reply(message, mode, memories, recent_turns, *, external_ready=None):
             "On the local symbolic core, I reliably know: conversation memory you have saved, recent chat turns, "
             "and the product surfaces (tabs, scan workflow, keys). "
             "I do not infer private infrastructure facts you have not supplied."
+        )
+
+    if intent == "vendor_comparison":
+        return (
+            "I have no head-to-head test results against those products, so I cannot say I outperform them, "
+            "or name something I do that they cannot. They are established commercial platforms with their own "
+            "telemetry and response teams; I am a research preview. "
+            "What is different about me is scope: I can run self-hosted on infrastructure you control, scan only targets "
+            "you authorize, match advertised service versions against the CISA KEV catalog, and hold remediation for your review. "
+            "I do not replace an endpoint detection product. "
+            "For a fair comparison, run each tool against the same authorized test environment and compare detections, misses and false alarms."
         )
 
     if intent == "clarify":
@@ -943,6 +965,7 @@ def process_message(db_path, message, user_id, session_id, mode="cyber", *, forc
         "capabilities",
         "capabilities_followup",
         "self_knowledge",
+        "vendor_comparison",
         "clarify",
         "identity",
         "memory_query",

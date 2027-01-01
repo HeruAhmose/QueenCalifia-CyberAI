@@ -73,3 +73,28 @@ def test_run_readiness_structure():
     assert "checks" in out
     assert "capabilities_catalog" in out
     assert out["schema_version"] == 1
+
+
+@pytest.mark.parametrize("declared,expected", [(True, True), (False, False), (None, False), ("yes", False)])
+def test_quantum_check_needs_a_qualified_vault_not_just_a_route(declared, expected):
+    app = MagicMock()
+    app.url_map.iter_rules.return_value = [_fake_rule("/api/v1/quantum/readiness")]
+    app.config = {"qc_mount_debug": {"errors": []}}
+    if declared is not None:
+        app.config["qc_quantum_vault_qualified"] = declared
+    check = next(c for c in run_readiness_checks(app)["checks"] if c["id"] == "routes_quantum_readiness")
+    assert check["ok"] is expected
+    assert check["routes"] == {"api_quantum_readiness": True}
+
+
+def test_quantum_check_matches_what_the_gateway_actually_answers(monkeypatch):
+    """The readiness verdict and the live endpoint must not disagree."""
+    from api.gateway import SecurityConfig, create_security_api
+    from tests.conftest import DummyMesh, DummyVuln
+
+    monkeypatch.setenv("QC_NO_AUTH", "1")
+    app = create_security_api(DummyMesh(), DummyVuln(), MagicMock(), SecurityConfig(require_api_key=False))
+    response = app.test_client().get("/api/v1/quantum/readiness")
+    check = next(c for c in run_readiness_checks(app)["checks"] if c["id"] == "routes_quantum_readiness")
+    assert check["routes"] == {"api_quantum_readiness": True}
+    assert check["ok"] is (response.status_code == 200)

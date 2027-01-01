@@ -251,6 +251,8 @@ python .\scripts\qc_sovereign_training.py --phase advanced
 
 The harness sends **`X-QC-API-Key`** (must match the server’s `QC_API_KEY`). **`502`/`503`** on Render are usually transient—wait and retry.
 
+The harness **exit status** is `0` only when every test passed, `1` when any test failed or the backend was unreachable, and `2` when nothing ran. CI runs it against an in-process app with fixed market fixtures, so a pass there does not show that live market providers work.
+
 Startup `/healthz` uses **`QC_TRAINING_HEALTH_TIMEOUT`** (default 60s) and **`QC_TRAINING_HEALTH_RETRIES`** (default 3); flags `--health-timeout` / `--health-retries` override. Example: `python scripts/qc_sovereign_training.py --phase advanced --health-timeout 90`.
 
 Also: **`scripts/qc_perpetual_learner.py`** (live load, `QC_API_KEY`), **`scripts/qc_offline_learning.py`** (local evolution DB, no network).
@@ -258,6 +260,17 @@ Also: **`scripts/qc_perpetual_learner.py`** (live load, `QC_API_KEY`), **`script
 **Training Command Center (UI):** open the dashboard with query `?qc_training=1` or set `VITE_QC_TRAINING_CONSOLE=1` when building — loads `frontend/src/panels/QCTrainingConsole.jsx` (architecture docs + TRAINING_REPORT.json viewer). No API keys in the browser.
 
 **Do not** call Anthropic directly from the browser with a secret key — use server-side scripts or a backend proxy. Conversation meta-intents may bypass the external LLM by design; use open-ended scenarios to exercise Claude.
+
+### Known-exploited vulnerability catalog (CISA KEV)
+
+Both scanners read a reduced copy of the CISA KEV catalog from `config/cisa-kev-snapshot.json`. They never download it during a scan. Refresh it deliberately, then review the diff:
+
+```bash
+python scripts/update_kev_snapshot.py --check   # validate the bundled snapshot offline
+python scripts/update_kev_snapshot.py           # download from CISA and rewrite the snapshot
+```
+
+KEV lists which CVEs are exploited, not which versions are affected. QC therefore reports a match only for products with an explicit version rule in `engines/kev_catalog.py`; most catalog entries have none. A match means the **advertised version is in the affected range**. It does not prove the host is exploitable, because vendors often backport fixes without changing the version. If the catalog cannot be read, scans say so.
 
 ## Deploy
 

@@ -69,6 +69,9 @@ jobs:
       - name: Contained isolated market and quant research contracts
         run: bash scripts/ci/contained/run-misc.sh research
 
+      - name: Contained training harness regression and failure-reporting contract
+        run: bash scripts/ci/contained/run-misc.sh training
+
       - name: Contained PostgreSQL runtime-state and cutover evidence contracts
         run: bash scripts/ci/contained/run-backend.sh pg16
 
