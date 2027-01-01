@@ -37,11 +37,12 @@ def test_an_alert_says_who_did_what():
     assert found["description"] == "10.0.0.5 contacted 198.51.100.20 port 8443 about every 60 seconds, and almost no other computer uses it"
 
 
-def test_a_beacon_that_varies_its_timing_is_still_found():
+@pytest.mark.parametrize("gap", [60, 900])  # Every minute, and too slow for the calls-per-minute check.
+def test_a_beacon_that_varies_its_timing_is_still_found(gap):
     chance = random.Random(7)
     when, records = 0.0, []
     for _ in range(60):
-        when += 60 * chance.uniform(0.7, 1.3)
+        when += gap * chance.uniform(0.7, 1.3)
         records.append(conn(when))
     assert BEACON in names(records)
 
@@ -89,6 +90,10 @@ def test_a_secure_site_without_a_name_can_be_a_beacon(name):
     assert BEACON in names(calls(60, service="ssl") + [zeek("ssl", 1, server_name=name)])
 
 
+def test_a_visit_without_a_name_does_not_erase_a_known_name():
+    assert names(calls(60, service="ssl,http") + [zeek("ssl", 1, server_name="a.example.com"), zeek("ssl", 2)]) == set()
+
+
 def test_a_website_whose_name_no_log_shows_is_not_judged():
     assert names(office() + calls(60, service="ssl")) == set()
     assert names(office() + calls(60, port=443)) == set()
@@ -97,7 +102,7 @@ def test_a_website_whose_name_no_log_shows_is_not_judged():
 
 def through_proxy(host, gap=60, src="10.0.0.5", count=40):
     return [r for i in range(count) for r in (
-        conn(i * gap, src=src, dst="10.0.0.2", port=3128, service="http"),
+        conn(i * gap, src=src, dst="10.0.0.2", port=3128),
         zeek("http", i * gap + 0.1, src=src, dst="10.0.0.2", port=3128, method="CONNECT", host=host, uri=host))]
 
 
@@ -124,6 +129,12 @@ def test_one_pattern_is_reported_once_a_day_even_across_batches():
 def test_hash_lookups_by_security_products_are_not_a_tunnel():
     for domain in ("avqs.mcafee.com", "zen.spamhaus.org", "1.2.in-addr.arpa", "host.local"):
         assert names(lookups("6dde0175375169c68f{:04d}." + domain)) == set()
+
+
+def test_long_names_asked_again_and_again_are_not_a_tunnel():
+    names_used = [f"6dde0175375169c68f{i:04d}.cdn.example.com" for i in range(120)]
+    records = [zeek("dns", i / 2, port=53, query=names_used[i % 60 if i < 600 else i % 120], qtype_name="A") for i in range(1100)]
+    assert names(records) == set()
 
 
 def test_a_tunnel_hidden_among_other_lookups_is_found():
@@ -166,6 +177,9 @@ def test_suricata_and_cisco_logs_show_the_same_patterns():
     assert SCAN in names([eve(i, 1000 + i, "closed", tcp={"rst": True}) for i in range(25)], fmt="suricata")
     assert names([eve(i, 1000 + i, "closed") for i in range(25)], fmt="suricata") == set()
     assert BEACON in names([eve(i * 60, 9000, "closed") for i in range(40)], fmt="suricata")
+    ends = [0, 290, 20, 250, 60, 200, 10, 280]  # A flow is logged when it ends, but what counts is when it started.
+    late = [{**eve(i * 300, 9000, "closed"), "timestamp": at(i * 300 + ends[i % 8])} for i in range(40)]
+    assert BEACON in names(late, fmt="suricata")
     deny = "Deny tcp src inside:10.0.0.5/50000 dst outside:198.51.100.9/{} by access-group \"a\" [0x0, 0x0]"
     assert SCAN in names([asa("106023", deny.format(1000 + i), i) for i in range(25)], fmt="cisco_asa")
     stray = "Deny TCP (no connection) from 10.0.0.5/443 to 198.51.100.9/{} flags ACK on interface inside"

@@ -32,7 +32,7 @@ _KNOWN_NETWORK = 5   # With fewer computers in view, a named destination cannot 
 _REGULAR_PORTS = {53, 67, 68, 123, 137, 138, 161, 162, 1900, 3702, 5353, 5355}
 
 # DNS tunnel: names used once each, long enough to carry data.
-_DNS_SPAN, _DNS_NAMES, _DNS_ONCE, _DNS_LENGTH = 600, 100, 0.5, 15
+_DNS_SPAN, _DNS_NAMES, _DNS_ONCE, _DNS_LENGTH, _DNS_MOST = 600, 100, 0.5, 15, 5_000
 # These security products look files up by putting their hashes in DNS names.
 _HASH_LOOKUPS = {"mcafee.com", "sophosxl.net", "sophosxl.com", "trendmicro.com", "spamhaus.org", "surbl.org", "uribl.com",
                  "barracudacentral.org", "sorbs.net", "spamcop.net", "senderscore.com", "cymru.com", "e5.sk", "arpa", "local"}
@@ -96,7 +96,7 @@ class NetworkWatch:
         self._users = _Table()      # target address or domain -> up to _RARE + 1 sources
         self._names = _Table()      # target address -> its domain, or "" when it showed none
         self._proxies = _Table()    # addresses of web proxies
-        self._dns = _Table()        # (source, domain) -> [window start, names, queries]
+        self._dns = _Table()        # (source, domain) -> [window start, names, queries, total length]
         self._ports = _Table()      # (source, target) -> failed ports
         self._hosts = _Table()      # (source, port) -> failed targets
         self._shares = _Table()     # source -> computers reached over file sharing
@@ -190,7 +190,7 @@ class NetworkWatch:
         name = self._names.get(target)
         if name:
             return len(self._computers) >= _KNOWN_NETWORK and len(self._users.get(name, ())) <= _RARE
-        web = raw.get("app") in ("ssl", "tls", "http") or (port in (80, 443) and not raw.get("failed"))
+        web = bool({"ssl", "tls", "http"} & set(raw.get("app", "").split(","))) or (port in (80, 443) and not raw.get("failed"))
         # A website whose name no log has shown may be a large service with many addresses.
         return name == "" or not web
 
@@ -235,17 +235,18 @@ class NetworkWatch:
         domain = base_domain(name)
         if name == domain or "." not in domain or domain in _HASH_LOOKUPS or domain.rsplit(".", 1)[-1] in _HASH_LOOKUPS:
             return
-        window: List[Any] = self._dns.touch((source, domain), lambda: [when, {}, 0])
-        if abs(when - window[0]) > _DNS_SPAN:
-            window[:] = [when, {}, 0]
-        window[2] += 1
-        window[1][name] = len(name) - len(domain) - 1
-        if len(window[1]) < _DNS_NAMES:
+        if self._was_told(TUNNEL, source, domain, when):
             return
-        count, length = len(window[1]), sum(window[1].values()) / len(window[1])
-        if count >= _DNS_ONCE * window[2] and length >= _DNS_LENGTH:
-            self._report(raw, TUNNEL, source, domain, when, f"{source} looked up {count} different long names under {domain} within 10 minutes")
-        window[:] = [when, {}, 0]
+        window: List[Any] = self._dns.touch((source, domain), lambda: [when, set(), 0, 0])
+        if abs(when - window[0]) > _DNS_SPAN or len(window[1]) >= _DNS_MOST:
+            window[:] = [when, set(), 0, 0]
+        seen = window[1]
+        window[2] += 1
+        if name not in seen:
+            seen.add(name)
+            window[3] += len(name) - len(domain) - 1
+        if len(seen) >= _DNS_NAMES and len(seen) >= _DNS_ONCE * window[2] and window[3] >= _DNS_LENGTH * len(seen):
+            self._report(raw, TUNNEL, source, domain, when, f"{source} looked up {len(seen)} different long names under {domain} within 10 minutes")
 
 
 # Remote actions that Zeek reads from Windows file sharing and remote calls.
@@ -257,7 +258,7 @@ def remote_action(record: Dict[str, Any], log: str) -> str:
     """A name for a remote Windows action that attackers use to move between computers, or ""."""
     if log == "dce_rpc":
         service, call = str(record.get("endpoint") or "").lower(), str(record.get("operation") or "")
-        if service == "svcctl" and call.startswith("CreateService"):
+        if call.startswith("CreateService"):
             return "remote_service"
         if call in ("SchRpcRegisterTask", "NetrJobAdd"):
             return "remote_task"
