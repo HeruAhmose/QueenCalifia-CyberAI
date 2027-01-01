@@ -3,7 +3,11 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+from hyperv_manual_controls_cases import REFUSALS, Dossier, check_accepted, check_refused
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/edge/windows/Verify-QueenCalifia-FinalHostManualControlsV2.ps1"
@@ -13,6 +17,26 @@ def require(text: str, *needles: str) -> None:
     missing = [x for x in needles if x not in text]
     if missing:
         raise SystemExit(f"Hyper-V manual-controls contract missing: {missing}")
+
+
+def run_made_up_dossiers() -> int:
+    """Execute the verifier: parsing and wording alone missed faults that stopped every run."""
+    def run(case: str | None) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            dossier = Dossier(Path(folder))
+            if case is None:
+                check_accepted(dossier)
+            else:
+                check_refused(dossier, case)
+
+    cases = [None, *REFUSALS]
+    with ThreadPoolExecutor(4) as pool:
+        for case, future in [(case, pool.submit(run, case)) for case in cases]:
+            try:
+                future.result()
+            except AssertionError as error:
+                raise SystemExit(f"Hyper-V manual-controls verifier failed '{case or 'complete dossier'}': {error}")
+    return len(cases)
 
 
 def main() -> int:
@@ -65,6 +89,8 @@ def main() -> int:
         if forbidden in text:
             raise SystemExit(f"forbidden mutation surface in Hyper-V manual-controls verifier: {forbidden}")
 
+    count = run_made_up_dossiers()
+    print(f"Hyper-V manual-controls verifier executed: 1 complete dossier accepted, {count - 1} refused")
     print("Hyper-V manual-controls verifier contract: parser clean; host-bound BIOS/UPS evidence remains human-review-only and authorization stays closed")
     return 0
 
