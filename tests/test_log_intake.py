@@ -337,6 +337,6 @@ def test_a_flood_of_alerts_keeps_the_chain_but_not_every_event():
     mesh.correlation_windows.clear()
     for i in range(MAX_CORRELATED_SOURCES + 3):
         seen(C.IMPACT, 1, source=f"host-{i}")
-        seen(C.IMPACT, 1, source="host-0") if i % 1000 == 0 else None
+        seen(C.IMPACT, 1, source="host-0") if i == 5000 else None
     assert len(mesh.correlation_windows) == MAX_CORRELATED_SOURCES and "host-0" in mesh.correlation_windows
     mesh.executor.shutdown(wait=False)
