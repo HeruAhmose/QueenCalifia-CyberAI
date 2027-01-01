@@ -261,6 +261,20 @@ Also: **`scripts/qc_perpetual_learner.py`** (live load, `QC_API_KEY`), **`script
 
 **Do not** call Anthropic directly from the browser with a secret key — use server-side scripts or a backend proxy. Conversation meta-intents may bypass the external LLM by design; use open-ended scenarios to exercise Claude.
 
+### Raw log intake
+
+`POST /api/events/ingest/logs` takes `{"format": "...", "records": [...]}` with up to 1,000 records and needs `write` permission. It parses the records, counts failures over time using the log's own timestamps, and runs the detection rules.
+
+| `format` | Record | What is read |
+|---|---|---|
+| `linux_auth` | syslog line | sshd password and key sign-ins |
+| `windows` | JSON event with `Channel` | Security 4624, 4625, 4688, 4697, 4728, 4732, 4756, 1102; System 7045, 104; Sysmon 1, 10, 22 |
+| `cloudtrail` | CloudTrail record | Console sign-ins, trail shutdown, admin policy, SSH/RDP opened to the internet |
+| `entra_signin` | Entra sign-in | Success, failure, MFA denial, risk, location |
+| `okta` | System Log event | Sign-ins, denied push prompts |
+
+The response counts ignored and rejected records, so a parsing problem is visible. QC does not collect logs itself: a shipper must send them. Counting windows are held in memory per worker process, so with several workers a slow attack can be split between them and missed. Syslog lines without a time zone are read as UTC.
+
 ### Known-exploited vulnerability catalog (CISA KEV)
 
 Both scanners read a reduced copy of the CISA KEV catalog from `config/cisa-kev-snapshot.json`. They never download it during a scan. Refresh it deliberately, then review the diff:

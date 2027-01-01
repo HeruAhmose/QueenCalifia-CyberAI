@@ -1,0 +1,480 @@
+"""Turn raw security logs into mesh events and the facts its rules test.
+
+Supported record formats: ``linux_auth`` (sshd lines), ``windows`` (Security, System
+and Sysmon events as JSON), ``cloudtrail``, ``entra_signin`` and ``okta``.
+
+Limits that callers should know:
+
+* Counting windows use the time in the log, not arrival time. They live in this
+  process only, so several workers each see part of a stream.
+* Records are sent to QC by a shipper or an operator. QC does not collect them.
+* Only the event types handled below produce events. Everything else is counted as
+  ignored, and records that cannot be read are counted as rejected. Nothing is
+  dropped silently.
+"""
+from __future__ import annotations
+
+import ipaddress
+import math
+import re
+import threading
+from collections import OrderedDict, deque
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from core.tamerian_mesh import SecurityEvent, ThreatCategory, ThreatSeverity
+
+MAX_RECORDS = 1000
+MAX_TEXT = 8192
+MAX_REPORTED = 200
+_MAX_TRACKED_KEYS = 10_000
+_TEN_MINUTES = timedelta(minutes=10)
+
+
+class LogRecordError(ValueError):
+    """The record cannot be read as the declared format."""
+
+
+# ─── Small readers ───────────────────────────────────────────────────────────
+
+def _text(value: Any) -> str:
+    return str(value)[:MAX_TEXT] if isinstance(value, (str, int, float)) and not isinstance(value, bool) else ""
+
+
+def _get(record: Any, *path: str) -> Any:
+    for key in path:
+        if not isinstance(record, dict):
+            return None
+        record = record.get(key)
+    return record
+
+
+def _ip(value: Any) -> Optional[str]:
+    try:
+        address = ipaddress.ip_address(_text(value).strip())
+    except ValueError:
+        return None
+    mapped = getattr(address, "ipv4_mapped", None)
+    return str(mapped or address)
+
+
+def _time(value: Any, now: datetime) -> datetime:
+    text = _text(value).strip()
+    # Windows and Entra may write seven fractional digits; Python accepts six.
+    text = re.sub(r"(\.\d{6})\d+", r"\1", text)
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        raise LogRecordError("missing or unreadable timestamp") from None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    if parsed > now + timedelta(days=1):
+        raise LogRecordError("timestamp is in the future")
+    return parsed.astimezone(timezone.utc)
+
+
+def _basename(path: str) -> str:
+    return re.split(r"[\\/]", path)[-1].lower()
+
+
+def _number(value: Any) -> Optional[float]:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def _event(when: datetime, kind: str, *, ip: Any = None, **facts: Any) -> SecurityEvent:
+    return SecurityEvent(
+        timestamp=when, event_type=kind, source_ip=_ip(ip),
+        raw_data={k: v for k, v in facts.items() if v not in (None, "")},
+    )
+
+
+# ─── Parsers: each returns events, or [] for a readable record with no use here ─
+
+_SYSLOG = re.compile(
+    r"^(?P<when>\d{4}-\d\d-\d\dT\S+|[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d) (?P<host>\S+) "
+    r"(?P<app>[\w./-]+?)(?:\[\d+\])?: (?P<body>.*)$"
+)
+_REPEATED = re.compile(r"^message repeated (\d{1,4}) times: \[ (.*)\]$")
+# The user name is chosen by the remote side, so the address is read from the end.
+_SSH_FAILED = re.compile(r"^Failed \S+ for (?:invalid user )?(?P<user>.*) from (?P<ip>\S+) port \d+(?: ssh2)?$")
+_SSH_ACCEPTED = re.compile(r"^Accepted \S+ for (?P<user>.*) from (?P<ip>\S+) port \d+(?: ssh2)?(?:: .*)?$")
+
+
+def _linux_auth(record: Any, now: datetime) -> List[SecurityEvent]:
+    if not isinstance(record, str):
+        raise LogRecordError("expected one syslog line as text")
+    line = _SYSLOG.match(record[:MAX_TEXT].rstrip("\r\n"))
+    if not line:
+        raise LogRecordError("not a syslog line")
+    stamp = line["when"]
+    if not stamp[0].isdigit():
+        # Traditional syslog has no year or zone. Assume UTC and the latest past year.
+        try:
+            parsed = datetime.strptime(f"{now.year} {stamp}", "%Y %b %d %H:%M:%S").replace(tzinfo=timezone.utc)
+            if parsed > now + timedelta(days=1):
+                parsed = parsed.replace(year=now.year - 1)
+        except ValueError:
+            raise LogRecordError("missing or unreadable timestamp") from None
+        when = parsed
+    else:
+        when = _time(stamp, now)
+    if not re.fullmatch(r"sshd(?:-session)?", _basename(line["app"])):
+        return []
+    body, count = line["body"], 1
+    repeated = _REPEATED.match(body)
+    if repeated:
+        count, body = min(int(repeated[1]), 100), repeated[2]
+    for pattern, kind in ((_SSH_FAILED, "auth_failure"), (_SSH_ACCEPTED, "auth_success")):
+        found = pattern.match(body)
+        if found:
+            return [_event(when, kind, ip=found["ip"], user=found["user"], host=line["host"], service="sshd")
+                    for _ in range(count)]
+    return []
+
+
+# Built-in Administrators, and the Domain, Schema and Enterprise Admins groups.
+_ADMIN_GROUP_SID = re.compile(r"^S-1-5-(?:32-544|21-\d+-\d+-\d+-(?:512|518|519))$")
+_DOCUMENT_APPS = {"winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "onenote.exe", "msaccess.exe"}
+
+
+def _windows(record: Any, now: datetime) -> List[SecurityEvent]:
+    if not isinstance(record, dict):
+        raise LogRecordError("expected a JSON object")
+    log = record.get("winlog") if isinstance(record.get("winlog"), dict) else record
+    data = log.get("event_data") if isinstance(log.get("event_data"), dict) else log.get("EventData")
+    data = data if isinstance(data, dict) else {}
+    try:
+        event_id = int(_text(log.get("event_id") or log.get("EventID")))
+    except ValueError:
+        raise LogRecordError("missing event ID") from None
+    channel = _text(log.get("channel") or log.get("Channel")).lower()
+    if not channel:
+        # The same number means different things in different logs.
+        raise LogRecordError("missing channel")
+    when = _time(record.get("@timestamp") or log.get("TimeCreated"), now)
+    host = _text(log.get("computer_name") or log.get("Computer"))
+    user = _text(data.get("TargetUserName"))
+
+    def process(image: str, parent: str, **extra: Any) -> List[SecurityEvent]:
+        return [_event(when, "process_start", host=host, process_name=_basename(image), process_path=image,
+                       command_line=_text(data.get("CommandLine")), parent_name=_basename(parent),
+                       parent_suspicious=_basename(parent) in _DOCUMENT_APPS, **extra)]
+
+    if "sysmon" in channel:
+        if event_id == 1:
+            sha256 = re.search(r"SHA256=([0-9A-Fa-f]{64})", _text(data.get("Hashes")))
+            return process(_text(data.get("Image")), _text(data.get("ParentImage")), user=_text(data.get("User")),
+                           file_hash=sha256[1].lower() if sha256 else None)
+        if event_id == 10:
+            try:
+                access = int(_text(data.get("GrantedAccess")), 16)
+            except ValueError:
+                raise LogRecordError("unreadable GrantedAccess") from None
+            return [_event(when, "process_access", host=host, source_path=_text(data.get("SourceImage")),
+                           target_name=_basename(_text(data.get("TargetImage"))), granted_access=access)]
+        if event_id == 22:
+            return [_event(when, "dns_query", host=host, domain=_text(data.get("QueryName")).rstrip(".").lower(),
+                           query_name=_text(data.get("QueryName")), process_path=_text(data.get("Image")))]
+        return []
+    if channel == "security":
+        if event_id in (4624, 4625):
+            # Service, batch and machine-account logons are routine background activity.
+            if user.endswith("$") or (event_id == 4624 and _text(data.get("LogonType")) not in {"2", "3", "7", "8", "10", "11"}):
+                return []
+            return [_event(when, "auth_success" if event_id == 4624 else "auth_failure", ip=data.get("IpAddress"),
+                           user=user.lower(), host=host, service="windows")]
+        if event_id == 4688:
+            return process(_text(data.get("NewProcessName")), _text(data.get("ParentProcessName")),
+                           user=_text(data.get("SubjectUserName")))
+        if event_id in (4728, 4732, 4756):
+            return [_event(when, "group_member_added", host=host, group=user,
+                           privileged_group=bool(_ADMIN_GROUP_SID.match(_text(data.get("TargetSid")))),
+                           member=_text(data.get("MemberName")) or _text(data.get("MemberSid")),
+                           user=_text(data.get("SubjectUserName")))]
+        if event_id == 1102:
+            return [_event(when, "log_cleared", host=host, log="Security", user=_text(data.get("SubjectUserName")))]
+        if event_id == 4697:
+            return [_event(when, "service_created", host=host, service_name=_text(data.get("ServiceName")),
+                           service_path=_text(data.get("ServiceFileName")))]
+        return []
+    if channel == "system":
+        if event_id == 7045:
+            return [_event(when, "service_created", host=host, service_name=_text(data.get("ServiceName")),
+                           service_path=_text(data.get("ImagePath")))]
+        if event_id == 104:
+            return [_event(when, "log_cleared", host=host, log=_text(data.get("Channel")) or "unspecified")]
+    return []
+
+
+def _opens_admin_port(parameters: Any) -> bool:
+    items = _get(parameters, "ipPermissions", "items")
+    for rule in items if isinstance(items, list) else []:
+        sources = [_get(r, "cidrIp") for r in (_get(rule, "ipRanges", "items") or []) if isinstance(r, dict)]
+        sources += [_get(r, "cidrIpv6") for r in (_get(rule, "ipv6Ranges", "items") or []) if isinstance(r, dict)]
+        if not {"0.0.0.0/0", "::/0"} & {s for s in sources if isinstance(s, str)}:
+            continue
+        if _text(_get(rule, "ipProtocol")) == "-1":
+            return True
+        low, high = _number(_get(rule, "fromPort")), _number(_get(rule, "toPort"))
+        if low is not None and high is not None and any(low <= port <= high for port in (22, 3389)):
+            return True
+    return False
+
+
+def _cloudtrail(record: Any, now: datetime) -> List[SecurityEvent]:
+    if not isinstance(record, dict) or not _text(record.get("eventName")):
+        raise LogRecordError("expected a CloudTrail record with eventName")
+    when = _time(record.get("eventTime"), now)
+    name, identity = _text(record.get("eventName")), record.get("userIdentity")
+    user = _text(_get(identity, "arn")) or _text(_get(identity, "userName")) or _text(_get(identity, "type"))
+    common = {"ip": record.get("sourceIPAddress"), "user": user, "host": "aws:" + _text(record.get("recipientAccountId")),
+              "service": "aws"}
+    if name == "ConsoleLogin":
+        result = _text(_get(record, "responseElements", "ConsoleLogin"))
+        if result not in ("Success", "Failure"):
+            raise LogRecordError("ConsoleLogin without a result")
+        kind = _text(_get(identity, "type"))
+        # Federated sign-ins report "No" here even when the identity provider used MFA.
+        no_mfa = kind in ("IAMUser", "Root") and _get(record, "additionalEventData", "MFAUsed") == "No"
+        return [_event(when, "auth_success" if result == "Success" else "auth_failure",
+                       aws_root=kind == "Root", without_mfa=no_mfa, **common)]
+    if record.get("errorCode"):
+        return []  # The call was refused, so nothing changed.
+    parameters = record.get("requestParameters")
+    policy = _text(_get(parameters, "policyArn"))
+    change = (
+        "logging_disabled" if name in ("StopLogging", "DeleteTrail") else
+        "admin_policy_attached" if name in ("AttachUserPolicy", "AttachRolePolicy", "AttachGroupPolicy")
+        and re.fullmatch(r"arn:aws[\w-]*:iam::aws:policy/AdministratorAccess", policy) else
+        "admin_port_opened" if name == "AuthorizeSecurityGroupIngress" and _opens_admin_port(parameters) else ""
+    )
+    return [_event(when, "cloud_change", change=change, action=name, **common)] if change else []
+
+
+# Wrong password, unknown user, or lockout. Other codes are often prompts, not failures.
+_ENTRA_FAILURES = {50126, 50034, 50053}
+
+
+def _entra_signin(record: Any, now: datetime) -> List[SecurityEvent]:
+    code = _get(record, "status", "errorCode")
+    if type(code) is not int:
+        raise LogRecordError("expected an Entra sign-in with status.errorCode")
+    kind = ("auth_success" if code == 0 else "auth_failure" if code in _ENTRA_FAILURES
+            else "mfa_denied" if code == 500121 else "")
+    when = _time(_get(record, "createdDateTime"), now)
+    if not kind:
+        return []
+    return [_event(when, kind, ip=_get(record, "ipAddress"), user=_text(_get(record, "userPrincipalName")).lower(),
+                   host="entra", service="entra", high_risk=_get(record, "riskLevelDuringSignIn") == "high",
+                   latitude=_number(_get(record, "location", "geoCoordinates", "latitude")),
+                   longitude=_number(_get(record, "location", "geoCoordinates", "longitude")))]
+
+
+def _okta(record: Any, now: datetime) -> List[SecurityEvent]:
+    action = _text(_get(record, "eventType"))
+    if not action:
+        raise LogRecordError("expected an Okta event with eventType")
+    when = _time(_get(record, "published"), now)
+    result = _text(_get(record, "outcome", "result"))
+    kind = ""
+    if action == "user.session.start":
+        kind = {"SUCCESS": "auth_success", "FAILURE": "auth_failure"}.get(result, "")
+    elif action == "user.mfa.okta_verify.deny_push":
+        kind = "mfa_denied"
+    if not kind:
+        return []
+    place = ("client", "geographicalContext", "geolocation")
+    return [_event(when, kind, ip=_get(record, "client", "ipAddress"), host="okta", service="okta",
+                   user=_text(_get(record, "actor", "alternateId")).lower(),
+                   latitude=_number(_get(record, *place, "lat")), longitude=_number(_get(record, *place, "lon")))]
+
+
+PARSERS: Dict[str, Callable[[Any, datetime], List[SecurityEvent]]] = {
+    "linux_auth": _linux_auth, "windows": _windows, "cloudtrail": _cloudtrail,
+    "entra_signin": _entra_signin, "okta": _okta,
+}
+
+
+# ─── Rules over the normalized events ────────────────────────────────────────
+
+_ENCODED = re.compile(r"\s[-/]e(?:c|n|nc\w*)?\s+[\"']?[A-Za-z0-9+/=]{20,}", re.I)
+_SHADOW_DELETE = re.compile(
+    r"vssadmin(?:\.exe)?\"?\s+(?:delete\s+shadows|resize\s+shadowstorage)|wmic(?:\.exe)?\"?\s+shadowcopy\s+delete"
+    r"|wbadmin(?:\.exe)?\"?\s+delete\s+(?:catalog|systemstatebackup)", re.I)
+_RISKY_SERVICE = re.compile(r"\\users\\|\\temp\\|%temp%|%comspec%|\bcmd(?:\.exe)?\b.*\s/c\s|powershell", re.I)
+_TRUSTED_READER = re.compile(
+    r"^[a-z]:\\(?:windows\\system32\\|program files\\|program files \(x86\)\\|programdata\\microsoft\\windows defender\\)", re.I)
+
+
+def _rule(name, category, severity, mitre, description, condition):
+    return {"name": name, "category": category, "severity": severity, "mitre": mitre,
+            "description": description, "condition": condition}
+
+
+_C, _S = ThreatCategory, ThreatSeverity
+INTAKE_SIGNATURES: Dict[str, Dict[str, Any]] = {
+    "SIG-IDN-004": _rule("Password Spray", _C.CREDENTIAL_ACCESS, _S.HIGH, ["T1110.003"],
+                         "One source failed to sign in to 10 or more accounts within 10 minutes",
+                         lambda e: e.event_type == "auth_failure" and e.raw_data.get("failed_users_10min", 0) >= 10),
+    "SIG-IDN-005": _rule("Sign-in After Repeated Failures", _C.INITIAL_ACCESS, _S.HIGH, ["T1110", "T1078"],
+                         "A sign-in succeeded after 5 or more failures for that account and source within 10 minutes",
+                         lambda e: e.event_type == "auth_success" and e.raw_data.get("prior_failures_10min", 0) >= 5),
+    "SIG-IDN-006": _rule("Repeated MFA Denials", _C.CREDENTIAL_ACCESS, _S.HIGH, ["T1621"],
+                         "One account had 5 or more denied or failed MFA prompts within 10 minutes",
+                         lambda e: e.event_type == "mfa_denied" and e.raw_data.get("mfa_denials_10min", 0) >= 5),
+    "SIG-IDN-007": _rule("Privileged Group Member Added", _C.PERSISTENCE, _S.HIGH, ["T1098"],
+                         "An account was added to an administrators group",
+                         lambda e: e.event_type == "group_member_added" and e.raw_data.get("privileged_group") is True),
+    "SIG-IDN-008": _rule("High-Risk Entra Sign-in", _C.INITIAL_ACCESS, _S.HIGH, ["T1078.004"],
+                         "Microsoft Entra rated a successful sign-in as high risk",
+                         lambda e: e.event_type == "auth_success" and e.raw_data.get("high_risk") is True),
+    "SIG-END-005": _rule("Windows Event Log Cleared", _C.DEFENSE_EVASION, _S.HIGH, ["T1070.001"],
+                         "A Windows event log was cleared", lambda e: e.event_type == "log_cleared"),
+    "SIG-END-006": _rule("Encoded PowerShell Command", _C.EXECUTION, _S.HIGH, ["T1059.001", "T1027.010"],
+                         "PowerShell was started with a Base64-encoded command",
+                         lambda e: e.event_type == "process_start"
+                         and e.raw_data.get("process_name") in ("powershell.exe", "pwsh.exe")
+                         and bool(_ENCODED.search(e.raw_data.get("command_line", "")))),
+    "SIG-END-007": _rule("Shadow Copies or Backups Deleted", _C.IMPACT, _S.CRITICAL, ["T1490"],
+                         "A command removed Windows recovery data, a common step before ransomware",
+                         lambda e: e.event_type == "process_start"
+                         and bool(_SHADOW_DELETE.search(e.raw_data.get("command_line", "")))),
+    "SIG-END-008": _rule("LSASS Memory Read", _C.CREDENTIAL_ACCESS, _S.HIGH, ["T1003.001"],
+                         "A program outside trusted system folders opened LSASS with memory-read access",
+                         lambda e: e.event_type == "process_access" and e.raw_data.get("target_name") == "lsass.exe"
+                         and bool(e.raw_data.get("granted_access", 0) & 0x10)
+                         and not _TRUSTED_READER.match(e.raw_data.get("source_path", ""))),
+    "SIG-END-009": _rule("Service Installed From Risky Path", _C.PERSISTENCE, _S.HIGH, ["T1543.003"],
+                         "A new service runs from a user or temporary folder, or starts a shell",
+                         lambda e: e.event_type == "service_created"
+                         and bool(_RISKY_SERVICE.search(e.raw_data.get("service_path", "")))),
+    "SIG-CLD-001": _rule("CloudTrail Logging Disabled", _C.DEFENSE_EVASION, _S.CRITICAL, ["T1562.008"],
+                         "An AWS trail was stopped or deleted",
+                         lambda e: e.event_type == "cloud_change" and e.raw_data.get("change") == "logging_disabled"),
+    "SIG-CLD-002": _rule("AWS Root Console Sign-in", _C.INITIAL_ACCESS, _S.HIGH, ["T1078.004"],
+                         "The AWS root user signed in to the console",
+                         lambda e: e.event_type == "auth_success" and e.raw_data.get("aws_root") is True),
+    "SIG-CLD-003": _rule("AWS Console Sign-in Without MFA", _C.INITIAL_ACCESS, _S.MEDIUM, ["T1078.004"],
+                         "An IAM or root user signed in to the AWS console without MFA",
+                         lambda e: e.event_type == "auth_success" and e.raw_data.get("without_mfa") is True),
+    "SIG-CLD-004": _rule("Admin Port Opened to the Internet", _C.DEFENSE_EVASION, _S.HIGH, ["T1562.007"],
+                         "An AWS security group now allows SSH or RDP from any address",
+                         lambda e: e.event_type == "cloud_change" and e.raw_data.get("change") == "admin_port_opened"),
+    "SIG-CLD-005": _rule("AWS Administrator Policy Attached", _C.PRIVILEGE_ESCALATION, _S.HIGH, ["T1098.003"],
+                         "AdministratorAccess was attached to a user, role or group",
+                         lambda e: e.event_type == "cloud_change" and e.raw_data.get("change") == "admin_policy_attached"),
+}
+
+# Once over a threshold, every further event would repeat the same finding.
+_THRESHOLD_RULES = {"Brute Force Attack", "Authentication Failure Spike", "Password Spray", "Repeated MFA Denials"}
+
+
+def _distance_km(a: Tuple[float, float], b: Tuple[float, float]) -> float:
+    lat1, lon1, lat2, lon2 = map(math.radians, (*a, *b))
+    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 12742 * math.asin(min(1.0, math.sqrt(h)))
+
+
+class LogIntake:
+    """Parse a batch, add windowed facts, and run each event through the mesh."""
+
+    def __init__(self, mesh: Any):
+        self.mesh = mesh
+        mesh.signature_rules.update(INTAKE_SIGNATURES)
+        self._lock = threading.Lock()
+        self._seen: "OrderedDict[Tuple[str, ...], Any]" = OrderedDict()
+
+    def _state(self, key: Tuple[str, ...], default: Callable[[], Any]) -> Any:
+        if key not in self._seen:
+            self._seen[key] = default()
+            while len(self._seen) > _MAX_TRACKED_KEYS:
+                self._seen.popitem(last=False)
+        self._seen.move_to_end(key)
+        return self._seen[key]
+
+    def _window(self, key: Tuple[str, ...], when: datetime, span: timedelta, value: str = "", add: bool = True) -> List[str]:
+        entries = self._state(key, lambda: deque(maxlen=500))
+        if add:
+            entries.append((when, value))
+        return [v for t, v in entries if when - span <= t <= when]
+
+    def _enrich(self, event: SecurityEvent) -> None:
+        raw, when = event.raw_data, event.timestamp
+        user = raw.get("user", "")
+        source = event.source_ip or f"host:{raw.get('host', '')}"
+        if event.event_type == "auth_failure":
+            raw["failures_1min"] = len(self._window(("fail", source), when, timedelta(minutes=1), user))
+            raw["failed_users_10min"] = len(set(self._window(("fail", source), when, _TEN_MINUTES, add=False)) - {""})
+            self._window(("fail", source, user), when, _TEN_MINUTES)
+        elif event.event_type == "mfa_denied" and user:
+            raw["mfa_denials_10min"] = len(self._window(("mfa", raw["service"], user), when, _TEN_MINUTES))
+        elif event.event_type == "auth_success" and user:
+            raw["prior_failures_10min"] = len(self._window(("fail", source, user), when, _TEN_MINUTES, add=False))
+            self._seen.pop(("fail", source, user), None)
+            here = (raw.get("latitude"), raw.get("longitude"))
+            if None not in here:
+                last = self._state(("place", raw["service"], user), dict)
+                if last and when >= last["when"]:
+                    distance = _distance_km(last["at"], here)
+                    hours = (when - last["when"]).total_seconds() / 3600
+                    # Under 500 km is within ordinary IP-location error.
+                    raw["impossible_travel"] = distance > 500 and distance > 900 * hours
+                if not last or when >= last["when"]:
+                    last.update(when=when, at=here)
+
+    def _is_repeat(self, name: str, entity: str, when: datetime) -> bool:
+        if name not in _THRESHOLD_RULES:
+            return False
+        last = self._state(("alert", name, entity), dict)
+        if last and abs(when - last["when"]) < _TEN_MINUTES:
+            return True
+        last["when"] = when
+        return False
+
+    def ingest(self, log_format: str, records: List[Any], now: Optional[datetime] = None) -> Dict[str, Any]:
+        parser = PARSERS[log_format]
+        now = now or datetime.now(timezone.utc)
+        events: List[SecurityEvent] = []
+        rejected: List[Dict[str, Any]] = []
+        ignored = 0
+        for index, record in enumerate(records):
+            try:
+                parsed = parser(record, now)
+            except LogRecordError as exc:
+                rejected.append({"index": index, "reason": str(exc)})
+                continue
+            ignored += not parsed
+            events.extend(parsed)
+        events.sort(key=lambda e: e.timestamp)
+
+        detections: List[Dict[str, Any]] = []
+        chains: Dict[Tuple[str, str], Dict[str, Any]] = {}
+        repeats = 0
+        with self._lock:
+            for event in events:
+                self._enrich(event)
+                entity = event.source_ip or event.raw_data.get("host", "")
+                result = self.mesh.ingest_event(event)
+                for found in result["detections"]:
+                    account = event.raw_data.get("user", "") if event.event_type == "mfa_denied" else ""
+                    if self._is_repeat(found["name"], account or entity, event.timestamp):
+                        repeats += 1
+                        continue
+                    detections.append({
+                        "signature_id": found.get("signature_id"), "name": found["name"],
+                        "severity": found["severity"], "category": found["category"],
+                        "mitre_techniques": list(found["mitre_techniques"]), "description": found["description"],
+                        "event_time": event.timestamp.isoformat(), "source_ip": event.source_ip,
+                        "host": event.raw_data.get("host"), "user": event.raw_data.get("user"),
+                    })
+                for chain in result["correlations"]:
+                    chains[(chain["pattern"], entity)] = {
+                        "pattern": chain["pattern"], "entity": entity, "severity": chain["severity"],
+                        "events_count": chain["events_count"],
+                    }
+        return {
+            "format": log_format, "received": len(records), "events": len(events), "ignored": ignored,
+            "rejected": len(rejected), "rejected_records": rejected[:20],
+            "detections_total": len(detections), "detections": detections[:MAX_REPORTED],
+            "repeat_detections_suppressed": repeats, "attack_chains": list(chains.values())[:MAX_REPORTED],
+        }

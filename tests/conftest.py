@@ -296,7 +296,7 @@ def _make_keys_json(api_key: str, pepper: str) -> str:
 
 @pytest.fixture()
 def app_factory(tmp_path, monkeypatch):
-    def _make(require_api_key: bool = True, production: bool = False):
+    def _make(require_api_key: bool = True, production: bool = False, mesh=None):
         monkeypatch.setenv("QC_PRODUCTION", "1" if production else "0")
         monkeypatch.setenv("QC_LOG_FORMAT", "plain")
         monkeypatch.setenv("QC_AUDIT_LOG_FILE", str(tmp_path / "audit.jsonl"))
@@ -317,7 +317,7 @@ def app_factory(tmp_path, monkeypatch):
         # fixture surface without touching the externalized factory.
         cfg = SecurityConfig(require_api_key=require_api_key, rate_limit_requests_per_minute=120)
         app = create_security_api(
-            DummyMesh(), DummyVuln(), DummyIR(), config=cfg,
+            mesh or DummyMesh(), DummyVuln(), DummyIR(), config=cfg,
             live_scanner=DummyLiveScanner(),
         )
         app.testing = True

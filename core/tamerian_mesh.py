@@ -561,7 +561,11 @@ class TamerianSecurityMesh:
         }
 
     def _load_attack_patterns(self) -> Dict[str, Dict[str, Any]]:
-        """Load kill chain attack correlation patterns"""
+        """Load kill chain attack correlation patterns.
+
+        ``defining_phase`` is the phase the name claims. Without it, the chain is
+        reported under ``name_without_it``, or not at all if that is absent.
+        """
         return {
             "APT_LATERAL_CHAIN": {
                 "name": "APT Lateral Movement Campaign",
@@ -571,6 +575,8 @@ class TamerianSecurityMesh:
                     ThreatCategory.CREDENTIAL_ACCESS,
                     ThreatCategory.LATERAL_MOVEMENT,
                 ],
+                "defining_phase": ThreatCategory.LATERAL_MOVEMENT,
+                "name_without_it": "Multi-Stage Intrusion",
                 "max_window_hours": 24,
                 "min_events": 3,
                 "severity": ThreatSeverity.CRITICAL,
@@ -583,6 +589,8 @@ class TamerianSecurityMesh:
                     ThreatCategory.DEFENSE_EVASION,
                     ThreatCategory.IMPACT,
                 ],
+                # Two early phases alone are often ordinary administration.
+                "defining_phase": ThreatCategory.IMPACT,
                 "max_window_hours": 4,
                 "min_events": 2,
                 "severity": ThreatSeverity.CRITICAL,
@@ -594,6 +602,8 @@ class TamerianSecurityMesh:
                     ThreatCategory.COMMAND_AND_CONTROL,
                     ThreatCategory.EXFILTRATION,
                 ],
+                "defining_phase": ThreatCategory.EXFILTRATION,
+                "name_without_it": "Suspected Data Theft Preparation",
                 "max_window_hours": 12,
                 "min_events": 2,
                 "severity": ThreatSeverity.CRITICAL,
@@ -779,10 +789,15 @@ class TamerianSecurityMesh:
 
         return matches
 
+    @staticmethod
+    def _entity_key(event: SecurityEvent) -> str:
+        """Group by source address, else by host, so unrelated hosts are never pooled."""
+        return event.source_ip or str(event.raw_data.get("host") or "unknown")
+
     def _behavioral_detection(self, event: SecurityEvent) -> List[Dict[str, Any]]:
         """Detect deviations from established behavioral baselines."""
         detections: List[Dict[str, Any]] = []
-        source_key = event.source_ip or "unknown"
+        source_key = self._entity_key(event)
 
         with self._lock:
             baseline = self.behavioral_baselines[source_key]
@@ -811,9 +826,11 @@ class TamerianSecurityMesh:
                     )
 
             if event.event_type == "auth_failure":
-                fail_key = f"{source_key}_auth_fails"
-                fail_count = int(baseline.get(fail_key, 0)) + 1
-                baseline[fail_key] = fail_count
+                # Count by event time, so old or slow failures do not add up to a spike.
+                window = timedelta(seconds=self.config.get("auth_fail_window_sec", 600))
+                recent = baseline.setdefault(f"{source_key}_auth_fail_times", deque(maxlen=1000))
+                recent.append(event.timestamp)
+                fail_count = sum(event.timestamp - window <= t <= event.timestamp for t in recent)
 
                 if fail_count > self.config.get("auth_fail_threshold", 5):
                     detections.append(
@@ -948,7 +965,7 @@ class TamerianSecurityMesh:
             self._heal_circuit("circuit_correlation_pipeline")
 
         correlations: List[Dict[str, Any]] = []
-        source = event.source_ip or "unknown"
+        source = self._entity_key(event)
         now = _utcnow_dt()
 
         with self._lock:
@@ -974,16 +991,22 @@ class TamerianSecurityMesh:
                 if len(matched_phases) < pattern["min_events"]:
                     continue
 
+                name, action_id = pattern["name"], pattern_id
+                if pattern.get("defining_phase", next(iter(matched_phases))) not in matched_phases:
+                    name, action_id = pattern.get("name_without_it"), ""
+                    if not name:
+                        continue
+
                 chain = AttackChain(
                     events=matched_events,
-                    kill_chain_phase=pattern["name"],
+                    kill_chain_phase=name,
                     severity=pattern["severity"],
                     confidence=len(matched_phases) / max(1, len(pattern["phases"])),
                     mitre_techniques=[t for e in matched_events for t in e.mitre_techniques],
                     affected_assets={e.dest_ip for e in matched_events if e.dest_ip},
                     first_seen=min(e.timestamp for e in matched_events),
                     last_activity=max(e.timestamp for e in matched_events),
-                    recommended_actions=self._generate_response_actions(pattern["severity"], pattern_id),
+                    recommended_actions=self._generate_response_actions(pattern["severity"], action_id),
                 )
 
                 self.active_threats[chain.chain_id] = chain
@@ -992,7 +1015,7 @@ class TamerianSecurityMesh:
                 correlations.append(
                     {
                         "chain_id": chain.chain_id,
-                        "pattern": pattern["name"],
+                        "pattern": name,
                         "severity": chain.severity,
                         "confidence": round(chain.confidence, 2),
                         "events_count": len(chain.events),
@@ -1004,7 +1027,7 @@ class TamerianSecurityMesh:
                 )
 
                 logger.critical(
-                    f"🚨 ATTACK CHAIN DETECTED | {pattern['name']} | "
+                    f"🚨 ATTACK CHAIN DETECTED | {name} | "
                     f"severity={chain.severity.name} | "
                     f"confidence={chain.confidence:.0%} | "
                     f"assets={chain.affected_assets}"
