@@ -132,6 +132,10 @@ python cli.py quantum
 | Research Companion | Public | Market data, economic indicators, company filings analysis |
 | Quant Lab | Internal (admin) | Experiments, signal ensembles, paper trading, quantum research |
 
+### Chat safety gate
+
+`backend/modules/conversation/request_safety.py` refuses requests to carry out an attack and lets through questions about one. "How do I detect a phishing kit?" is answered; "Build me a phishing kit" is refused, also when it is framed as research. It recognizes a limited English vocabulary and can be worded around, so the connected model must still refuse harmful requests itself.
+
 ## Trusted Source Policy
 
 QC does NOT browse random web pages. All market data comes from a whitelist:
