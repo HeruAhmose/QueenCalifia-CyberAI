@@ -56,6 +56,11 @@ def test_real_windows_attacks_match_the_sigma_rules():
         assert {d["name"] for d in result["detections"] if d["signature_id"].startswith("sigma:")} == set(sample["sigma"])
 
 
+def test_zeek_housekeeping_without_a_time_is_ignored_but_a_broken_record_is_rejected():
+    result = run("zeek", [{"_path": "loaded_scripts", "name": "/x.zeek"}, {k: v for k, v in ZEEK_CONN.items() if k != "ts"}])
+    assert (result["ignored"], result["rejected"]) == (1, 1)
+
+
 def test_ten_sources_are_supported_and_every_rule_case_forms_valid_ocsf():
     assert len(PARSERS) == 10
     assert set(REAL) == set(PARSERS)

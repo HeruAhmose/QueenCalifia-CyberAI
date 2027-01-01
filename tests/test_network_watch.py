@@ -95,6 +95,20 @@ def test_a_website_whose_name_no_log_shows_is_not_judged():
     assert BEACON in names(office() + calls(60, port=443, state="REJ"))
 
 
+def through_proxy(host, gap=60, src="10.0.0.5", count=40):
+    return [r for i in range(count) for r in (
+        conn(i * gap, src=src, dst="10.0.0.2", port=3128, service="http"),
+        zeek("http", i * gap + 0.1, src=src, dst="10.0.0.2", port=3128, method="CONNECT", host=host, uri=host))]
+
+
+def test_behind_a_proxy_the_website_is_judged_and_not_the_proxy():
+    found, = alerts(office() + through_proxy("c2.example.com:443"))
+    assert found["description"].startswith("10.0.0.5 contacted c2.example.com through a web proxy about every 60 seconds")
+    assert names(office() + [r for n in (5, 6, 7) for r in through_proxy("c2.example.com:443", src=f"10.0.0.{n}")]) == set()
+    assert names(through_proxy("c2.example.com:443")) == set(), "two computers cannot show that a website is rare"
+    assert "contacted 198.51.100.7 through a web proxy" in alerts(through_proxy("198.51.100.7:443"))[0]["description"]
+
+
 def test_file_sharing_details_are_not_counted_as_new_connections():
     details = [zeek("dce_rpc", i * 60, dst="10.0.0.9", port=445, proto="tcp", endpoint="samr", operation="x") for i in range(60)]
     assert names(details) == set()
@@ -182,5 +196,5 @@ def test_memory_stays_bounded_and_a_flood_stays_fast(monkeypatch):
     mesh.executor.shutdown(wait=False)
     assert time.monotonic() - started < 30
     watch: NetworkWatch = intake._network
-    for table in (watch._calls, watch._minutes, watch._users, watch._names, watch._dns, watch._ports, watch._hosts, watch._shares, watch._told):
+    for table in (watch._calls, watch._minutes, watch._users, watch._names, watch._proxies, watch._dns, watch._ports, watch._hosts, watch._shares, watch._told):
         assert len(table) <= 200

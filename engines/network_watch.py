@@ -16,7 +16,7 @@ import statistics
 from collections import OrderedDict, deque
 from datetime import timedelta
 from functools import lru_cache
-from typing import Any, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Tuple
 
 from core.tamerian_mesh import SecurityEvent
 
@@ -95,6 +95,7 @@ class NetworkWatch:
         self._minutes = _Table()    # the same key -> recent minutes with a call
         self._users = _Table()      # target address or domain -> up to _RARE + 1 sources
         self._names = _Table()      # target address -> its domain, or "" when it showed none
+        self._proxies = _Table()    # addresses of web proxies
         self._dns = _Table()        # (source, domain) -> [window start, names, queries]
         self._ports = _Table()      # (source, target) -> failed ports
         self._hosts = _Table()      # (source, port) -> failed targets
@@ -115,6 +116,10 @@ class NetworkWatch:
         elif target and kind != "network_flow":
             name = raw.get("domain", "")
             name = "" if _is_address(name) else name
+            if raw.get("via_proxy"):
+                self._proxies.touch(target, bool)
+                self._through_proxy(raw, source, when)
+                return
             # One address can serve many names. Any name is enough to call it named.
             if name or target not in self._names:
                 self._names.touch(target, str)
@@ -158,7 +163,7 @@ class NetworkWatch:
             if reached >= _SPREAD_HOSTS:
                 self._report(raw, SPREAD, source, "", when, f"{source} opened file sharing on {reached} computers within 10 minutes")
         if protocol == "tcp" and port not in _REGULAR_PORTS:
-            self._beacon(raw, source, target, port, when)
+            self._beacon(raw, source, target, port, when, lambda: target not in self._proxies and self._is_rare(raw, target, port))
 
     def _scan(self, raw: Dict[str, Any], source: str, target: str, port: int, target_inside: bool, when: float) -> None:
         ports = _note(self._ports.touch((source, target), dict), port, when, _SCAN_SPAN, _SCAN_PORTS)
@@ -170,6 +175,15 @@ class NetworkWatch:
         if hosts >= limit:
             self._report(raw, HOST_SWEEP, source, str(port), when, f"{source} tried port {port} on {hosts} computers that did not accept it within 5 minutes")
 
+    def _through_proxy(self, raw: Dict[str, Any], source: str, when: float) -> None:
+        """Every website shares the proxy's address, so judge the website that was asked for."""
+        site = raw.get("domain") or (re.match(r"https?://([\d.]+)", raw.get("url", "")) or [None, ""])[1]
+        if site:
+            place = site if _is_address(site) else base_domain(site)
+            self._used_by(place, source)
+            if _is_address(site) or len(self._computers) >= _KNOWN_NETWORK:
+                self._beacon(raw, source, site, 0, when, lambda: len(self._users[place]) <= _RARE)
+
     def _is_rare(self, raw: Dict[str, Any], target: str, port: int) -> bool:
         if len(self._users.get(target, ())) > _RARE:
             return False
@@ -180,7 +194,8 @@ class NetworkWatch:
         # A website whose name no log has shown may be a large service with many addresses.
         return name == "" or not web
 
-    def _beacon(self, raw: Dict[str, Any], source: str, target: str, port: int, when: float) -> None:
+    def _beacon(self, raw: Dict[str, Any], source: str, target: str, port: int, when: float,
+                is_rare: Callable[[], bool]) -> None:
         key = (source, target, port)
         calls = self._calls.touch(key, lambda: deque(maxlen=_MIN_SPAN + 1))
         minutes = self._minutes.touch(key, lambda: deque(maxlen=_BUSY_MINUTES))
@@ -190,13 +205,14 @@ class NetworkWatch:
         minute = int(when // 60)
         if not minutes or minute > minutes[-1]:
             minutes.append(minute)
-        if len(calls) <= _GAPS or self._was_told(BEACON, source, f"{target}:{port}", when) or not self._is_rare(raw, target, port):
+        if len(calls) <= _GAPS or self._was_told(BEACON, source, f"{target}:{port}", when) or not is_rare():
             return
         even = self._evenly_spaced(calls)
         busy = len(minutes) == _BUSY_MINUTES and minutes[-1] - minutes[0] < _MINUTES
         if even or busy:
             how = f"about every {max(even, 1):.0f} second{'s' if even >= 1.5 else ''}" if even else f"in {_BUSY_MINUTES} of {_MINUTES} minutes"
-            self._report(raw, BEACON, source, f"{target}:{port}", when, f"{source} contacted {target} port {port} {how}, and almost no other computer uses it")
+            where = f"{target} port {port}" if port else f"{target} through a web proxy"
+            self._report(raw, BEACON, source, f"{target}:{port}", when, f"{source} contacted {where} {how}, and almost no other computer uses it")
 
     @staticmethod
     def _evenly_spaced(calls: Any) -> float:

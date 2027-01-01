@@ -303,7 +303,7 @@ Zeek, Suricata and Cisco ASA records are also compared with each other, using th
 | `SIG-NET-014` | reaches file sharing on 10 computers within 10 minutes |
 | `SIG-NET-015` to `017` | creates a remote service or task, runs a remote WMI method, or copies a program to an admin share (Zeek only) |
 
-Limits: short or irregular remote-control sessions, and beacons to a service that many computers use, are not reported. A successful call to a website is judged only when a log shows the site's name, or shows that it has none. Cisco ASA logs never do. Two alerts of the same pattern for the same pair of computers are at least a day apart. An internal address is a private one, or one that Zeek marks as local. Backup servers, vulnerability scanners and remote management tools can raise `012` to `017` legitimately.
+Limits: short or irregular remote-control sessions, and beacons to a service that many computers use, are not reported. A successful call to a website is judged only when a log shows the site's name, or shows that it has none. Cisco ASA logs never do. Calls through a web proxy are judged by the website. With fewer than 5 internal computers in the logs, a named website is never called rare. Two alerts of the same pattern for the same pair of computers are at least a day apart. An internal address is a private one, or one that Zeek marks as local. Backup servers, vulnerability scanners and remote management tools can raise `012` to `017` legitimately.
 
 ### SigmaHQ detection rules
 

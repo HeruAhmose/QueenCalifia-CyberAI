@@ -76,6 +76,11 @@ def _without_port(value: Any) -> str:
     return (found[1] or found[2]) if found else text
 
 
+def _via_proxy(method: Any, path: Any) -> Optional[bool]:
+    """Only a request to a web proxy names the whole address."""
+    return _text(method).upper() == "CONNECT" or bool(re.match(r"https?://", _text(path), re.I)) or None
+
+
 def _web(host: Any, path: Any, port: Any) -> Dict[str, str]:
     """domain and url facts for one web request, in the form threat indicators use."""
     name, path = _text(host).strip().lower(), _text(path)
@@ -304,7 +309,7 @@ def _suricata(record: Any, now: datetime) -> List[SecurityEvent]:
     facts: Dict[str, Any] = {"app": _text(record.get("app_proto")) or (kind if kind != "flow" else "")}
     if web:
         facts.update(_web(web.get("hostname"), web.get("url"), web.get("http_port") or record.get("dest_port")),
-                     method=_text(web.get("http_method")), status=_number(web.get("status")),
+                     method=_text(web.get("http_method")), via_proxy=_via_proxy(web.get("http_method"), web.get("url")), status=_number(web.get("status")),
                      user_agent=_text(web.get("http_user_agent"))[:1024])
     common = {"ip": record.get("src_ip"), "to": record.get("dest_ip"), "from_port": record.get("src_port"),
               "to_port": record.get("dest_port"), "protocol": record.get("proto"), "host": _text(record.get("host")),
@@ -366,6 +371,8 @@ _ZEEK_NOTICES = {
 
 def _zeek(record: Any, now: datetime) -> List[SecurityEvent]:
     record = _require_object(record)
+    if _text(record.get("_path")) and "ts" not in record and not any(str(key).startswith("id") for key in record):
+        return []  # Some sensor housekeeping has no time.
     stamp = record.get("ts")
     if _number(stamp) is not None:
         try:
@@ -405,6 +412,7 @@ def _zeek(record: Any, now: datetime) -> List[SecurityEvent]:
     if log == "http":
         return [_event(when, "http_request", **{**common, "protocol": "tcp"}, app="http",
                        **_web(record.get("host"), record.get("uri"), end("resp_p")), method=_text(record.get("method")),
+                       via_proxy=_via_proxy(record.get("method"), record.get("uri")),
                        status=_number(record.get("status_code")), user_agent=_text(record.get("user_agent"))[:1024],
                        sent_bytes=_number(record.get("request_body_len")), received_bytes=_number(record.get("response_body_len")))]
     if log == "ssl":
