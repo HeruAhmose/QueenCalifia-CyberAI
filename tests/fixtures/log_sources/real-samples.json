@@ -5552,6 +5552,16 @@
      "SIG-CLD-001"
     ]
    }
+  ],
+  "linux_auth": [
+   {
+    "from": "splunk/attack_data/datasets/attack_techniques/T1552.001/password_in_username/linux_secure.log",
+    "records": [
+     "May 27 09:28:31 ip-172-31-24-46 sshd[5476]: Invalid user ASJda1283JSaJDgj from 84.202.159.161 port 63486",
+     "May 27 09:28:36 ip-172-31-24-46 sshd[5617]: Accepted password for mikael from 84.202.159.161 port 63487 ssh2"
+    ],
+    "expect": []
+   }
   ]
  }
 }

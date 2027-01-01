@@ -28,6 +28,7 @@ from engines.log_fields import (
     MAX_TEXT, REPEATED, LogRecordError, dict_items, _basename, _event, _get, _number, _text, _time,
 )
 from engines.log_sources import CHANGE_RULES, SOURCE_PARSERS
+from engines.network_watch import BEACON, HOST_SWEEP, PORT_SCAN, SPREAD, TUNNEL, NetworkWatch
 from engines.ocsf import to_ocsf
 from engines.sigma_rules import LICENSE_URL, SigmaRule, load_rules
 
@@ -116,7 +117,8 @@ def _read_windows(record: Any, now: datetime) -> Tuple[str, int, datetime, str, 
     elif isinstance(record.get("Event"), dict):
         log = _flatten_event_xml(record["Event"])
     data = log.get("event_data") if isinstance(log.get("event_data"), dict) else log.get("EventData")
-    data = data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        data = log  # NXLog and others write every field at the top level.
     try:
         event_id = int(_text(log.get("event_id") or log.get("EventID")))
     except ValueError:
@@ -125,9 +127,9 @@ def _read_windows(record: Any, now: datetime) -> Tuple[str, int, datetime, str, 
     if not channel:
         # The same number means different things in different logs.
         raise LogRecordError("missing channel")
-    when = _time(record.get("@timestamp") or log.get("TimeCreated"), now)
-    return (channel, event_id, when, _text(log.get("computer_name") or log.get("Computer")),
-            _text(log.get("provider_name") or log.get("Provider")), data)
+    when = _time(record.get("@timestamp") or log.get("TimeCreated") or log.get("EventTime"), now)
+    return (channel, event_id, when, _text(log.get("computer_name") or log.get("Computer") or log.get("Hostname")),
+            _text(log.get("provider_name") or log.get("Provider") or log.get("SourceName")), data)
 
 
 def _windows(record: Any, now: datetime) -> List[SecurityEvent]:
@@ -407,8 +409,42 @@ INTAKE_SIGNATURES.update({
     for change, (rule_id, name, category, severity, mitre, description) in CHANGE_RULES.items()
 })
 
+# Patterns across many connections: rule ID -> the finding that engines/network_watch.py reports.
+NETWORK_RULES = {"SIG-NET-010": BEACON, "SIG-NET-011": TUNNEL, "SIG-NET-012": PORT_SCAN, "SIG-NET-013": HOST_SWEEP,
+                 "SIG-NET-014": SPREAD}
+
+
+def _found(finding: str) -> Callable[[SecurityEvent], bool]:
+    return lambda e: finding in e.raw_data.get("network_findings", ())
+
+
+def _remote(*actions: str) -> Callable[[SecurityEvent], bool]:
+    return lambda e: e.raw_data.get("remote_action") in actions
+
+
+INTAKE_SIGNATURES.update({
+    "SIG-NET-010": _rule("Regular Contact With a Rare Destination", _C.COMMAND_AND_CONTROL, _S.HIGH, ["T1071"],
+                         "A computer calls a destination at steady intervals, and almost no other computer uses it", _found(BEACON)),
+    "SIG-NET-011": _rule("DNS Tunnel", _C.COMMAND_AND_CONTROL, _S.HIGH, ["T1071.004", "T1048"],
+                         "A computer looked up many long, different names under one domain, which can carry hidden data", _found(TUNNEL)),
+    "SIG-NET-012": _rule("Port Scan From Inside", _C.RECONNAISSANCE, _S.MEDIUM, ["T1046"],
+                         "An internal computer tried many closed ports on one computer", _found(PORT_SCAN)),
+    "SIG-NET-013": _rule("Network Sweep From Inside", _C.RECONNAISSANCE, _S.MEDIUM, ["T1046", "T1018"],
+                         "An internal computer tried one port on many computers that did not accept it", _found(HOST_SWEEP)),
+    "SIG-NET-014": _rule("File Sharing Opened on Many Computers", _C.LATERAL_MOVEMENT, _S.MEDIUM, ["T1021.002"],
+                         "An internal computer reached file sharing on 10 or more computers within 10 minutes", _found(SPREAD)),
+    "SIG-NET-015": _rule("Remote Service or Task Created", _C.LATERAL_MOVEMENT, _S.MEDIUM, ["T1021.002", "T1569.002", "T1053.005"],
+                         "A computer created a service or scheduled task on another computer over the network",
+                         _remote("remote_service", "remote_task")),
+    "SIG-NET-016": _rule("Command Run Through Remote WMI", _C.LATERAL_MOVEMENT, _S.MEDIUM, ["T1047"],
+                         "A computer ran a WMI method on another computer", _remote("remote_wmi")),
+    "SIG-NET-017": _rule("Program Copied to an Admin Share", _C.LATERAL_MOVEMENT, _S.MEDIUM, ["T1021.002", "T1570"],
+                         "A computer wrote a program to another computer's administrative share", _remote("program_copied")),
+})
+
 # Once over a threshold, every further event would repeat the same finding.
-_THRESHOLD_RULES = {"Brute Force Attack", "Authentication Failure Spike", "Password Spray", "Repeated MFA Denials"}
+_THRESHOLD_RULES = {"Brute Force Attack", "Authentication Failure Spike", "Password Spray", "Repeated MFA Denials",
+                    "DNS Tunneling Detected", "Remote Service or Task Created", "Command Run Through Remote WMI", "Program Copied to an Admin Share"}
 _OUTSIDE_FINDINGS = ("sigma:", "suricata:", "zeek:")
 
 
@@ -425,6 +461,7 @@ class LogIntake:
         self.mesh = mesh
         mesh.signature_rules.update(INTAKE_SIGNATURES)
         self._lock = threading.Lock()
+        self._network = NetworkWatch()
         self._seen: "OrderedDict[Tuple[str, ...], Any]" = OrderedDict()
         self._signins: "OrderedDict[Tuple[str, str, int], None]" = OrderedDict()
 
@@ -515,6 +552,7 @@ class LogIntake:
             events = [event for event in events if not self._already_read(event)]
             for event in events:
                 self._enrich(event)
+                self._network.observe(event)
                 entity = event.source_ip or event.raw_data.get("host", "")
                 result = self.mesh.ingest_event(event)
                 for found in result["detections"]:
@@ -523,10 +561,11 @@ class LogIntake:
                     if repeats_matter and self._is_repeat(found["name"], account or entity, event.timestamp):
                         repeats += 1
                         continue
+                    seen = event.raw_data.get("network_findings", {}).get(NETWORK_RULES.get(found.get("signature_id")))
                     detections.append({
                         "signature_id": found.get("signature_id"), "name": found["name"],
                         "severity": found["severity"], "category": found["category"],
-                        "mitre_techniques": list(found["mitre_techniques"]), "description": found["description"],
+                        "mitre_techniques": list(found["mitre_techniques"]), "description": seen or found["description"],
                         "event_time": event.timestamp.isoformat(), "source_ip": event.source_ip,
                         "host": event.raw_data.get("host"), "user": event.raw_data.get("user"),
                         **{k: found[k] for k in ("author", "reference", "license") if k in found},

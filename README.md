@@ -290,6 +290,21 @@ The response counts ignored and rejected records, so a parsing problem is visibl
 - Addresses, domains and file hashes in every source are checked against the loaded threat indicators.
 - Speed figures and how to repeat them are in [loadtest/README.md](loadtest/README.md#log-intake-speed).
 
+#### Patterns across network connections
+
+Zeek, Suricata and Cisco ASA records are also compared with each other, using the times in the logs:
+
+| Rule | Alerts when an internal computer |
+|---|---|
+| `SIG-NET-010` | calls a destination at steady intervals, or in 27 of 30 minutes, and at most 2 computers use that destination |
+| `SIG-NET-011` | looks up 100 different long names under one domain within 10 minutes |
+| `SIG-NET-012` | tries 20 closed ports on one computer within 5 minutes |
+| `SIG-NET-013` | tries one port on 20 computers that do not accept it within 5 minutes (50 for websites) |
+| `SIG-NET-014` | reaches file sharing on 10 computers within 10 minutes |
+| `SIG-NET-015` to `017` | creates a remote service or task, runs a remote WMI method, or copies a program to an admin share (Zeek only) |
+
+Limits: short or irregular remote-control sessions, and beacons to a service that many computers use, are not reported. A successful call to a website is judged only when a log shows the site's name, or shows that it has none. Cisco ASA logs never do. Calls through a web proxy are judged by the website. With fewer than 5 internal computers in the logs, a named website is never called rare. Two alerts of the same pattern for the same pair of computers are at least a day apart. An internal address is a private one, or one that Zeek marks as local. Backup servers, vulnerability scanners and remote management tools can raise `012` to `017` legitimately.
+
 ### SigmaHQ detection rules
 
 Windows, CloudTrail and Okta records sent to the log intake are also checked against the SigmaHQ rules in `config/sigma/`. The [coverage page](config/sigma/COVERAGE.md) lists the rule count, ATT&CK tactics, techniques and log sources. `windows` records may be winlogbeat events, flat JSON or exported event XML as JSON.

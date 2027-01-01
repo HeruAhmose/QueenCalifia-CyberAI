@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from core.tamerian_mesh import SecurityEvent, ThreatCategory as _C, ThreatSeverity as _S
 from engines.log_fields import MAX_TEXT, REPEATED, LogRecordError, dict_items, _event, _get, _ip, _number, _text, _time
+from engines.network_watch import remote_action
 
 # change -> (rule ID, name, tactic, severity, ATT&CK techniques, description)
 CHANGE_RULES: Dict[str, Tuple[str, str, _C, _S, List[str], str]] = {
@@ -73,6 +74,11 @@ def _without_port(value: Any) -> str:
     text = _text(value).strip()
     found = re.fullmatch(r"\[([0-9A-Fa-f:.]+)\](?::\d+)?|(\d+\.\d+\.\d+\.\d+):\d+", text)
     return (found[1] or found[2]) if found else text
+
+
+def _via_proxy(method: Any, path: Any) -> Optional[bool]:
+    """Only a request to a web proxy names the whole address."""
+    return _text(method).upper() == "CONNECT" or bool(re.match(r"https?://", _text(path), re.I)) or None
 
 
 def _web(host: Any, path: Any, port: Any) -> Dict[str, str]:
@@ -303,7 +309,7 @@ def _suricata(record: Any, now: datetime) -> List[SecurityEvent]:
     facts: Dict[str, Any] = {"app": _text(record.get("app_proto")) or (kind if kind != "flow" else "")}
     if web:
         facts.update(_web(web.get("hostname"), web.get("url"), web.get("http_port") or record.get("dest_port")),
-                     method=_text(web.get("http_method")), status=_number(web.get("status")),
+                     method=_text(web.get("http_method")), via_proxy=_via_proxy(web.get("http_method"), web.get("url")), status=_number(web.get("status")),
                      user_agent=_text(web.get("http_user_agent"))[:1024])
     common = {"ip": record.get("src_ip"), "to": record.get("dest_ip"), "from_port": record.get("src_port"),
               "to_port": record.get("dest_port"), "protocol": record.get("proto"), "host": _text(record.get("host")),
@@ -329,11 +335,16 @@ def _suricata(record: Any, now: datetime) -> List[SecurityEvent]:
         digest = _text(part.get("sha256")).lower()
         return [_event(when, "file_transfer", **facts, **common, file_name=_text(part.get("filename"))[:1024],
                        file_hash=digest if re.fullmatch(r"[0-9a-f]{64}", digest) else None, size=_number(part.get("size")))]
-    if kind == "tls":
+    if kind in ("tls", "quic"):
         return [_event(when, "tls_session", **facts, **common, domain=_text(part.get("sni")).rstrip(".").lower(),
                        tls_version=_text(part.get("version")), ja3=_text(_get(part, "ja3", "hash")))]
+    state = _text(part.get("state"))
+    # A closed port answers with a single reset packet.
+    refused = _get(record, "tcp", "rst") is True and (_number(part.get("pkts_toclient")) or 0) <= 1
     return [_event(when, "network_flow", **facts, **common, sent_bytes=_number(part.get("bytes_toserver")),
-                   received_bytes=_number(part.get("bytes_toclient")), state=_text(part.get("state")))]
+                   received_bytes=_number(part.get("bytes_toclient")), state=state,
+                   opened=_time(part.get("start") or record.get("timestamp"), now).timestamp() if kind == "flow" else None,
+                   failed=(state == "new" or refused) or None)]
 
 
 # ─── Zeek, one JSON record per line ──────────────────────────────────────────
@@ -342,6 +353,7 @@ def _suricata(record: Any, now: datetime) -> List[SecurityEvent]:
 _ZEEK_FIELDS = (("note", "notice"), ("conn_state", "conn"), ("trans_id", "dns"), ("qtype_name", "dns"), ("trans_depth", "http"),
                 ("ssl_history", "ssl"), ("established", "ssl"), ("auth_attempts", "ssh"), ("share_type", "smb_mapping"),
                 ("named_pipe", "dce_rpc"))
+_ZEEK_FAILED = {"S0", "REJ", "RSTOS0", "RSTRH", "SH", "SHR"}
 _ZEEK_NOTICES = {
     "Scan::Port_Scan": (_C.RECONNAISSANCE, _S.MEDIUM, "T1046"),
     "Scan::Address_Scan": (_C.RECONNAISSANCE, _S.MEDIUM, "T1046"),
@@ -359,6 +371,8 @@ _ZEEK_NOTICES = {
 
 def _zeek(record: Any, now: datetime) -> List[SecurityEvent]:
     record = _require_object(record)
+    if _text(record.get("_path")) and "ts" not in record and not any(str(key).startswith("id") for key in record):
+        return []  # Some sensor housekeeping has no time.
     stamp = record.get("ts")
     if _number(stamp) is not None:
         try:
@@ -398,19 +412,26 @@ def _zeek(record: Any, now: datetime) -> List[SecurityEvent]:
     if log == "http":
         return [_event(when, "http_request", **{**common, "protocol": "tcp"}, app="http",
                        **_web(record.get("host"), record.get("uri"), end("resp_p")), method=_text(record.get("method")),
+                       via_proxy=_via_proxy(record.get("method"), record.get("uri")),
                        status=_number(record.get("status_code")), user_agent=_text(record.get("user_agent"))[:1024],
                        sent_bytes=_number(record.get("request_body_len")), received_bytes=_number(record.get("response_body_len")))]
-    if log == "ssl":
-        return [_event(when, "tls_session", **{**common, "protocol": "tcp"}, app="tls", tls_version=_text(record.get("version")),
+    if log in ("ssl", "quic"):
+        over = {"protocol": "tcp", "app": "tls"} if log == "ssl" else {"protocol": "udp", "app": "quic"}
+        return [_event(when, "tls_session", **{**common, **over}, tls_version=_text(record.get("version")),
                        domain=_text(record.get("server_name")).rstrip(".").lower(), ja3=_text(record.get("ja3")))]
     if log == "files":
         digest = _text(record.get("sha256")).lower()
         return [_event(when, "file_transfer", **common, file_name=_text(record.get("filename"))[:1024],
                        file_hash=digest if re.fullmatch(r"[0-9a-f]{64}", digest) else None, size=_number(record.get("total_bytes")))]
-    detail = " ".join(filter(None, (_text(record.get(k)) for k in ("endpoint", "operation", "path")))) if log in (
-        "dce_rpc", "smb_mapping") else ""
+    shown = {"dce_rpc": ("endpoint", "operation"), "smb_mapping": ("path",), "smb_files": ("action", "path", "name")}
+    detail = " ".join(filter(None, (_text(record.get(k)) for k in shown.get(log, ()))))
+    state = _text(record.get("conn_state"))
+    # In state OTH, Zeek did not see the connection start, so its time says nothing.
+    opened = when.timestamp() if log == "conn" and state != "OTH" else None
     return [_event(when, "network_flow", **common, app=_text(record.get("service")) or (log if log != "conn" else ""),
-                   state=_text(record.get("conn_state")), sent_bytes=_number(record.get("orig_bytes")),
+                   state=state, opened=opened, failed=state in _ZEEK_FAILED or None,
+                   local_source=record.get("local_orig") is True or None, local_target=record.get("local_resp") is True or None,
+                   remote_action=remote_action(record, log), sent_bytes=_number(record.get("orig_bytes")),
                    received_bytes=_number(record.get("resp_bytes")), detail=detail[:1024])]
 
 
@@ -517,14 +538,19 @@ def _cisco_asa(record: Any, now: datetime) -> List[SecurityEvent]:
         if not found:
             raise LogRecordError(f"unreadable message {number}")
         denied = "denied" in (found.groupdict().get("verdict") or "denied")
-        return _asa_flow(when, number, found, "a", "b", state="denied" if denied else "allowed", **common)
+        # The other messages report stray packets, not someone trying to connect.
+        tried = not denied or number in ("106001", "106006", "106023", "106100", "710003")
+        return _asa_flow(when, number, found, "a", "b", state="denied" if denied else "allowed",
+                         opened=when.timestamp() if tried else None, failed=denied or None, **common)
     if number in ("302013", "302014", "302015", "302016"):
         found = _ASA_BUILT.match(body)
         if not found:
             raise LogRecordError(f"unreadable message {number}")
         # The outside address is written first. For outbound traffic it is the destination.
         first, second = ("b", "a") if found["way"] == "outbound" else ("a", "b")
-        return _asa_flow(when, number, found, first, second, state="opened" if found["verb"] == "Built" else "closed",
+        built = found["verb"] == "Built"
+        return _asa_flow(when, number, found, first, second, state="opened" if built else "closed",
+                         opened=when.timestamp() if built else None,
                          total_bytes=float(found["bytes"]) if found["bytes"] else None, **common)
 
     # One failed sign-in writes several messages. Only one of them is counted.
