@@ -335,7 +335,7 @@ def _suricata(record: Any, now: datetime) -> List[SecurityEvent]:
         digest = _text(part.get("sha256")).lower()
         return [_event(when, "file_transfer", **facts, **common, file_name=_text(part.get("filename"))[:1024],
                        file_hash=digest if re.fullmatch(r"[0-9a-f]{64}", digest) else None, size=_number(part.get("size")))]
-    if kind == "tls":
+    if kind in ("tls", "quic"):
         return [_event(when, "tls_session", **facts, **common, domain=_text(part.get("sni")).rstrip(".").lower(),
                        tls_version=_text(part.get("version")), ja3=_text(_get(part, "ja3", "hash")))]
     state = _text(part.get("state"))
@@ -415,8 +415,9 @@ def _zeek(record: Any, now: datetime) -> List[SecurityEvent]:
                        via_proxy=_via_proxy(record.get("method"), record.get("uri")),
                        status=_number(record.get("status_code")), user_agent=_text(record.get("user_agent"))[:1024],
                        sent_bytes=_number(record.get("request_body_len")), received_bytes=_number(record.get("response_body_len")))]
-    if log == "ssl":
-        return [_event(when, "tls_session", **{**common, "protocol": "tcp"}, app="tls", tls_version=_text(record.get("version")),
+    if log in ("ssl", "quic"):
+        over = {"protocol": "tcp", "app": "tls"} if log == "ssl" else {"protocol": "udp", "app": "quic"}
+        return [_event(when, "tls_session", **{**common, **over}, tls_version=_text(record.get("version")),
                        domain=_text(record.get("server_name")).rstrip(".").lower(), ja3=_text(record.get("ja3")))]
     if log == "files":
         digest = _text(record.get("sha256")).lower()

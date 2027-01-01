@@ -198,8 +198,34 @@ def test_remote_actions_name_the_computers_and_repeats_are_counted():
     assert result["repeat_detections_suppressed"] == 4
 
 
+def test_newer_web_protocols_are_named_and_judged():
+    def quic(**named):
+        return calls(60, port=443, proto="udp", service="quic") + [zeek("quic", 1, port=443, **named)]
+    assert BEACON in names(office() + quic())
+    assert BEACON in names(office() + quic(server_name="a.example.com"))
+    assert names(quic(server_name="a.example.com")) == set()
+    flows = [{**eve(i * 60, 443, "established"), "proto": "UDP", "app_proto": "quic"} for i in range(40)]
+    hello = {**eve(0, 443), "event_type": "quic", "proto": "UDP", "quic": {"sni": "a.example.com"}}
+    assert names(flows + [hello], fmt="suricata") == set()
+
+
+@pytest.mark.parametrize("flood", [
+    lambda i: conn(i / 300, "REJ", dst="10.0.0.9", port=1000 + i),
+    lambda i: conn(i / 300, "S0", dst=f"10.1.{i // 250}.{i % 250 + 1}", port=3389),
+    lambda i: conn(i / 300, dst=f"10.1.{i // 250}.{i % 250 + 1}", port=445)], ids=["ports", "hosts", "shares"])
+def test_one_noisy_source_does_not_grow_the_tables(flood):
+    mesh = TamerianSecurityMesh()
+    intake = LogIntake(mesh)
+    for start in range(0, 3000, 1000):
+        intake.ingest("zeek", [flood(i) for i in range(start, start + 1000)])
+    mesh.executor.shutdown(wait=False)
+    watch = intake._network
+    assert max(len(entry) for table in (watch._ports, watch._hosts, watch._shares) for entry in table.values()) <= 50
+
+
 def test_memory_stays_bounded_and_a_flood_stays_fast(monkeypatch):
     monkeypatch.setattr(network_watch, "MAX_TRACKED", 200)
+    monkeypatch.setattr(network_watch, "MAX_DETAILED", 200)
     mesh = TamerianSecurityMesh()
     intake = LogIntake(mesh)
     started = time.monotonic()

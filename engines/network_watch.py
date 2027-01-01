@@ -21,6 +21,7 @@ from typing import Any, Callable, Dict, List, Tuple
 from core.tamerian_mesh import SecurityEvent
 
 MAX_TRACKED = 50_000
+MAX_DETAILED = 10_000  # For tables whose entries hold many values.
 _DAY = timedelta(days=1).total_seconds()
 
 # Beacon: this many evenly spaced calls, or a call in nearly every minute for half an hour.
@@ -31,8 +32,10 @@ _KNOWN_NETWORK = 5   # With fewer computers in view, a named destination cannot 
 # Ports whose normal use is regular: DNS, DHCP, time, NetBIOS, SNMP, discovery.
 _REGULAR_PORTS = {53, 67, 68, 123, 137, 138, 161, 162, 1900, 3702, 5353, 5355}
 
+_WEB_APPS = {"ssl", "tls", "http", "http2", "quic"}
+
 # DNS tunnel: names used once each, long enough to carry data.
-_DNS_SPAN, _DNS_NAMES, _DNS_ONCE, _DNS_LENGTH, _DNS_MOST = 600, 100, 0.5, 15, 5_000
+_DNS_SPAN, _DNS_NAMES, _DNS_ONCE, _DNS_LENGTH, _DNS_MOST = 600, 100, 0.5, 15, 200
 # These security products look files up by putting their hashes in DNS names.
 _HASH_LOOKUPS = {"mcafee.com", "sophosxl.net", "sophosxl.com", "trendmicro.com", "spamhaus.org", "surbl.org", "uribl.com",
                  "barracudacentral.org", "sorbs.net", "spamcop.net", "senderscore.com", "cymru.com", "e5.sk", "arpa", "local"}
@@ -70,12 +73,16 @@ def base_domain(name: str) -> str:
 class _Table(OrderedDict):
     """A dictionary that forgets what was used longest ago."""
 
+    def __init__(self, limit: int = 0) -> None:
+        super().__init__()
+        self._limit = limit or MAX_TRACKED
+
     def touch(self, key: Any, make: Any) -> Any:
         if key in self:
             self.move_to_end(key)
         else:
             self[key] = make()
-            if len(self) > MAX_TRACKED:
+            if len(self) > self._limit:
                 self.popitem(last=False)
         return self[key]
 
@@ -91,12 +98,12 @@ def _note(seen: Dict[Any, float], item: Any, when: float, span: float, limit: in
 
 class NetworkWatch:
     def __init__(self) -> None:
-        self._calls = _Table()      # (source, target, port) -> recent start times
-        self._minutes = _Table()    # the same key -> recent minutes with a call
+        self._calls = _Table(MAX_DETAILED)      # (source, target, port) -> recent start times
+        self._minutes = _Table(MAX_DETAILED)    # the same key -> recent minutes with a call
         self._users = _Table()      # target address or domain -> up to _RARE + 1 sources
         self._names = _Table()      # target address -> its domain, or "" when it showed none
         self._proxies = _Table()    # addresses of web proxies
-        self._dns = _Table()        # (source, domain) -> [window start, names, queries, total length]
+        self._dns = _Table(MAX_DETAILED)        # (source, domain) -> [window start, names, queries, total length]
         self._ports = _Table()      # (source, target) -> failed ports
         self._hosts = _Table()      # (source, port) -> failed targets
         self._shares = _Table()     # source -> computers reached over file sharing
@@ -158,17 +165,22 @@ class NetworkWatch:
         protocol = str(event.protocol or "").lower()
         if raw.get("failed") and port not in _REGULAR_PORTS and protocol in ("tcp", "udp", ""):
             self._scan(raw, source, target, port, target_inside, when)
-        elif port == 445 and target_inside:
+        elif port == 445 and target_inside and not self._was_told(SPREAD, source, "", when):
             reached = _note(self._shares.touch(source, dict), target, when, _SPREAD_SPAN, _SPREAD_HOSTS)
             if reached >= _SPREAD_HOSTS:
                 self._report(raw, SPREAD, source, "", when, f"{source} opened file sharing on {reached} computers within 10 minutes")
-        if protocol == "tcp" and port not in _REGULAR_PORTS:
+        # HTTP/3 websites use QUIC, which runs over UDP.
+        if (protocol == "tcp" or "quic" in raw.get("app", "")) and port not in _REGULAR_PORTS:
             self._beacon(raw, source, target, port, when, lambda: target not in self._proxies and self._is_rare(raw, target, port))
 
     def _scan(self, raw: Dict[str, Any], source: str, target: str, port: int, target_inside: bool, when: float) -> None:
-        ports = _note(self._ports.touch((source, target), dict), port, when, _SCAN_SPAN, _SCAN_PORTS)
-        if ports >= _SCAN_PORTS:
-            self._report(raw, PORT_SCAN, source, target, when, f"{source} tried {ports} closed ports on {target} within 5 minutes")
+        # A reported pattern is not counted again that day, which keeps a flood cheap.
+        if not self._was_told(PORT_SCAN, source, target, when):
+            ports = _note(self._ports.touch((source, target), dict), port, when, _SCAN_SPAN, _SCAN_PORTS)
+            if ports >= _SCAN_PORTS:
+                self._report(raw, PORT_SCAN, source, target, when, f"{source} tried {ports} closed ports on {target} within 5 minutes")
+        if self._was_told(HOST_SWEEP, source, str(port), when):
+            return
         # When the internet link fails, every website fails at once.
         limit = _SWEEP_WEB_HOSTS if port in (80, 443) and not target_inside else _SWEEP_HOSTS
         hosts = _note(self._hosts.touch((source, port), dict), target, when, _SCAN_SPAN, limit)
@@ -190,22 +202,25 @@ class NetworkWatch:
         name = self._names.get(target)
         if name:
             return len(self._computers) >= _KNOWN_NETWORK and len(self._users.get(name, ())) <= _RARE
-        web = bool({"ssl", "tls", "http"} & set(raw.get("app", "").split(","))) or (port in (80, 443) and not raw.get("failed"))
+        web = bool(_WEB_APPS & set(raw.get("app", "").split(","))) or (port in (80, 443) and not raw.get("failed"))
         # A website whose name no log has shown may be a large service with many addresses.
         return name == "" or not web
 
     def _beacon(self, raw: Dict[str, Any], source: str, target: str, port: int, when: float,
                 is_rare: Callable[[], bool]) -> None:
+        if self._was_told(BEACON, source, f"{target}:{port}", when):
+            return
         key = (source, target, port)
         calls = self._calls.touch(key, lambda: deque(maxlen=_MIN_SPAN + 1))
         minutes = self._minutes.touch(key, lambda: deque(maxlen=_BUSY_MINUTES))
         # Calls within a second belong to one visit.
-        if not calls or when - calls[-1] >= 1:
-            calls.append(when)
+        if calls and when - calls[-1] < 1:
+            return
+        calls.append(when)
         minute = int(when // 60)
         if not minutes or minute > minutes[-1]:
             minutes.append(minute)
-        if len(calls) <= _GAPS or self._was_told(BEACON, source, f"{target}:{port}", when) or not is_rare():
+        if len(calls) <= _GAPS or not is_rare():
             return
         even = self._evenly_spaced(calls)
         busy = len(minutes) == _BUSY_MINUTES and minutes[-1] - minutes[0] < _MINUTES
@@ -238,8 +253,10 @@ class NetworkWatch:
         if self._was_told(TUNNEL, source, domain, when):
             return
         window: List[Any] = self._dns.touch((source, domain), lambda: [when, set(), 0, 0])
-        if abs(when - window[0]) > _DNS_SPAN or len(window[1]) >= _DNS_MOST:
+        if abs(when - window[0]) > _DNS_SPAN:
             window[:] = [when, set(), 0, 0]
+        if len(window[1]) >= _DNS_MOST:
+            return  # Mostly repeated or short names, so judge again in the next 10 minutes.
         seen = window[1]
         window[2] += 1
         if name not in seen:

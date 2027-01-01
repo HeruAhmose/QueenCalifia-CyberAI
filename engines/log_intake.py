@@ -118,8 +118,7 @@ def _read_windows(record: Any, now: datetime) -> Tuple[str, int, datetime, str, 
         log = _flatten_event_xml(record["Event"])
     data = log.get("event_data") if isinstance(log.get("event_data"), dict) else log.get("EventData")
     if not isinstance(data, dict):
-        # NXLog writes every field at the top level, next to Hostname.
-        data = log if "Hostname" in log else {}
+        data = log  # NXLog and others write every field at the top level.
     try:
         event_id = int(_text(log.get("event_id") or log.get("EventID")))
     except ValueError:
