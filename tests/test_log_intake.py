@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from core.tamerian_mesh import SecurityEvent, TamerianSecurityMesh
+from core.tamerian_mesh import SecurityEvent, TamerianSecurityMesh, ThreatCategory as C
 from engines.log_intake import INTAKE_SIGNATURES, LogIntake
 
 NOW = datetime.now(timezone.utc).replace(microsecond=0)
@@ -194,6 +194,40 @@ def test_unrelated_hosts_are_not_joined_into_one_attack_chain():
         return [c["pattern"] for c in intake.ingest("windows", [proc(f"powershell -enc {B64}"), second])["attack_chains"]]
     assert run("PC1") == ["Ransomware Kill Chain"]
     assert run("PC2") == []
+
+
+@pytest.mark.parametrize("fmt,records", [
+    ("cloudtrail", [login("Root"), ingress("0.0.0.0/0", 22, 22)]),
+    ("cloudtrail", [login("Root"), aws("StopLogging")]),
+    ("windows", [proc(f"powershell -enc {B64}"), win(1102, {})]),
+])
+def test_ransomware_is_not_claimed_without_damage(intake, fmt, records):
+    result = intake.ingest(fmt, records)
+    assert len(result["detections"]) == 2  # the separate alerts stay
+    assert result["attack_chains"] == []
+
+
+@pytest.mark.parametrize("phases,expected,urgent", [
+    ([C.INITIAL_ACCESS, C.EXECUTION, C.DEFENSE_EVASION], None, None),
+    ([C.DEFENSE_EVASION, C.IMPACT], "Ransomware Kill Chain", "EMERGENCY: Disconnect"),
+    ([C.IMPACT], None, None),
+    ([C.INITIAL_ACCESS, C.EXECUTION, C.CREDENTIAL_ACCESS], "Multi-Stage Intrusion", "ISOLATE"),
+    ([C.EXECUTION, C.CREDENTIAL_ACCESS, C.LATERAL_MOVEMENT], "APT Lateral Movement Campaign", "ISOLATE"),
+    ([C.COLLECTION, C.COMMAND_AND_CONTROL], "Suspected Data Theft Preparation", "ISOLATE"),
+    ([C.COLLECTION, C.EXFILTRATION], "Data Exfiltration Campaign", "BLOCK all outbound"),
+    ([C.DISCOVERY, C.COLLECTION], None, None),
+])
+def test_chain_name_claims_only_what_was_seen(phases, expected, urgent):
+    mesh = TamerianSecurityMesh()
+    for phase in phases:
+        event = SecurityEvent(source_ip="203.0.113.5", event_type="test", category=phase)
+        found = mesh._run_correlation_pipeline(event, [{"name": "test"}])
+    mesh.executor.shutdown(wait=False)
+    assert [c["pattern"] for c in found] == ([expected] if expected else [])
+    assert [c.kill_chain_phase for c in mesh.active_threats.values()][-1:] == ([expected] if expected else [])
+    if expected:
+        assert found[0]["severity"].name == "CRITICAL"
+        assert found[0]["recommended_actions"][0].startswith(urgent)
 
 
 def test_route_accepts_attack_text_and_rejects_bad_requests(app_factory):
