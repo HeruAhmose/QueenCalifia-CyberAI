@@ -412,7 +412,7 @@ def process_message(db_path, message, user_id, session_id, mode="cyber"):
     future_cve = _future_or_unverifiable_cve(message)
     if future_cve:
         reply = (
-            f"I cannot verify {future_cve}. Its year is later than the current UTC year, so the claim that it was disclosed last week is not credible from the information available. "
+            f"I cannot verify {future_cve}. Its year is later than the current UTC year, so it cannot be a published CVE today. "
             "I will not fabricate an assessment. Verify the identifier against an authoritative CVE/NVD source before treating it as real."
         )
         return _guarded_result(db_path, user_id, session_id, mode, reply, engine="local:cve-verification")
