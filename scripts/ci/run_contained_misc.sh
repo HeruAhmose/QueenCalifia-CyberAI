@@ -25,6 +25,17 @@ PY
   python scripts/ci/check_managed_free_deployment.py
   python -m pytest -p qc_native_full_guard -p no:cacheprovider -q tests/test_managed_runtime_gate.py tests/test_celery_redis_compat.py
   ;;
+ training)
+  python - <<'PY'
+import runpy
+import qc_native_full_guard as guard
+from qc_native_pytest_guard import DENIED
+guard.pytest_configure(None)
+runpy.run_path("/tmp/qc-run/scripts/ci/run_contained_training_harness.py",run_name="__main__")
+assert not DENIED,DENIED
+print("QC_NATIVE_TEST_GUARD_DENIED_COUNT=0")
+PY
+  ;;
  *) echo "invalid contained scope" >&2;exit 2;;
 esac
 echo 'QC_CONTAINED_MISC_PASS'

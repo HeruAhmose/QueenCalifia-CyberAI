@@ -3,7 +3,7 @@ set -euo pipefail
 # This is a hosted qualification harness, never a local operator command.
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 [[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
-case "${1:-}" in research|managed) scope="$1";; *) exit 2;; esac
+case "${1:-}" in research|managed|training) scope="$1";; *) exit 2;; esac
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 name="qc-contained-$scope-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }

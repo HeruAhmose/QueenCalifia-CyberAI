@@ -2755,6 +2755,9 @@ def create_security_api(
     # No qualified, authority-bound persistent vault is connected to this
     # gateway. Do not create ephemeral keys or infer readiness at startup.
     # A separately qualified lifecycle must supply it in a future change.
+    # Readiness checks read this declaration, so a mounted route that can only
+    # answer 503 is never reported as a working capability.
+    app.config["qc_quantum_vault_qualified"] = False
 
     @app.route("/api/v1/quantum/readiness", methods=["GET"])
     @require_permission("read")

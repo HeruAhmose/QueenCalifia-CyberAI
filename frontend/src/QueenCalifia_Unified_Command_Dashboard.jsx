@@ -10,6 +10,7 @@ import { submitConversationOnce } from "./utils/conversationResponse.mjs";
 import { createConversationSession } from "./utils/conversationSession.mjs";
 import { presentProofReceipt } from "./utils/proofReceipt.mjs";
 import { getManualLearningClient } from "./utils/manualLearningRequest.mjs";
+import { complianceCoverageNote, describeComplianceCoverage } from "./utils/complianceCoverage.mjs";
 import { boundedPercent, currentDashboardRequest, evaluateOverviewEvidence, overviewHeadline, unknownOverviewEvidence } from "./utils/qcMetrics.js";
 
 /*
@@ -1458,6 +1459,24 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
     }
   }, [headers]);
 
+  // Coverage is reported by the engine on request. Until then it is unverified.
+  const [engineStatus, setEngineStatus] = useState(null);
+  const [engineStatusLoading, setEngineStatusLoading] = useState(false);
+  const [engineStatusError, setEngineStatusError] = useState("");
+  const loadEngineStatus = useCallback(async () => {
+    setEngineStatusLoading(true);
+    setEngineStatusError("");
+    try {
+      const response = await apiFetch("/api/vulns/status");
+      setEngineStatus(response?.data ?? null);
+    } catch (err) {
+      setEngineStatus(null);
+      setEngineStatusError(`Coverage not verified: ${err?.message || "engine unavailable"}`);
+    } finally {
+      setEngineStatusLoading(false);
+    }
+  }, [apiFetch]);
+
   const normalizeStatus = useCallback((payload) => {
     // Celery path:
     //   { scan_id, state, ready, result?, error? }
@@ -2157,7 +2176,7 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
               { cve: "CVE-2024-1709", title: "ScreenConnect Auth Bypass", cvss: 10.0, status: "weaponized" },
               { cve: "CVE-2024-21887", title: "Ivanti Connect Secure", cvss: 9.1, status: "weaponized" },
               { cve: "CVE-2024-23897", title: "Jenkins Arbitrary File Read", cvss: 9.8, status: "functional" },
-              { cve: "CVE-2023-44228", title: "Log4Shell", cvss: 10.0, status: "weaponized" },
+              { cve: "CVE-2021-44228", title: "Log4Shell", cvss: 10.0, status: "weaponized" },
             ].map((v) => (
               <div key={v.cve} style={{ padding: "8px 10px", background: C.surface, borderRadius: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
@@ -2175,12 +2194,22 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
 
         <Panel title="Compliance Frameworks" icon="✓" accent={C.green}>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {["CIS Benchmarks", "NIST SP 800-53", "NIST CSF", "DISA STIG", "PCI DSS", "HIPAA", "SOC 2"].map((fw) => (
-              <div key={fw} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: 12, color: C.text }}>{fw}</span>
-                <Badge color={C.green}>LOADED</Badge>
+            {describeComplianceCoverage(engineStatus).map((fw) => (
+              <div key={fw.name} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: 12, color: C.text }}>{fw.label}</span>
+                <Badge color={fw.state === "rules" ? C.green : fw.state === "none" ? C.amber : C.textDim}>{fw.badge}</Badge>
               </div>
             ))}
+            <button
+              onClick={loadEngineStatus}
+              disabled={engineStatusLoading}
+              style={{ marginTop: 4, padding: "8px 12px", background: C.surface, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: engineStatusLoading ? "wait" : "pointer" }}
+            >
+              {engineStatusLoading ? "Checking…" : "Check engine coverage"}
+            </button>
+            <div role="status" style={{ fontSize: 10, color: engineStatusError ? C.red : C.textDim }}>
+              {engineStatusError || complianceCoverageNote(engineStatus)}
+            </div>
           </div>
         </Panel>
       </div>
