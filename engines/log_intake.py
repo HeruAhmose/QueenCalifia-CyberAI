@@ -8,9 +8,10 @@ Limits that callers should know:
 * Counting windows use the time in the log, not arrival time. They live in this
   process only, so several workers each see part of a stream.
 * Records are sent to QC by a shipper or an operator. QC does not collect them.
-* Only the event types handled below produce events. Everything else is counted as
-  ignored, and records that cannot be read are counted as rejected. Nothing is
-  dropped silently.
+* A record is ignored when neither the parsers below nor any bundled Sigma rule covers
+  it, and rejected when it cannot be read. Both are counted. Nothing is dropped silently.
+* Sigma matches are reported but do not build attack chains. With this many rules, two
+  unrelated matches on one host would too easily look like a campaign.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.tamerian_mesh import SecurityEvent, ThreatCategory, ThreatSeverity
+from engines.sigma_rules import LICENSE_URL, SigmaRule, load_rules
 
 MAX_RECORDS = 1000
 MAX_TEXT = 8192
@@ -137,22 +139,54 @@ _ADMIN_GROUP_SID = re.compile(r"^S-1-5-(?:32-544|21-\d+-\d+-\d+-(?:512|518|519))
 _DOCUMENT_APPS = {"winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "onenote.exe", "msaccess.exe"}
 
 
-def _windows(record: Any, now: datetime) -> List[SecurityEvent]:
+def _flatten_event_xml(event: Dict[str, Any]) -> Dict[str, Any]:
+    """Reduce the JSON form of Windows event XML (as exported by evtx tools)."""
+    system = event.get("System") if isinstance(event.get("System"), dict) else {}
+    event_id = system.get("EventID")
+    data: Dict[str, Any] = {}
+    for part in (event.get("EventData"), event.get("UserData")):
+        for key, value in (part.items() if isinstance(part, dict) else ()):
+            if key == "Data" and isinstance(value, dict):
+                data["Data"] = value.get("#text")
+            elif isinstance(value, dict) and part is event.get("UserData"):
+                data.update({k: v for k, v in value.items() if k != "#attributes"})
+            elif key != "#attributes":
+                data[key] = value
+    return {
+        "EventID": event_id.get("#text") if isinstance(event_id, dict) else event_id,
+        "Channel": system.get("Channel"), "Computer": system.get("Computer"),
+        "Provider": _get(system, "Provider", "#attributes", "Name"),
+        "TimeCreated": _get(system, "TimeCreated", "#attributes", "SystemTime"), "EventData": data,
+    }
+
+
+def _read_windows(record: Any, now: datetime) -> Tuple[str, int, datetime, str, str, Dict[str, Any]]:
+    """(channel, event ID, time, host, provider, event data) from any accepted shape."""
     if not isinstance(record, dict):
         raise LogRecordError("expected a JSON object")
-    log = record.get("winlog") if isinstance(record.get("winlog"), dict) else record
+    log = record
+    if isinstance(record.get("winlog"), dict):
+        log = record["winlog"]
+    elif isinstance(record.get("Event"), dict):
+        log = _flatten_event_xml(record["Event"])
     data = log.get("event_data") if isinstance(log.get("event_data"), dict) else log.get("EventData")
     data = data if isinstance(data, dict) else {}
     try:
         event_id = int(_text(log.get("event_id") or log.get("EventID")))
     except ValueError:
         raise LogRecordError("missing event ID") from None
-    channel = _text(log.get("channel") or log.get("Channel")).lower()
+    channel = _text(log.get("channel") or log.get("Channel"))
     if not channel:
         # The same number means different things in different logs.
         raise LogRecordError("missing channel")
     when = _time(record.get("@timestamp") or log.get("TimeCreated"), now)
-    host = _text(log.get("computer_name") or log.get("Computer"))
+    return (channel, event_id, when, _text(log.get("computer_name") or log.get("Computer")),
+            _text(log.get("provider_name") or log.get("Provider")), data)
+
+
+def _windows(record: Any, now: datetime) -> List[SecurityEvent]:
+    channel, event_id, when, host, _provider, data = _read_windows(record, now)
+    channel = channel.lower()
     user = _text(data.get("TargetUserName"))
 
     def process(image: str, parent: str, **extra: Any) -> List[SecurityEvent]:
@@ -295,6 +329,47 @@ PARSERS: Dict[str, Callable[[Any, datetime], List[SecurityEvent]]] = {
 }
 
 
+# ─── Sigma rules over the raw record ─────────────────────────────────────────
+
+_TACTICS = {
+    **{c.value.replace("_", "-"): c for c in ThreatCategory},
+    # ATT&CK's 2026 release split Defense Evasion into these two tactics.
+    "stealth": ThreatCategory.DEFENSE_EVASION, "defense-impairment": ThreatCategory.DEFENSE_EVASION,
+}
+
+
+def _sigma_finding(rule: SigmaRule) -> Dict[str, Any]:
+    category = next((_TACTICS[t] for t in rule.tactics if t in _TACTICS), ThreatCategory.EXECUTION)
+    return {
+        "signature_id": f"sigma:{rule.rule_id}", "name": rule.title, "category": category,
+        "severity": ThreatSeverity.CRITICAL if rule.level == "critical" else ThreatSeverity.HIGH,
+        "mitre_techniques": list(rule.techniques), "description": f"Matched the SigmaHQ rule \"{rule.title}\"",
+        # The rule licence requires these to stay with every match.
+        "author": rule.author, "reference": rule.url, "license": LICENSE_URL,
+    }
+
+
+def _sigma(log_format: str, record: Any, now: datetime) -> Optional[Tuple[SecurityEvent, List[Dict[str, Any]]]]:
+    """(a plain event for the record, its Sigma findings), or None when no rule covers it."""
+    rules = load_rules()
+    if log_format == "windows":
+        channel, event_id, when, host, provider, data = _read_windows(record, now)
+        found = rules.match_windows(channel, event_id, {
+            **data, "EventID": event_id, "Channel": channel, "Computer": host, "Provider_Name": provider})
+        event = _event(when, "log_record", host=host)
+    elif log_format == "cloudtrail":
+        found = rules.match_other("aws", "cloudtrail", record)
+        event = _event(_time(record.get("eventTime"), now), "log_record", ip=record.get("sourceIPAddress"),
+                       host="aws:" + _text(record.get("recipientAccountId")), user=_text(_get(record, "userIdentity", "arn")))
+    elif log_format == "okta":
+        found = rules.match_other("okta", "okta", record)
+        event = _event(_time(record.get("published"), now), "log_record", ip=_get(record, "client", "ipAddress"),
+                       host="okta", user=_text(_get(record, "actor", "alternateId")).lower())
+    else:
+        return None
+    return None if found is None else (event, [_sigma_finding(rule) for rule in found])
+
+
 # ─── Rules over the normalized events ────────────────────────────────────────
 
 _ENCODED = re.compile(r"\s[-/]e(?:c|n|nc\w*)?\s+[\"']?[A-Za-z0-9+/=]{20,}", re.I)
@@ -423,8 +498,6 @@ class LogIntake:
                     last.update(when=when, at=here)
 
     def _is_repeat(self, name: str, entity: str, when: datetime) -> bool:
-        if name not in _THRESHOLD_RULES:
-            return False
         last = self._state(("alert", name, entity), dict)
         if last and abs(when - last["when"]) < _TEN_MINUTES:
             return True
@@ -440,10 +513,14 @@ class LogIntake:
         for index, record in enumerate(records):
             try:
                 parsed = parser(record, now)
+                sigma = _sigma(log_format, record, now)
             except LogRecordError as exc:
                 rejected.append({"index": index, "reason": str(exc)})
                 continue
-            ignored += not parsed
+            if sigma and sigma[1]:
+                parsed = parsed or [sigma[0]]
+                parsed[0].external_detections = sigma[1]
+            ignored += not parsed and sigma is None
             events.extend(parsed)
         events.sort(key=lambda e: e.timestamp)
 
@@ -457,7 +534,8 @@ class LogIntake:
                 result = self.mesh.ingest_event(event)
                 for found in result["detections"]:
                     account = event.raw_data.get("user", "") if event.event_type == "mfa_denied" else ""
-                    if self._is_repeat(found["name"], account or entity, event.timestamp):
+                    repeats_matter = found["name"] in _THRESHOLD_RULES or "license" in found
+                    if repeats_matter and self._is_repeat(found["name"], account or entity, event.timestamp):
                         repeats += 1
                         continue
                     detections.append({
@@ -466,13 +544,16 @@ class LogIntake:
                         "mitre_techniques": list(found["mitre_techniques"]), "description": found["description"],
                         "event_time": event.timestamp.isoformat(), "source_ip": event.source_ip,
                         "host": event.raw_data.get("host"), "user": event.raw_data.get("user"),
+                        **{k: found[k] for k in ("author", "reference", "license") if k in found},
                     })
                 for chain in result["correlations"]:
                     chains[(chain["pattern"], entity)] = {
                         "pattern": chain["pattern"], "entity": entity, "severity": chain["severity"],
                         "events_count": chain["events_count"],
                     }
+        sigma_rules = load_rules()
         return {
+            "sigma_rules_active": sigma_rules.count, "sigma_error": sigma_rules.error or None,
             "format": log_format, "received": len(records), "events": len(events), "ignored": ignored,
             "rejected": len(rejected), "rejected_records": rejected[:20],
             "detections_total": len(detections), "detections": detections[:MAX_REPORTED],
