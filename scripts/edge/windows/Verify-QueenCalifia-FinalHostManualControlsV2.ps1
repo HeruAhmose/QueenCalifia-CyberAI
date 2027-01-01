@@ -49,7 +49,7 @@ function Get-EvidenceFiles([string]$Root,[string]$Label) {
     @($files | ForEach-Object {
         $item = Assert-RegularNonEmptyFile -Path $_.FullName -Label $Label
         [pscustomobject]@{
-            relative_path = $item.FullName.Substring($Root.Length).TrimStart('\\')
+            relative_path = $item.FullName.Substring($Root.Length).TrimStart([char[]]'\/')
             size = [int64]$item.Length
             sha256 = Get-FileSha256Lower $item.FullName
         }
@@ -76,6 +76,24 @@ function Assert-UtcTimestamp([string]$Value,[string]$Label) {
     if ($Value -notmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$') {
         throw "FINAL_HOST_MANUAL_CONTROLS_ERROR=$Label must be UTC ISO-8601 ending in Z"
     }
+    $parsed = [DateTimeOffset]::MinValue
+    if (-not [DateTimeOffset]::TryParse($Value,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,[ref]$parsed)) {
+        throw "FINAL_HOST_MANUAL_CONTROLS_ERROR=$Label is not a real date and time"
+    }
+    if ($parsed -gt [DateTimeOffset]::UtcNow.AddMinutes(5)) {
+        throw "FINAL_HOST_MANUAL_CONTROLS_ERROR=$Label is in the future"
+    }
+}
+
+# ConvertFrom-Json turns ISO-8601 strings into local-format DateTime values, which
+# loses the text the operator wrote. Read the timestamp from the original JSON.
+function Get-RequestTimestamp([string]$Json,[string]$Section) {
+    $document = [Text.Json.JsonDocument]::Parse($Json)
+    try {
+        $value = $document.RootElement.GetProperty($Section).GetProperty('observed_at_utc')
+        if ($value.ValueKind -ne [Text.Json.JsonValueKind]::String) { return '' }
+        $value.GetString()
+    } finally { $document.Dispose() }
 }
 
 function Assert-SubstantiveReference([string]$Value,[string]$Label) {
@@ -104,10 +122,12 @@ Assert-Administrator
 if (-not (Test-Path -LiteralPath $RequestPath -PathType Leaf)) { throw "FINAL_HOST_MANUAL_CONTROLS_ERROR=missing request: $RequestPath" }
 if (Test-Path -LiteralPath $VerificationPath) { throw "FINAL_HOST_MANUAL_CONTROLS_ERROR=refusing to overwrite verification: $VerificationPath" }
 
-$host = Get-LatestHostEvidence
-$request = Get-Content -LiteralPath $RequestPath -Raw | ConvertFrom-Json
+# Not $host: that is a read-only PowerShell automatic variable.
+$hostEvidence = Get-LatestHostEvidence
+$requestJson = Get-Content -LiteralPath $RequestPath -Raw
+$request = $requestJson | ConvertFrom-Json
 if ($request.schema -ne $RequestSchema) { throw 'FINAL_HOST_MANUAL_CONTROLS_ERROR=unsupported manual-controls request schema' }
-$hostFingerprint = [string]$host.Record.host_identity.fingerprint_sha256
+$hostFingerprint = [string]$hostEvidence.Record.host_identity.fingerprint_sha256
 if ($hostFingerprint -notmatch '^[0-9a-f]{64}$') { throw 'FINAL_HOST_MANUAL_CONTROLS_ERROR=source host fingerprint invalid' }
 if ([string]$request.host_identity_fingerprint_sha256 -ne $hostFingerprint) { throw 'FINAL_HOST_MANUAL_CONTROLS_ERROR=request does not match selected Windows host fingerprint' }
 
@@ -115,7 +135,7 @@ $bios = $request.bios_restore_after_power_loss
 if ($bios.firmware_setting_observed -ne $true) { throw 'FINAL_HOST_MANUAL_CONTROLS_ERROR=firmware setting must be physically observed before asserting true' }
 if ($bios.controlled_ac_loss_test_performed -ne $true) { throw 'FINAL_HOST_MANUAL_CONTROLS_ERROR=controlled AC-loss test must actually be performed' }
 if ($bios.automatic_power_restore_observed -ne $true) { throw 'FINAL_HOST_MANUAL_CONTROLS_ERROR=automatic power restoration must actually be observed' }
-Assert-UtcTimestamp -Value ([string]$bios.observed_at_utc) -Label 'bios_restore_after_power_loss.observed_at_utc'
+Assert-UtcTimestamp -Value (Get-RequestTimestamp $requestJson 'bios_restore_after_power_loss') -Label 'bios_restore_after_power_loss.observed_at_utc'
 Assert-SubstantiveReference -Value ([string]$bios.evidence_reference) -Label 'bios_restore_after_power_loss'
 
 $ups = $request.ups
@@ -123,13 +143,13 @@ if ($ups.physical_ups_present -ne $true) { throw 'FINAL_HOST_MANUAL_CONTROLS_ERR
 if ($ups.controlled_utility_interruption_test_performed -ne $true) { throw 'FINAL_HOST_MANUAL_CONTROLS_ERROR=controlled UPS utility interruption must actually be performed' }
 if ($ups.host_power_continuity_or_graceful_shutdown_observed -ne $true) { throw 'FINAL_HOST_MANUAL_CONTROLS_ERROR=UPS continuity or approved graceful shutdown must actually be observed' }
 if ($ups.post_test_normal_operation_observed -ne $true) { throw 'FINAL_HOST_MANUAL_CONTROLS_ERROR=post-test normal operation must actually be observed' }
-Assert-UtcTimestamp -Value ([string]$ups.observed_at_utc) -Label 'ups.observed_at_utc'
+Assert-UtcTimestamp -Value (Get-RequestTimestamp $requestJson 'ups') -Label 'ups.observed_at_utc'
 Assert-SubstantiveReference -Value ([string]$ups.evidence_reference) -Label 'ups'
 
 if ([string]$request.operator_attestation -ne $Attestation) { throw 'FINAL_HOST_MANUAL_CONTROLS_ERROR=operator attestation does not preserve the physical-test/human-review boundary' }
 
-$biosFiles = Get-EvidenceFiles -Root $BiosEvidenceRoot -Label 'BIOS'
-$upsFiles = Get-EvidenceFiles -Root $UpsEvidenceRoot -Label 'UPS'
+$biosFiles = @(Get-EvidenceFiles -Root $BiosEvidenceRoot -Label 'BIOS')
+$upsFiles = @(Get-EvidenceFiles -Root $UpsEvidenceRoot -Label 'UPS')
 $liveGate = Get-LiveClosedGateEvidence
 
 $record = [ordered]@{
@@ -138,8 +158,8 @@ $record = [ordered]@{
     architecture = 'windows-physical-host-with-hyperv-ubuntu-guest'
     host_identity_fingerprint_sha256 = $hostFingerprint
     source_final_host_evidence = [ordered]@{
-        name = $host.Item.Name
-        sha256 = Get-FileSha256Lower $host.Item.FullName
+        name = $hostEvidence.Item.Name
+        sha256 = Get-FileSha256Lower $hostEvidence.Item.FullName
     }
     request_sha256 = Get-FileSha256Lower $RequestPath
     bios_evidence_files = $biosFiles
