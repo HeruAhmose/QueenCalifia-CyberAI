@@ -17,7 +17,7 @@ import os
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from core.database import database_backend, database_url
+from core.database import database_backend, connect_primary_postgres
 from engines.live_scanner import Finding, LiveScanner, ScanReport
 from engines.vulnerability_engine import VulnerabilityEngine
 
@@ -79,11 +79,10 @@ class PostgresLiveScanner(LiveScanner):
 
     def _connect_pg(self):
         try:
-            import psycopg
             from psycopg.rows import dict_row
         except ImportError as exc:  # pragma: no cover
             raise RuntimeError("PostgreSQL configured but psycopg is not installed") from exc
-        return psycopg.connect(database_url(), row_factory=dict_row)
+        return connect_primary_postgres(row_factory=dict_row)
 
     def _init_db(self):
         with self._connect_pg() as conn:

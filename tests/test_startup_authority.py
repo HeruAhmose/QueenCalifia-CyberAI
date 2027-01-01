@@ -195,6 +195,7 @@ def test_backend_selection_and_wsgi_assembly_are_passive():
                 "os": fake_os({"QC_PRODUCTION": production,
                                "QC_AUTONOMY_ENABLED": "1",
                                "QC_THREAT_INTEL_AUTO_SYNC": "1"}),
+                "restricted_authority": rec.record("restricted_authority"),
                 "TamerianSecurityMesh": construct("mesh"),
                 "build_vulnerability_engine": construct("passive_vulnerability_state"),
                 "build_incident_response_orchestrator": construct("incident_state"),
@@ -216,7 +217,28 @@ def test_backend_selection_and_wsgi_assembly_are_passive():
             assert authorized_params == [{"auto_start": False, "load_default_feeds": False}] * 8
             configs = [v[2] for v in rec.calls if v[0] == "gateway"]
             assert len(configs) == 8
+            assert [v for v in rec.calls if v[0] == "restricted_authority"] == [("restricted_authority", (), {})] * 8
             assert all("live_scanner" not in cfg and cfg["threat_intel"] is not None for cfg in configs)
+
+
+def test_ordinary_wsgi_denies_stale_restricted_authority_before_construction():
+    for production in ("0", "1"):
+        def held():
+            raise RuntimeError("restricted PostgreSQL authority held")
+        ns = extract("app.py", ["build_system"], {
+            "os": fake_os({"QC_PRODUCTION": production}),
+            "restricted_authority": held,
+            "TamerianSecurityMesh": denied,
+            "build_vulnerability_engine": denied,
+            "build_incident_response_orchestrator": denied,
+            "create_security_api": denied,
+        })
+        try:
+            ns["build_system"](False, "")
+        except RuntimeError as exc:
+            assert str(exc) == "restricted PostgreSQL authority held"
+        else:
+            raise AssertionError("restricted authority hold was bypassed")
 
 
 def test_gateway_unwired_optional_routes_hold_without_initializing_engines():
