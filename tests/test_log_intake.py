@@ -115,6 +115,31 @@ def asa_ran(command, number="111010"):
     return asa(number, f"User 'admin', running 'CLI' from IP 198.51.100.9, executed '{command}'")
 
 
+def zeek(log, seconds=0, src="10.0.0.5", dst="198.51.100.20", port=8443, **fields):
+    return {"_path": log, "ts": T0.timestamp() + seconds, "id.orig_h": src, "id.orig_p": 50000, "id.resp_h": dst,
+            "id.resp_p": port, **fields}
+
+
+def conn(seconds=0, state="SF", proto="tcp", **kw):
+    return zeek("conn", seconds, conn_state=state, proto=proto, **kw)
+
+
+def calls(gap, count=40, **kw):
+    return [conn(i * gap, **kw) for i in range(count)]
+
+
+def lookups(pattern, count=150):
+    return [zeek("dns", i, port=53, query=pattern.format(i), qtype_name="A") for i in range(count)]
+
+
+def rpc(endpoint, operation):
+    return zeek("dce_rpc", dst="10.0.0.9", port=445, endpoint=endpoint, operation=operation)
+
+
+def wrote(path, name, action="SMB::FILE_WRITE"):
+    return zeek("smb_files", dst="10.0.0.9", port=445, path=path, name=name, action=action)
+
+
 ADMINS, USERS = {"TargetSid": "S-1-5-32-544"}, {"TargetSid": "S-1-5-32-545"}
 B64 = "QQ" * 12
 LSASS = r"C:\Windows\system32\lsass.exe"
@@ -180,6 +205,19 @@ CASES = [
     ("SIG-NET-008", "cisco_asa", [asa_ran("capture c1 interface inside")], [asa_ran("show capture"), asa_ran("no capture c1")]),
     ("SIG-NET-009", "cisco_asa", [asa("502101", "New user added to local dbase: Uname: bob Priv: 1 Encpass: x")],
      [asa("502103", "User priv level changed: Uname: bob From: 1 To: 5")]),
+    ("SIG-NET-010", "zeek", calls(60), calls(60, count=15) + [conn(i ** 3, dst="198.51.100.21") for i in range(40)]),
+    ("SIG-NET-011", "zeek", lookups("6dde0175375169c68f{:04d}.t.example.com"),
+     lookups("host{:04d}.example.com") + lookups("6dde0175375169c68f0001.t.example.com")),
+    ("SIG-NET-012", "zeek", [conn(i, "REJ", dst="10.0.0.9", port=1000 + i) for i in range(25)],
+     [conn(i, "SF", dst="10.0.0.9", port=1000 + i) for i in range(25)] + [conn(i * 60, "REJ", dst="10.0.0.8", port=2000 + i) for i in range(25)]),
+    ("SIG-NET-013", "zeek", [conn(i, "S0", dst=f"10.0.1.{i}", port=3389) for i in range(1, 26)],
+     [conn(i, "S0", dst=f"10.0.1.{i}", port=3389) for i in range(1, 10)] + [conn(i, "S0", dst=f"198.51.100.{i}", port=443) for i in range(1, 30)]),
+    ("SIG-NET-014", "zeek", [conn(i * 20, dst=f"10.0.1.{i}", port=445) for i in range(1, 13)],
+     [conn(i * 20, dst=f"10.0.1.{i % 3 + 1}", port=445) for i in range(40)]),
+    ("SIG-NET-015", "zeek", [rpc("svcctl", "CreateServiceW")], [rpc("svcctl", "QueryServiceStatus"), rpc("samr", "SamrConnect5")]),
+    ("SIG-NET-016", "zeek", [rpc("IWbemServices", "ExecMethod")], [rpc("IWbemServices", "ExecQuery")]),
+    ("SIG-NET-017", "zeek", [wrote("\\\\PC9\\ADMIN$", "x\\a.exe")],
+     [wrote("\\\\PC9\\ADMIN$", "a.exe", "SMB::FILE_OPEN"), wrote("\\\\PC9\\docs", "a.exe"), wrote("\\\\PC9\\C$", "a.txt")]),
 ]
 
 

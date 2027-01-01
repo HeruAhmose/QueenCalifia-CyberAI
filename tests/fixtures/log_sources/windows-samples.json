@@ -1,0 +1,233 @@
+{
+ "license": "MIT",
+ "sources": {
+  "OTRF/Security-Datasets": "d9d40ef123d2c87d5d3df28c96bcab4f0faccc87"
+ },
+ "samples": {
+  "windows": [
+   {
+    "from": "OTRF/Security-Datasets/datasets/atomic/windows/credential_access/host/cmd_psexec_lsa_secrets_dump.zip",
+    "records": [
+     {
+      "SubjectUserName": "wardog",
+      "TimeCreated": "2020-10-19 03:30:46.625",
+      "IpPort": "58391",
+      "SubjectLogonId": "0xc61d9",
+      "SubjectDomainName": "WORKSTATION5",
+      "ShareLocalPath": null,
+      "ObjectType": "File",
+      "SubjectUserSid": "S-1-5-21-3940915590-64593676-1414006259-500",
+      "EventID": 5145,
+      "Channel": "Security",
+      "Task": "12811",
+      "AccessMask": "0x12019f",
+      "Message": "A network share object was checked to see whether client can be granted desired access.\r\n\t\r\nSubject:\r\n\tSecurity ID:\t\tS-1-5-21-3940915590-64593676-1414006259-500\r\n\tAccount Name:\t\twardog\r\n\tAccount Domain:\t\tWORKSTATION5\r\n\tLogon ID:\t\t0xC61D9\r\n\r\nNetwork Information:\t\r\n\tObject Type:\t\tFile\r\n\tSource Address:\t\tfe80::90e:17af:263c:5209\r\n\tSource Port:\t\t58391\r\n\t\r\nShare Information:\r\n\tShare Name:\t\t\\\\*\\IPC$\r\n\tShare Path:\t\t\r\n\tRelative Target Name:\tPSEXESVC\r\n\r\nAccess Request Information:\r\n\tAccess Mask:\t\t0x12019F\r\n\tAccesses:\t\tREAD_CONTROL\r\n\t\t\t\tSYNCHRONIZE\r\n\t\t\t\tReadData (or ListDirectory)\r\n\t\t\t\tWriteData (or AddFile)\r\n\t\t\t\tAppendData (or AddSubdirectory or CreatePipeInstance)\r\n\t\t\t\tReadEA\r\n\t\t\t\tWriteEA\r\n\t\t\t\tReadAttributes\r\n\t\t\t\tWriteAttributes\r\n\t\t\t\t\r\nAccess Check Results:\r\n\t-\r\n",
+      "Hostname": "WORKSTATION5",
+      "IpAddress": "fe80::90e:17af:263c:5209",
+      "AccessReason": "-",
+      "ShareName": "\\\\*\\IPC$",
+      "AccessList": "%%1538\n\t\t\t\t%%1541\n\t\t\t\t%%4416\n\t\t\t\t%%4417\n\t\t\t\t%%4418\n\t\t\t\t%%4419\n\t\t\t\t%%4420\n\t\t\t\t%%4423\n\t\t\t\t%%4424\n\t\t\t\t",
+      "SourceName": "Microsoft-Windows-Security-Auditing",
+      "RelativeTargetName": "PSEXESVC"
+     },
+     {
+      "SourceName": "Microsoft-Windows-Eventlog",
+      "TimeCreated": "2020-10-19 03:30:41.150",
+      "Hostname": "WORKSTATION5",
+      "Task": "104",
+      "Channel": "System",
+      "Message": "The System log file was cleared.",
+      "EventID": 104
+     }
+    ],
+    "expect": [
+     "SIG-END-005"
+    ],
+    "sigma": [
+     "First Time Seen Remote Named Pipe",
+     "Important Windows Eventlog Cleared"
+    ]
+   },
+   {
+    "from": "OTRF/Security-Datasets/datasets/atomic/windows/lateral_movement/host/schtask_create.zip",
+    "records": [
+     {
+      "SourceName": "Microsoft-Windows-Security-Auditing",
+      "ProviderGuid": "{54849625-5478-4994-a5ba-3e3b0328c30d}",
+      "Level": "0",
+      "Keywords": "0x8020000000000000",
+      "Channel": "Security",
+      "Hostname": "WORKSTATION5.theshire.local",
+      "TimeCreated": "2020-12-19T07:00:22.190Z",
+      "@timestamp": "2020-12-19T07:00:22.190Z",
+      "EventID": 4688,
+      "Message": "A new process has been created.\r\n\r\nCreator Subject:\r\n\tSecurity ID:\t\tS-1-5-21-3786818125-2382361537-3207726629-1104\r\n\tAccount Name:\t\tpgustavo\r\n\tAccount Domain:\t\tTHESHIRE\r\n\tLogon ID:\t\t0x14F392E\r\n\r\nTarget Subject:\r\n\tSecurity ID:\t\tS-1-0-0\r\n\tAccount Name:\t\t-\r\n\tAccount Domain:\t\t-\r\n\tLogon ID:\t\t0x0\r\n\r\nProcess Information:\r\n\tNew Process ID:\t\t0x22d8\r\n\tNew Process Name:\tC:\\Windows\\System32\\schtasks.exe\r\n\tToken Elevation Type:\t%%1937\r\n\tMandatory Label:\t\tS-1-16-12288\r\n\tCreator Process ID:\t0x1cc\r\n\tCreator Process Name:\tC:\\Windows\\System32\\cmd.exe\r\n\tProcess Command Line:\tschtasks  /create /F /tn \\Microsoft\\Windows\\SoftwareProtectionPlatform\\EventCacheManager /tr \"C:\\Windows\\system32\\cmd.exe /C C:\\Windows\\System32\\notepad.exe\" /sc ONSTART /ru system /S WORKSTATION6\r\n\r\nToken Elevation Type indicates the type of token that was assigned to the new process in accordance with User Account Control policy.\r\n\r\nType 1 is a full token with no privileges removed or groups disabled.  A full token is only used if User Account Control is disabled or if the user is the built-in Administrator account or a service account.\r\n\r\nType 2 is an elevated token with no privileges removed or groups disabled.  An elevated token is used when User Account Control is enabled and the user chooses to start the program using Run as administrator.  An elevated token is also used when an application is configured to always require administrative privilege or to always require maximum privilege, and the user is a member of the Administrators group.\r\n\r\nType 3 is a limited token with administrative privileges removed and administrative groups disabled.  The limited token is used when User Account Control is enabled, the application does not require administrative privilege, and the user does not choose to start the program using Run as administrator.",
+      "Task": "13312",
+      "SubjectUserSid": "S-1-5-21-3786818125-2382361537-3207726629-1104",
+      "SubjectUserName": "pgustavo",
+      "SubjectDomainName": "THESHIRE",
+      "SubjectLogonId": "0x14f392e",
+      "NewProcessId": "0x22d8",
+      "NewProcessName": "C:\\Windows\\System32\\schtasks.exe",
+      "TokenElevationType": "%%1937",
+      "ProcessId": "0x1cc",
+      "CommandLine": "schtasks  /create /F /tn \\Microsoft\\Windows\\SoftwareProtectionPlatform\\EventCacheManager /tr \"C:\\Windows\\system32\\cmd.exe /C C:\\Windows\\System32\\notepad.exe\" /sc ONSTART /ru system /S WORKSTATION6",
+      "TargetUserSid": "S-1-0-0",
+      "TargetUserName": "-",
+      "TargetDomainName": "-",
+      "TargetLogonId": "0x0",
+      "ParentProcessName": "C:\\Windows\\System32\\cmd.exe",
+      "MandatoryLabel": "S-1-16-12288"
+     }
+    ],
+    "expect": [],
+    "sigma": [
+     "Suspicious Command Patterns In Scheduled Task Creation",
+     "Schtasks Creation Or Modification With SYSTEM Privileges"
+    ]
+   },
+   {
+    "from": "OTRF/Security-Datasets/datasets/atomic/windows/lateral_movement/host/covenant_sc_query_dcerpc_smb_svcctl.zip",
+    "records": [
+     {
+      "SourceProcessGUID": "{8715b604-0dea-5f2a-0e00-000000000400}",
+      "UtcTime": "2020-08-05 07:48:17.592",
+      "GrantedAccess": "0x1000",
+      "@version": "1",
+      "Keywords": -9223372036854775808,
+      "ThreadID": 4452,
+      "TargetProcessId": "6244",
+      "UserID": "S-1-5-18",
+      "Version": 3,
+      "TargetProcessGUID": "{8715b604-2975-5f2a-9603-000000000400}",
+      "TargetImage": "C:\\Windows\\SystemApps\\InputApp_cw5n1h2txyewy\\WindowsInternal.ComposableShell.Experiences.TextInput.InputApp.exe",
+      "CallTrace": "C:\\windows\\SYSTEM32\\ntdll.dll+9c534|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+222a3|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+37ea0|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+37929|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+686f8|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6e84a|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6f700|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+34be4|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6f63e|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+713b5|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+50bda|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+4500a|C:\\windows\\System32\\KERNEL32.DLL+17bd4|C:\\windows\\SYSTEM32\\ntdll.dll+6ce51",
+      "host": "wec.internal.cloudapp.net",
+      "Message": "Process accessed:\r\nRuleName: -\r\nUtcTime: 2020-08-05 07:48:17.592\r\nSourceProcessGUID: {8715b604-0dea-5f2a-0e00-000000000400}\r\nSourceProcessId: 884\r\nSourceThreadId: 1064\r\nSourceImage: C:\\windows\\system32\\svchost.exe\r\nTargetProcessGUID: {8715b604-2975-5f2a-9603-000000000400}\r\nTargetProcessId: 6244\r\nTargetImage: C:\\Windows\\SystemApps\\InputApp_cw5n1h2txyewy\\WindowsInternal.ComposableShell.Experiences.TextInput.InputApp.exe\r\nGrantedAccess: 0x1000\r\nCallTrace: C:\\windows\\SYSTEM32\\ntdll.dll+9c534|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+222a3|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+37ea0|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+37929|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+686f8|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6e84a|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6f700|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+34be4|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6f63e|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+713b5|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+50bda|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+4500a|C:\\windows\\System32\\KERNEL32.DLL+17bd4|C:\\windows\\SYSTEM32\\ntdll.dll+6ce51",
+      "SourceModuleName": "eventlog",
+      "SourceThreadId": "1064",
+      "SourceName": "Microsoft-Windows-Sysmon",
+      "SourceProcessId": "884",
+      "SeverityValue": 2,
+      "tags": [
+       "mordorDataset"
+      ],
+      "Channel": "Microsoft-Windows-Sysmon/Operational",
+      "ProviderGuid": "{5770385F-C22A-43E0-BF4C-06F5698FFBD9}",
+      "RuleName": "-",
+      "EventID": 10,
+      "RecordNumber": 539753,
+      "Hostname": "WORKSTATION5.theshire.local",
+      "SourceImage": "C:\\windows\\system32\\svchost.exe",
+      "ProcessId": "884",
+      "SourceModuleType": "im_msvistalog",
+      "Domain": "NT AUTHORITY",
+      "port": 53997,
+      "EventTime": "2020-08-05 03:48:17",
+      "Severity": "INFO",
+      "ExecutionProcessID": 3484,
+      "AccountName": "SYSTEM",
+      "OpcodeValue": 0,
+      "@timestamp": "2020-08-05T07:48:20.606Z",
+      "Task": 10,
+      "EventType": "INFO",
+      "EventReceivedTime": "2020-08-05 03:48:20",
+      "AccountType": "User"
+     },
+     {
+      "SourceProcessGUID": "{8715b604-0dea-5f2a-0e00-000000000400}",
+      "UtcTime": "2020-08-05 07:48:18.592",
+      "GrantedAccess": "0x1000",
+      "@version": "1",
+      "Keywords": -9223372036854775808,
+      "ThreadID": 4452,
+      "TargetProcessId": "4400",
+      "UserID": "S-1-5-18",
+      "Version": 3,
+      "TargetProcessGUID": "{8715b604-104c-5f2a-c702-000000000400}",
+      "TargetImage": "C:\\Windows\\SystemApps\\InputApp_cw5n1h2txyewy\\WindowsInternal.ComposableShell.Experiences.TextInput.InputApp.exe",
+      "CallTrace": "C:\\windows\\SYSTEM32\\ntdll.dll+9c534|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+222a3|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+37ea0|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+37929|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+686f8|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6e84a|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6f700|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+34be4|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6f63e|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+713b5|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+50bda|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+4500a|C:\\windows\\System32\\KERNEL32.DLL+17bd4|C:\\windows\\SYSTEM32\\ntdll.dll+6ce51",
+      "host": "wec.internal.cloudapp.net",
+      "Message": "Process accessed:\r\nRuleName: -\r\nUtcTime: 2020-08-05 07:48:18.592\r\nSourceProcessGUID: {8715b604-0dea-5f2a-0e00-000000000400}\r\nSourceProcessId: 884\r\nSourceThreadId: 1064\r\nSourceImage: C:\\windows\\system32\\svchost.exe\r\nTargetProcessGUID: {8715b604-104c-5f2a-c702-000000000400}\r\nTargetProcessId: 4400\r\nTargetImage: C:\\Windows\\SystemApps\\InputApp_cw5n1h2txyewy\\WindowsInternal.ComposableShell.Experiences.TextInput.InputApp.exe\r\nGrantedAccess: 0x1000\r\nCallTrace: C:\\windows\\SYSTEM32\\ntdll.dll+9c534|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+222a3|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+37ea0|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+37929|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+686f8|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6e84a|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6f700|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+34be4|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6f63e|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+713b5|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+50bda|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+4500a|C:\\windows\\System32\\KERNEL32.DLL+17bd4|C:\\windows\\SYSTEM32\\ntdll.dll+6ce51",
+      "SourceModuleName": "eventlog",
+      "SourceThreadId": "1064",
+      "SourceName": "Microsoft-Windows-Sysmon",
+      "SourceProcessId": "884",
+      "SeverityValue": 2,
+      "tags": [
+       "mordorDataset"
+      ],
+      "Channel": "Microsoft-Windows-Sysmon/Operational",
+      "ProviderGuid": "{5770385F-C22A-43E0-BF4C-06F5698FFBD9}",
+      "RuleName": "-",
+      "EventID": 10,
+      "RecordNumber": 539754,
+      "Hostname": "WORKSTATION5.theshire.local",
+      "SourceImage": "C:\\windows\\system32\\svchost.exe",
+      "ProcessId": "884",
+      "SourceModuleType": "im_msvistalog",
+      "Domain": "NT AUTHORITY",
+      "port": 53997,
+      "EventTime": "2020-08-05 03:48:18",
+      "Severity": "INFO",
+      "ExecutionProcessID": 3484,
+      "AccountName": "SYSTEM",
+      "OpcodeValue": 0,
+      "@timestamp": "2020-08-05T07:48:20.611Z",
+      "Task": 10,
+      "EventType": "INFO",
+      "EventReceivedTime": "2020-08-05 03:48:20",
+      "AccountType": "User"
+     },
+     {
+      "SourceProcessGUID": "{8715b604-0dea-5f2a-0e00-000000000400}",
+      "UtcTime": "2020-08-05 07:48:18.592",
+      "GrantedAccess": "0x1000",
+      "@version": "1",
+      "Keywords": -9223372036854775808,
+      "ThreadID": 4452,
+      "TargetProcessId": "2764",
+      "UserID": "S-1-5-18",
+      "Version": 3,
+      "TargetProcessGUID": "{8715b604-2c5e-5f2a-0904-000000000400}",
+      "TargetImage": "C:\\Windows\\ImmersiveControlPanel\\SystemSettings.exe",
+      "CallTrace": "C:\\windows\\SYSTEM32\\ntdll.dll+9c534|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+222a3|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+37ea0|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+37929|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+686f8|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6e84a|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6f700|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+34be4|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6f63e|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+713b5|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+50bda|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+4500a|C:\\windows\\System32\\KERNEL32.DLL+17bd4|C:\\windows\\SYSTEM32\\ntdll.dll+6ce51",
+      "host": "wec.internal.cloudapp.net",
+      "Message": "Process accessed:\r\nRuleName: -\r\nUtcTime: 2020-08-05 07:48:18.592\r\nSourceProcessGUID: {8715b604-0dea-5f2a-0e00-000000000400}\r\nSourceProcessId: 884\r\nSourceThreadId: 1064\r\nSourceImage: C:\\windows\\system32\\svchost.exe\r\nTargetProcessGUID: {8715b604-2c5e-5f2a-0904-000000000400}\r\nTargetProcessId: 2764\r\nTargetImage: C:\\Windows\\ImmersiveControlPanel\\SystemSettings.exe\r\nGrantedAccess: 0x1000\r\nCallTrace: C:\\windows\\SYSTEM32\\ntdll.dll+9c534|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+222a3|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+37ea0|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+37929|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+686f8|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6e84a|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6f700|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+34be4|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+6f63e|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+713b5|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+50bda|C:\\windows\\SYSTEM32\\psmserviceexthost.dll+4500a|C:\\windows\\System32\\KERNEL32.DLL+17bd4|C:\\windows\\SYSTEM32\\ntdll.dll+6ce51",
+      "SourceModuleName": "eventlog",
+      "SourceThreadId": "1064",
+      "SourceName": "Microsoft-Windows-Sysmon",
+      "SourceProcessId": "884",
+      "SeverityValue": 2,
+      "tags": [
+       "mordorDataset"
+      ],
+      "Channel": "Microsoft-Windows-Sysmon/Operational",
+      "ProviderGuid": "{5770385F-C22A-43E0-BF4C-06F5698FFBD9}",
+      "RuleName": "-",
+      "EventID": 10,
+      "RecordNumber": 539755,
+      "Hostname": "WORKSTATION5.theshire.local",
+      "SourceImage": "C:\\windows\\system32\\svchost.exe",
+      "ProcessId": "884",
+      "SourceModuleType": "im_msvistalog",
+      "Domain": "NT AUTHORITY",
+      "port": 53997,
+      "EventTime": "2020-08-05 03:48:18",
+      "Severity": "INFO",
+      "ExecutionProcessID": 3484,
+      "AccountName": "SYSTEM",
+      "OpcodeValue": 0,
+      "@timestamp": "2020-08-05T07:48:20.611Z",
+      "Task": 10,
+      "EventType": "INFO",
+      "EventReceivedTime": "2020-08-05 03:48:20",
+      "AccountType": "User"
+     }
+    ],
+    "expect": [],
+    "sigma": []
+   }
+  ]
+ }
+}

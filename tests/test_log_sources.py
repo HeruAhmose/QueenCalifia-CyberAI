@@ -17,7 +17,9 @@ from engines.log_sources import _cisco_asa, _gcp_audit, _m365_audit, _suricata, 
 from tests.ocsf_check import ocsf_errors
 from tests.test_log_intake import CASES, asa, at, entra, gcp, ids, ingress, m365, opened
 
-REAL = json.loads((Path(__file__).parent / "fixtures" / "log_sources" / "real-samples.json").read_text(encoding="utf-8"))["samples"]
+FIXTURES = Path(__file__).parent / "fixtures" / "log_sources"
+REAL = {fmt: samples for name in ("real-samples.json", "windows-samples.json")
+        for fmt, samples in json.loads((FIXTURES / name).read_text(encoding="utf-8"))["samples"].items()}
 SAMPLES = [pytest.param(fmt, s["records"], s["expect"], id=f"{fmt}-{s['from'].rsplit('/', 1)[-1]}") for fmt in REAL for s in REAL[fmt]]
 NOW = datetime.now(timezone.utc)
 ZEEK_CONN = {"_path": "conn", "ts": 1617105592.97, "id.orig_h": "192.0.2.1", "id.orig_p": 5000, "id.resp_h": "192.0.2.2",
@@ -48,15 +50,21 @@ def test_real_samples_are_read_alert_as_expected_and_form_valid_ocsf(fmt, record
     assert [e for record in result["ocsf_events"] for e in ocsf_errors(record)] == []
 
 
+def test_real_windows_attacks_match_the_sigma_rules():
+    for sample in REAL["windows"]:
+        result = run("windows", sample["records"])
+        assert {d["name"] for d in result["detections"] if d["signature_id"].startswith("sigma:")} == set(sample["sigma"])
+
+
 def test_ten_sources_are_supported_and_every_rule_case_forms_valid_ocsf():
     assert len(PARSERS) == 10
-    assert set(REAL) | {"linux_auth", "windows"} == set(PARSERS)
+    assert set(REAL) == set(PARSERS)
     seen = set()
     for _, fmt, bad, quiet in CASES:
         result = run(fmt, bad + quiet, include_ocsf=True)
         assert [e for record in result["ocsf_events"] for e in ocsf_errors(record)] == []
         seen.add(fmt) if result["ocsf_events"] else None
-    assert {"linux_auth", "windows", "cloudtrail", "entra_signin", "okta", "m365_audit", "gcp_audit", "cisco_asa"} == seen
+    assert {"linux_auth", "windows", "cloudtrail", "entra_signin", "okta", "m365_audit", "gcp_audit", "cisco_asa", "zeek"} == seen
 
 
 def test_a_port_without_an_address_is_left_out_of_ocsf():
