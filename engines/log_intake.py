@@ -1,7 +1,8 @@
 """Turn raw security logs into mesh events and the facts its rules test.
 
 Supported record formats: ``linux_auth`` (sshd lines), ``windows`` (Security, System
-and Sysmon events as JSON), ``cloudtrail``, ``entra_signin`` and ``okta``.
+and Sysmon events as JSON), ``cloudtrail``, ``entra_signin``, ``okta``, and those in
+``engines/log_sources.py``. ``engines/ocsf.py`` writes any event in the OCSF format.
 
 Limits that callers should know:
 
@@ -15,7 +16,6 @@ Limits that callers should know:
 """
 from __future__ import annotations
 
-import ipaddress
 import math
 import re
 import threading
@@ -24,70 +24,17 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.tamerian_mesh import SecurityEvent, ThreatCategory, ThreatSeverity
+from engines.log_fields import (
+    MAX_TEXT, LogRecordError, _basename, _event, _get, _number, _text, _time,
+)
+from engines.log_sources import CHANGE_RULES, SOURCE_PARSERS
+from engines.ocsf import to_ocsf
 from engines.sigma_rules import LICENSE_URL, SigmaRule, load_rules
 
 MAX_RECORDS = 1000
-MAX_TEXT = 8192
 MAX_REPORTED = 200
 _MAX_TRACKED_KEYS = 10_000
 _TEN_MINUTES = timedelta(minutes=10)
-
-
-class LogRecordError(ValueError):
-    """The record cannot be read as the declared format."""
-
-
-# ─── Small readers ───────────────────────────────────────────────────────────
-
-def _text(value: Any) -> str:
-    return str(value)[:MAX_TEXT] if isinstance(value, (str, int, float)) and not isinstance(value, bool) else ""
-
-
-def _get(record: Any, *path: str) -> Any:
-    for key in path:
-        if not isinstance(record, dict):
-            return None
-        record = record.get(key)
-    return record
-
-
-def _ip(value: Any) -> Optional[str]:
-    try:
-        address = ipaddress.ip_address(_text(value).strip())
-    except ValueError:
-        return None
-    mapped = getattr(address, "ipv4_mapped", None)
-    return str(mapped or address)
-
-
-def _time(value: Any, now: datetime) -> datetime:
-    text = _text(value).strip()
-    # Windows and Entra may write seven fractional digits; Python accepts six.
-    text = re.sub(r"(\.\d{6})\d+", r"\1", text)
-    try:
-        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError:
-        raise LogRecordError("missing or unreadable timestamp") from None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    if parsed > now + timedelta(days=1):
-        raise LogRecordError("timestamp is in the future")
-    return parsed.astimezone(timezone.utc)
-
-
-def _basename(path: str) -> str:
-    return re.split(r"[\\/]", path)[-1].lower()
-
-
-def _number(value: Any) -> Optional[float]:
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
-
-
-def _event(when: datetime, kind: str, *, ip: Any = None, **facts: Any) -> SecurityEvent:
-    return SecurityEvent(
-        timestamp=when, event_type=kind, source_ip=_ip(ip),
-        raw_data={k: v for k, v in facts.items() if v not in (None, "")},
-    )
 
 
 # ─── Parsers: each returns events, or [] for a readable record with no use here ─
@@ -189,6 +136,13 @@ def _windows(record: Any, now: datetime) -> List[SecurityEvent]:
     channel = channel.lower()
     user = _text(data.get("TargetUserName"))
 
+    def number(key: str) -> Optional[int]:
+        text = _text(data.get(key)).strip()
+        try:
+            return int(text, 16 if text.lower().startswith("0x") else 10)
+        except ValueError:
+            return None
+
     def process(image: str, parent: str, **extra: Any) -> List[SecurityEvent]:
         return [_event(when, "process_start", host=host, process_name=_basename(image), process_path=image,
                        command_line=_text(data.get("CommandLine")), parent_name=_basename(parent),
@@ -198,6 +152,7 @@ def _windows(record: Any, now: datetime) -> List[SecurityEvent]:
         if event_id == 1:
             sha256 = re.search(r"SHA256=([0-9A-Fa-f]{64})", _text(data.get("Hashes")))
             return process(_text(data.get("Image")), _text(data.get("ParentImage")), user=_text(data.get("User")),
+                           pid=number("ProcessId"), parent_pid=number("ParentProcessId"),
                            file_hash=sha256[1].lower() if sha256 else None)
         if event_id == 10:
             try:
@@ -205,7 +160,8 @@ def _windows(record: Any, now: datetime) -> List[SecurityEvent]:
             except ValueError:
                 raise LogRecordError("unreadable GrantedAccess") from None
             return [_event(when, "process_access", host=host, source_path=_text(data.get("SourceImage")),
-                           target_name=_basename(_text(data.get("TargetImage"))), granted_access=access)]
+                           target_name=_basename(_text(data.get("TargetImage"))), granted_access=access,
+                           pid=number("TargetProcessId"), parent_pid=number("SourceProcessId"))]
         if event_id == 22:
             return [_event(when, "dns_query", host=host, domain=_text(data.get("QueryName")).rstrip(".").lower(),
                            query_name=_text(data.get("QueryName")), process_path=_text(data.get("Image")))]
@@ -219,7 +175,7 @@ def _windows(record: Any, now: datetime) -> List[SecurityEvent]:
                            user=user.lower(), host=host, service="windows")]
         if event_id == 4688:
             return process(_text(data.get("NewProcessName")), _text(data.get("ParentProcessName")),
-                           user=_text(data.get("SubjectUserName")))
+                           user=_text(data.get("SubjectUserName")), pid=number("NewProcessId"), parent_pid=number("ProcessId"))
         if event_id in (4728, 4732, 4756):
             return [_event(when, "group_member_added", host=host, group=user,
                            privileged_group=bool(_ADMIN_GROUP_SID.match(_text(data.get("TargetSid")))),
@@ -290,6 +246,13 @@ _ENTRA_FAILURES = {50126, 50034, 50053}
 
 
 def _entra_signin(record: Any, now: datetime) -> List[SecurityEvent]:
+    if isinstance(record, dict) and isinstance(record.get("properties"), dict) and "category" in record:
+        # Azure Monitor wraps each record. Background and app sign-ins are no person's
+        # sign-in, so their places and counts would mislead the rules below.
+        if record["category"] != "SignInLogs":
+            _time(record.get("time"), now)
+            return []
+        record = record["properties"]
     code = _get(record, "status", "errorCode")
     if type(code) is not int:
         raise LogRecordError("expected an Entra sign-in with status.errorCode")
@@ -300,7 +263,7 @@ def _entra_signin(record: Any, now: datetime) -> List[SecurityEvent]:
         return []
     return [_event(when, kind, ip=_get(record, "ipAddress"), user=_text(_get(record, "userPrincipalName")).lower(),
                    host="entra", service="entra", high_risk=_get(record, "riskLevelDuringSignIn") == "high",
-                   latitude=_number(_get(record, "location", "geoCoordinates", "latitude")),
+                   signin_id=_text(_get(record, "id")), latitude=_number(_get(record, "location", "geoCoordinates", "latitude")),
                    longitude=_number(_get(record, "location", "geoCoordinates", "longitude")))]
 
 
@@ -325,7 +288,7 @@ def _okta(record: Any, now: datetime) -> List[SecurityEvent]:
 
 PARSERS: Dict[str, Callable[[Any, datetime], List[SecurityEvent]]] = {
     "linux_auth": _linux_auth, "windows": _windows, "cloudtrail": _cloudtrail,
-    "entra_signin": _entra_signin, "okta": _okta,
+    "entra_signin": _entra_signin, "okta": _okta, **SOURCE_PARSERS,
 }
 
 
@@ -440,8 +403,15 @@ INTAKE_SIGNATURES: Dict[str, Dict[str, Any]] = {
                          lambda e: e.event_type == "cloud_change" and e.raw_data.get("change") == "admin_policy_attached"),
 }
 
+INTAKE_SIGNATURES.update({
+    rule_id: _rule(name, category, severity, mitre, description,
+                   lambda e, change=change: e.event_type == "cloud_change" and e.raw_data.get("change") == change)
+    for change, (rule_id, name, category, severity, mitre, description) in CHANGE_RULES.items()
+})
+
 # Once over a threshold, every further event would repeat the same finding.
 _THRESHOLD_RULES = {"Brute Force Attack", "Authentication Failure Spike", "Password Spray", "Repeated MFA Denials"}
+_OUTSIDE_FINDINGS = ("sigma:", "suricata:", "zeek:")
 
 
 def _distance_km(a: Tuple[float, float], b: Tuple[float, float]) -> float:
@@ -458,6 +428,7 @@ class LogIntake:
         mesh.signature_rules.update(INTAKE_SIGNATURES)
         self._lock = threading.Lock()
         self._seen: "OrderedDict[Tuple[str, ...], Any]" = OrderedDict()
+        self._signins: "OrderedDict[Tuple[str, str, int], None]" = OrderedDict()
 
     def _state(self, key: Tuple[str, ...], default: Callable[[], Any]) -> Any:
         if key not in self._seen:
@@ -497,6 +468,19 @@ class LogIntake:
                 if not last or when >= last["when"]:
                     last.update(when=when, at=here)
 
+    def _already_read(self, event: SecurityEvent) -> bool:
+        """Microsoft writes one sign-in to both the Entra and Microsoft 365 logs, with the same ID."""
+        sign_in = event.raw_data.get("signin_id")
+        if not sign_in:
+            return False
+        # Only one of the two logs keeps fractions of a second.
+        key = (sign_in, event.event_type, int(event.timestamp.timestamp()))
+        known = key in self._signins
+        self._signins[key] = None
+        while len(self._signins) > _MAX_TRACKED_KEYS:
+            self._signins.popitem(last=False)
+        return known
+
     def _is_repeat(self, name: str, entity: str, when: datetime) -> bool:
         last = self._state(("alert", name, entity), dict)
         if last and abs(when - last["when"]) < _TEN_MINUTES:
@@ -504,7 +488,8 @@ class LogIntake:
         last["when"] = when
         return False
 
-    def ingest(self, log_format: str, records: List[Any], now: Optional[datetime] = None) -> Dict[str, Any]:
+    def ingest(self, log_format: str, records: List[Any], now: Optional[datetime] = None,
+               include_ocsf: bool = False) -> Dict[str, Any]:
         parser = PARSERS[log_format]
         now = now or datetime.now(timezone.utc)
         events: List[SecurityEvent] = []
@@ -528,13 +513,15 @@ class LogIntake:
         chains: Dict[Tuple[str, str], Dict[str, Any]] = {}
         repeats = 0
         with self._lock:
+            parsed_count = len(events)
+            events = [event for event in events if not self._already_read(event)]
             for event in events:
                 self._enrich(event)
                 entity = event.source_ip or event.raw_data.get("host", "")
                 result = self.mesh.ingest_event(event)
                 for found in result["detections"]:
                     account = event.raw_data.get("user", "") if event.event_type == "mfa_denied" else ""
-                    repeats_matter = found["name"] in _THRESHOLD_RULES or "license" in found
+                    repeats_matter = found["name"] in _THRESHOLD_RULES or str(found.get("signature_id", "")).startswith(_OUTSIDE_FINDINGS)
                     if repeats_matter and self._is_repeat(found["name"], account or entity, event.timestamp):
                         repeats += 1
                         continue
@@ -555,7 +542,9 @@ class LogIntake:
         return {
             "sigma_rules_active": sigma_rules.count, "sigma_error": sigma_rules.error or None,
             "format": log_format, "received": len(records), "events": len(events), "ignored": ignored,
+            "duplicates": parsed_count - len(events),
             "rejected": len(rejected), "rejected_records": rejected[:20],
             "detections_total": len(detections), "detections": detections[:MAX_REPORTED],
             "repeat_detections_suppressed": repeats, "attack_chains": list(chains.values())[:MAX_REPORTED],
+            **({"ocsf_events": [to_ocsf(event) for event in events]} if include_ocsf else {}),
         }
