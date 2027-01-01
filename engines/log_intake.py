@@ -25,7 +25,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.tamerian_mesh import SecurityEvent, ThreatCategory, ThreatSeverity
 from engines.log_fields import (
-    MAX_TEXT, REPEATED, LogRecordError, _basename, _event, _get, _number, _text, _time,
+    MAX_TEXT, REPEATED, LogRecordError, dict_items, _basename, _event, _get, _number, _text, _time,
 )
 from engines.log_sources import CHANGE_RULES, SOURCE_PARSERS
 from engines.ocsf import to_ocsf
@@ -198,8 +198,8 @@ def _windows(record: Any, now: datetime) -> List[SecurityEvent]:
 def _opens_admin_port(parameters: Any) -> bool:
     items = _get(parameters, "ipPermissions", "items")
     for rule in items if isinstance(items, list) else []:
-        sources = [_get(r, "cidrIp") for r in (_get(rule, "ipRanges", "items") or []) if isinstance(r, dict)]
-        sources += [_get(r, "cidrIpv6") for r in (_get(rule, "ipv6Ranges", "items") or []) if isinstance(r, dict)]
+        sources = [r.get(key) for ranges, key in (("ipRanges", "cidrIp"), ("ipv6Ranges", "cidrIpv6"))
+                   for r in dict_items(_get(rule, ranges, "items"))]
         if not {"0.0.0.0/0", "::/0"} & {s for s in sources if isinstance(s, str)}:
             continue
         if _text(_get(rule, "ipProtocol")) == "-1":

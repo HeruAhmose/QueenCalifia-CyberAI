@@ -8,7 +8,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from core.tamerian_mesh import SecurityEvent, TamerianSecurityMesh, ThreatCategory as C
+from core.tamerian_mesh import (
+    MAX_ACTIVE_CHAINS, MAX_CORRELATED_SOURCES, MAX_EVENTS_PER_PHASE, SecurityEvent, TamerianSecurityMesh, ThreatCategory as C,
+)
 from engines.log_intake import INTAKE_SIGNATURES, LogIntake
 
 NOW = datetime.now(timezone.utc).replace(microsecond=0)
@@ -315,3 +317,26 @@ def test_route_accepts_attack_text_and_rejects_bad_requests(app_factory):
 def test_route_requires_an_api_key(app_factory):
     client = app_factory(require_api_key=True, mesh=TamerianSecurityMesh()).test_client()
     assert client.post("/api/events/ingest/logs", json={"format": "okta", "records": [{}]}).status_code in (401, 403)
+
+
+def test_a_flood_of_alerts_keeps_the_chain_but_not_every_event():
+    mesh = TamerianSecurityMesh()
+    now = datetime.now(timezone.utc)
+
+    def seen(phase, seconds_ago, source="203.0.113.5"):
+        event = SecurityEvent(source_ip=source, event_type="test", category=phase, timestamp=now - timedelta(seconds=seconds_ago))
+        return [c["pattern"] for c in mesh._run_correlation_pipeline(event, [{"name": "test"}])]
+    seen(C.DEFENSE_EVASION, 3000)
+    for i in range(1500):
+        seen(C.RECONNAISSANCE, 2000 - i)
+    assert len(mesh.correlation_windows["203.0.113.5"]) == MAX_EVENTS_PER_PHASE + 1
+    assert min(e.timestamp for e in mesh.correlation_windows["203.0.113.5"] if e.category == C.RECONNAISSANCE) > now - timedelta(seconds=620)
+    for i in range(MAX_ACTIVE_CHAINS + 5):  # The quiet early phase still completes the chain.
+        assert "Ransomware Kill Chain" in seen(C.IMPACT, 1)
+    assert len(mesh.active_threats) == MAX_ACTIVE_CHAINS
+    mesh.correlation_windows.clear()
+    for i in range(MAX_CORRELATED_SOURCES + 3):
+        seen(C.IMPACT, 1, source=f"host-{i}")
+        seen(C.IMPACT, 1, source="host-0") if i % 1000 == 0 else None
+    assert len(mesh.correlation_windows) == MAX_CORRELATED_SOURCES and "host-0" in mesh.correlation_windows
+    mesh.executor.shutdown(wait=False)

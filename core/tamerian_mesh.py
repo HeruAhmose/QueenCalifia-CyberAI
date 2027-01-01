@@ -41,6 +41,11 @@ import re
 
 logger = logging.getLogger("queencalifia.mesh")
 
+# A flood of alerts must not use up memory or slow every later alert.
+MAX_EVENTS_PER_PHASE = 100
+MAX_CORRELATED_SOURCES = 10_000
+MAX_ACTIVE_CHAINS = 1_000
+
 
 def _utcnow_dt() -> datetime:
     return datetime.now(timezone.utc)
@@ -976,14 +981,20 @@ class TamerianSecurityMesh:
         now = _utcnow_dt()
 
         with self._lock:
-            self.correlation_windows[source].append(event)
-
             cutoff_24h = now - timedelta(hours=24)
-            self.correlation_windows[source] = [
-                e for e in self.correlation_windows[source] if e.timestamp > cutoff_24h
-            ]
+            # Taking the source out and putting it back keeps the busiest sources last.
+            window_events = [e for e in self.correlation_windows.pop(source, []) if e.timestamp > cutoff_24h]
+            if event.timestamp > cutoff_24h:
+                window_events.append(event)
+            same_phase = [e for e in window_events if e.category == event.category]
+            if len(same_phase) > MAX_EVENTS_PER_PHASE:
+                # The oldest goes first, so every phase stays visible for as long as before.
+                oldest = min(same_phase, key=lambda e: e.timestamp)
+                window_events = [e for e in window_events if e is not oldest]
+            self.correlation_windows[source] = window_events
+            while len(self.correlation_windows) > MAX_CORRELATED_SOURCES:
+                self.correlation_windows.pop(next(iter(self.correlation_windows)))
 
-            window_events = self.correlation_windows[source]
             for pattern_id, pattern in self.attack_patterns.items():
                 window_cutoff = now - timedelta(hours=pattern["max_window_hours"])
                 relevant_events = [e for e in window_events if e.timestamp > window_cutoff]
@@ -1017,6 +1028,8 @@ class TamerianSecurityMesh:
                 )
 
                 self.active_threats[chain.chain_id] = chain
+                while len(self.active_threats) > MAX_ACTIVE_CHAINS:
+                    self.active_threats.pop(next(iter(self.active_threats)))
                 self.stats["attacks_correlated"] += 1
 
                 correlations.append(

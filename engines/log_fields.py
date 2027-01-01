@@ -4,7 +4,7 @@ from __future__ import annotations
 import ipaddress
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from typing import Any, Dict, Iterator, Optional
 
 from core.tamerian_mesh import SecurityEvent
 
@@ -27,6 +27,11 @@ def _get(record: Any, *path: str) -> Any:
             return None
         record = record.get(key)
     return record
+
+
+def dict_items(value: Any) -> Iterator[Dict[str, Any]]:
+    """The objects in a list. Anything else in a log yields nothing."""
+    return (item for item in (value if isinstance(value, list) else []) if isinstance(item, dict))
 
 
 def _ip(value: Any) -> Optional[str]:

@@ -9,10 +9,10 @@ from __future__ import annotations
 import ipaddress
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from core.tamerian_mesh import SecurityEvent, ThreatCategory as _C, ThreatSeverity as _S
-from engines.log_fields import MAX_TEXT, REPEATED, LogRecordError, _event, _get, _ip, _number, _text, _time
+from engines.log_fields import MAX_TEXT, REPEATED, LogRecordError, dict_items, _event, _get, _ip, _number, _text, _time
 
 # change -> (rule ID, name, tactic, severity, ATT&CK techniques, description)
 CHANGE_RULES: Dict[str, Tuple[str, str, _C, _S, List[str], str]] = {
@@ -64,10 +64,6 @@ def _require_object(record: Any) -> Dict[str, Any]:
     return record
 
 
-def _dicts(value: Any) -> Iterator[Dict[str, Any]]:
-    return (item for item in (value if isinstance(value, list) else []) if isinstance(item, dict))
-
-
 def _texts(value: Any) -> List[str]:
     return [_text(item) for item in (value if isinstance(value, list) else [value]) if _text(item)]
 
@@ -112,8 +108,8 @@ _CAN_READ = re.compile(r"Owner|Editor|Author|Reviewer|ReadItems|ReadAny", re.I)
 
 
 def _m365_change(action: str, record: Dict[str, Any]) -> str:
-    given = {_text(p.get("Name")): _text(p.get("Value")).strip() for p in _dicts(record.get("Parameters"))}
-    changed = {_text(p.get("Name")): _text(p.get("NewValue")) for p in _dicts(record.get("ModifiedProperties"))}
+    given = {_text(p.get("Name")): _text(p.get("Value")).strip() for p in dict_items(record.get("Parameters"))}
+    changed = {_text(p.get("Name")): _text(p.get("NewValue")) for p in dict_items(record.get("ModifiedProperties"))}
     # Some actions end in a full stop, and some use a long dash.
     name = re.sub(r"[^a-z0-9]+", " ", action.lower()).strip()
 
@@ -204,7 +200,7 @@ def _gcp_opens_admin_port(rule: Any) -> bool:
     if (not isinstance(rule, dict) or rule.get("disabled") is True or _text(rule.get("direction")).upper() == "EGRESS"
             or not _EVERYWHERE & set(_texts(rule.get("sourceRanges")))):
         return False
-    for allowed in _dicts(rule.get("alloweds") or rule.get("allowed")):
+    for allowed in dict_items(rule.get("alloweds") or rule.get("allowed")):
         if _text(allowed.get("IPProtocol")).lower() not in ("tcp", "6", "all"):
             continue
         ports = _texts(allowed.get("ports"))
@@ -229,13 +225,13 @@ def _gcp_change(method: str, payload: Dict[str, Any]) -> str:
         if _get(request, "enableFlowLogs") is False or _get(request, "logConfig", "enable") is False:
             return "gcp_logging_off"
     if last in ("setiampolicy", "setiampermissions"):
-        if any(_text(d.get("action")) == "REMOVE" for d in _dicts(_get(delta, "auditConfigDeltas"))):
+        if any(_text(d.get("action")) == "REMOVE" for d in dict_items(_get(delta, "auditConfigDeltas"))):
             return "gcp_logging_off"
-        added = [d for d in _dicts(_get(delta, "bindingDeltas")) if _text(d.get("action")) == "ADD"]
+        added = [d for d in dict_items(_get(delta, "bindingDeltas")) if _text(d.get("action")) == "ADD"]
         members = {_text(d.get("member")) for d in added}
         if not isinstance(delta, dict):
             # Some services log the whole new policy instead of what changed in it.
-            members = {m for b in _dicts(_get(request, "policy", "bindings")) for m in _texts(b.get("members"))}
+            members = {m for b in dict_items(_get(request, "policy", "bindings")) for m in _texts(b.get("members"))}
         if members & _PUBLIC:
             return "gcp_public"
         if any(_GCP_ADMIN.fullmatch(_text(d.get("role"))) for d in added):
@@ -243,7 +239,7 @@ def _gcp_change(method: str, payload: Dict[str, Any]) -> str:
     if last == "insertprojectownershipinvite":
         return "gcp_admin_role"
     # Another service can create the key, so the permission that was used decides.
-    used = {_text(a.get("permission")) for a in _dicts(payload.get("authorizationInfo"))}
+    used = {_text(a.get("permission")) for a in dict_items(payload.get("authorizationInfo"))}
     if last == "createserviceaccountkey" or used & {"iam.serviceAccountKeys.create", "storage.hmacKeys.create"}:
         return "gcp_key_created"
     if re.search(r"compute\.firewalls\.(?:insert|patch|update)$", method) and _gcp_opens_admin_port(request):
@@ -260,7 +256,7 @@ def _gcp_audit(record: Any, now: datetime) -> List[SecurityEvent]:
     when = _time(outer.get("timestamp") or outer.get("receivetimestamp"), now)
     method, who = _text(payload.get("methodName")), payload.get("authenticationInfo")
     refused = bool(_number(_get(payload, "status", "code"))) or any(
-        a.get("granted") is False for a in _dicts(payload.get("authorizationInfo")))
+        a.get("granted") is False for a in dict_items(payload.get("authorizationInfo")))
     change = "" if refused else _gcp_change(method, payload)
     caller = _get(payload, "requestMetadata", "callerIp") or _get(payload, "requestMetadata", "callerIP")
     return [_event(when, "cloud_change" if change else "cloud_activity", change=change, action=method, ip=caller,
@@ -321,7 +317,7 @@ def _suricata(record: Any, now: datetime) -> List[SecurityEvent]:
         event.external_detections = [finding] if finding else []
         return [event]
     if kind == "dns":
-        asked = next(_dicts(part.get("queries")), part)  # Suricata 8 lists the questions.
+        asked = next(dict_items(part.get("queries")), part)  # Suricata 8 lists the questions.
         answer = _text(part.get("type")) in ("answer", "response")
         name = _text(asked.get("rrname"))
         return [_event(when, "dns_answer" if answer else "dns_query", **{**facts, "app": "dns"}, **common,

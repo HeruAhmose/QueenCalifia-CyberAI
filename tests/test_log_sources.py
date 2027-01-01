@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+import random
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -14,7 +15,7 @@ from engines.log_fields import LogRecordError
 from engines.log_intake import PARSERS, LogIntake
 from engines.log_sources import _cisco_asa, _gcp_audit, _m365_audit, _suricata, _zeek
 from tests.ocsf_check import ocsf_errors
-from tests.test_log_intake import CASES, asa, at, entra, gcp, ids, m365, opened
+from tests.test_log_intake import CASES, asa, at, entra, gcp, ids, ingress, m365, opened
 
 REAL = json.loads((Path(__file__).parent / "fixtures" / "log_sources" / "real-samples.json").read_text(encoding="utf-8"))["samples"]
 SAMPLES = [pytest.param(fmt, s["records"], s["expect"], id=f"{fmt}-{s['from'].rsplit('/', 1)[-1]}") for fmt in REAL for s in REAL[fmt]]
@@ -255,3 +256,38 @@ def test_route_returns_ocsf_only_when_asked(app_factory):
     found = client.post(url, json={**body, "include_ocsf": True}).get_json()["data"]["ocsf_events"]
     assert [ocsf_errors(record) for record in found] == [[]]
     assert client.post(url, json={**body, "include_ocsf": "yes"}).status_code == 400
+
+
+def _altered(record, pick):
+    """One real record with an unknown field added and one value replaced by something unexpected."""
+    if isinstance(record, str):
+        cut = pick.randrange(len(record))
+        return record[:cut] + pick.choice(["", "%", "/", ":", "(", "\u00e9"]) + record[cut + pick.randrange(4):]
+    record = copy.deepcopy(record)
+    record["fieldFromALaterVersion"] = {"a": [1]}
+    places, queue = [], [record]
+    while queue:
+        box = queue.pop()
+        for key, value in list(box.items() if isinstance(box, dict) else enumerate(box)):
+            places.append((box, key))
+            if isinstance(value, (dict, list)):
+                queue.append(value)
+    box, key = pick.choice(places)
+    box[key] = pick.choice([None, 7, -1, True, "x", "", [], {}, [None, 1, "a", {}], {"new": [1]}, 1e308, float("nan"), 10 ** 30])
+    return record
+
+
+@pytest.mark.parametrize("fmt", sorted(PARSERS))
+def test_changed_log_formats_are_read_or_rejected_but_never_crash(fmt):
+    pick = random.Random(7)
+    known = [r for s in REAL.get(fmt, []) for r in s["records"]] + [r for c in CASES if c[1] == fmt for r in c[2] + c[3]]
+    known += {"zeek": [ZEEK_CONN], "suricata": [EVE]}.get(fmt, [])
+    for _ in range(5):
+        result = run(fmt, [_altered(pick.choice(known), pick) for _ in range(60)], include_ocsf=True)
+        assert [e for record in result["ocsf_events"] for e in ocsf_errors(record)] == []
+
+
+def test_one_malformed_cloudtrail_record_does_not_lose_the_batch():
+    broken = ingress("0.0.0.0/0", 22, 22)
+    broken["requestParameters"]["ipPermissions"]["items"][0]["ipRanges"]["items"] = 7
+    assert "SIG-CLD-004" in ids(run("cloudtrail", [broken, ingress("0.0.0.0/0", 22, 22)]))
