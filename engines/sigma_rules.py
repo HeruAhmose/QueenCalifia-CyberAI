@@ -258,6 +258,56 @@ def _not(node: Node) -> Node:
     return run
 
 
+def _literals_node(name: str, modifiers: List[str], values: List[Any]) -> Optional[Node]:
+    """One test for a whole list of plain strings, or None when a value needs more. Most rules are such lists."""
+    mode = "|".join(m for m in modifiers if m != "all")
+    if mode not in ("", "contains", "startswith", "endswith") or any(v is None for v in values):
+        return None
+    tokens = [_tokens(_as_text(v).lower()) for v in values]
+    if not all(isinstance(part, str) for parts in tokens for part in parts):
+        return None
+    words = tuple("".join(parts) for parts in tokens)
+    if "all" in modifiers and len(words) > 1:
+        if mode != "contains":
+            return None
+
+        def every(record: Record) -> Truth:
+            found = record.get(name)
+            if found is None:
+                return None
+            lows = found[1]
+            if len(lows) == 1:
+                low = lows[0]
+                for word in words:
+                    if word not in low:
+                        return False
+                return True
+            return all(any(word in low for low in lows) for word in words)
+        return every
+    if mode == "contains":
+        def some(record: Record) -> Truth:
+            found = record.get(name)
+            if found is None:
+                return None
+            for low in found[1]:
+                for word in words:
+                    if word in low:
+                        return True
+            return False
+        return some
+    exact = frozenset(words)
+
+    def whole(record: Record) -> Truth:
+        found = record.get(name)
+        if found is None:
+            return None
+        for low in found[1]:
+            if low in exact if not mode else low.startswith(words) if mode == "startswith" else low.endswith(words):
+                return True
+        return False
+    return whole
+
+
 def _field_node(key: str, expected: Any) -> Node:
     name, *modifiers = key.split("|")
     if modifiers == ["fieldref"]:
@@ -268,6 +318,9 @@ def _field_node(key: str, expected: Any) -> Node:
     values = expected if isinstance(expected, list) else [expected]
     if not values or any(isinstance(v, (dict, list)) for v in values):
         raise SigmaError("unsupported value list")
+    plain = _literals_node(name, modifiers, values)
+    if plain:
+        return plain
 
     def one(value: Any) -> Node:
         if value is None:

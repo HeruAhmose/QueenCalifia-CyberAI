@@ -64,8 +64,15 @@ from typing import Dict, Any, List, Optional, Tuple, Set, Deque
 from dataclasses import dataclass, field
 from enum import Enum
 from collections import defaultdict, deque
+from itertools import takewhile
+
+from core.bounded import BoundedDict
 
 logger = logging.getLogger("queencalifia.telemetry")
+
+# The busiest networks keep their newest state. Older entries are forgotten.
+MAX_SOURCES = 10_000
+MAX_PAIRS = 50_000
 
 
 def _utcnow_dt() -> datetime:
@@ -261,37 +268,40 @@ class AdvancedTelemetry:
         self._lock = threading.RLock()
 
         # ── T1: Network Flow Intelligence ──
-        self.flow_fingerprints: Dict[str, NetworkFlowFingerprint] = {}
-        self.dns_profiles: Dict[str, deque] = defaultdict(
-            lambda: deque(maxlen=5_000)
+        self.flow_fingerprints: Dict[str, NetworkFlowFingerprint] = BoundedDict(MAX_SOURCES)
+        self.dns_profiles: Dict[str, deque] = BoundedDict(
+            MAX_SOURCES, lambda: deque(maxlen=5_000)
         )
-        self.protocol_baselines: Dict[str, Dict[str, float]] = defaultdict(dict)
+        self.protocol_baselines: Dict[str, Dict[str, float]] = BoundedDict(MAX_SOURCES, dict)
         self.known_bad_fingerprints: Set[str] = set()
         self._init_threat_fingerprints()
 
         # ── T2: Temporal Pattern Analysis ──
-        self.beacon_profiles: Dict[str, BeaconProfile] = {}
-        self.event_timestamps: Dict[str, deque] = defaultdict(
-            lambda: deque(maxlen=10_000)
+        self.beacon_profiles: Dict[str, BeaconProfile] = BoundedDict(MAX_SOURCES)
+        self.event_timestamps: Dict[str, deque] = BoundedDict(
+            MAX_PAIRS, lambda: deque(maxlen=1_000)
         )
-        self.burst_windows: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+        self.burst_windows: Dict[str, List[Dict[str, Any]]] = BoundedDict(MAX_SOURCES, list)
         self.dwell_time_estimates: Dict[str, Dict[str, Any]] = {}
 
         # ── T3: Kernel/Endpoint Telemetry ──
-        self.syscall_profiles: Dict[str, Dict[str, int]] = defaultdict(
-            lambda: defaultdict(int)
+        self.syscall_profiles: Dict[str, Dict[str, int]] = BoundedDict(
+            MAX_SOURCES, lambda: defaultdict(int)
         )
         self.syscall_baselines: Dict[str, Dict[str, float]] = defaultdict(dict)
-        self.file_io_patterns: Dict[str, deque] = defaultdict(
-            lambda: deque(maxlen=5_000)
+        self.file_io_patterns: Dict[str, deque] = BoundedDict(
+            MAX_SOURCES, lambda: deque(maxlen=5_000)
         )
         self.memory_anomalies: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
         self.privilege_transitions: deque = deque(maxlen=10_000)
 
         # ── T4: Cross-Asset Correlation ──
         self.asset_graph: Dict[str, Dict[str, AssetRelationship]] = defaultdict(dict)
+        self._asset_pairs = BoundedDict(MAX_PAIRS, on_evict=self._forget_pair)
+        self._graph_version = 0
+        self._reach_cache: Dict[str, Tuple[int, int, int]] = BoundedDict(MAX_SOURCES)
         self.lateral_movement_chains: deque = deque(maxlen=5_000)
-        self.asset_risk_scores: Dict[str, float] = defaultdict(float)
+        self.asset_risk_scores: Dict[str, float] = BoundedDict(MAX_SOURCES, float)
 
         # ── T5: Adaptive Feedback Loop ──
         self.feedback_history: deque = deque(maxlen=10_000)
@@ -368,6 +378,13 @@ class AdvancedTelemetry:
         }
 
     # ─── Primary Telemetry Pipeline ────────────────────────────────────────
+
+    def _forget_pair(self, pair: Tuple[str, str], _value: Any) -> None:
+        source, dest = pair
+        self.asset_graph[source].pop(dest, None)
+        if not self.asset_graph[source]:
+            del self.asset_graph[source]
+        self._graph_version += 1
 
     def process_event(
         self, event_data: Dict[str, Any]
@@ -606,7 +623,7 @@ class AdvancedTelemetry:
                 "query": query_name,
                 "type": query_type,
                 "response_size": response_size,
-                "timestamp": _utcnow_iso(),
+                "timestamp": _utcnow_dt(),
             })
 
         # ── DGA Detection (Domain Generation Algorithm) ──
@@ -686,12 +703,10 @@ class AdvancedTelemetry:
 
         # ── Query volume spike (per source) ──
         with self._lock:
-            recent = [
-                d for d in self.dns_profiles[source]
-                if datetime.fromisoformat(d["timestamp"])
-                > _utcnow_dt() - timedelta(minutes=1)
-            ]
-            if len(recent) > int(self.config.get("dns_qps_threshold", 50)):
+            since = _utcnow_dt() - timedelta(minutes=1)
+            # Newest first, so older lookups need no reading.
+            recent = sum(1 for _ in takewhile(lambda d: d["timestamp"] > since, reversed(dns_history)))
+            if recent > int(self.config.get("dns_qps_threshold", 50)):
                 signals.append(TelemetrySignal(
                     stream=TelemetryStream.NETWORK_FLOW,
                     signal_type="dns_query_flood",
@@ -699,12 +714,12 @@ class AdvancedTelemetry:
                     confidence=0.60,
                     severity="medium",
                     details={
-                        "queries_per_minute": len(recent),
+                        "queries_per_minute": recent,
                         "threshold": self.config.get("dns_qps_threshold", 50),
                     },
                     description=(
                         f"DNS query flood from {source}: "
-                        f"{len(recent)} queries/min exceeds threshold"
+                        f"{recent} queries/min exceeds threshold"
                     ),
                 ))
 
@@ -969,11 +984,11 @@ class AdvancedTelemetry:
                 if baseline_median > 0 and intervals[-1] > baseline_median * 3:
                     intervals = baseline
 
-        mean_interval = statistics.mean(intervals)
+        mean_interval = math.fsum(intervals) / len(intervals)
         if mean_interval < 2.0:
             return None  # Too frequent to be meaningful beaconing
 
-        stdev_interval = statistics.stdev(intervals) if len(intervals) > 1 else 0.0
+        stdev_interval = math.sqrt(math.fsum((i - mean_interval) ** 2 for i in intervals) / (len(intervals) - 1))
         cv = stdev_interval / mean_interval if mean_interval > 0 else float("inf")
 
         # Classify beaconing behavior
@@ -1324,10 +1339,8 @@ class AdvancedTelemetry:
             })
 
             # ── Ransomware pattern: rapid read → write → rename/delete ──
-            recent = [
-                e for e in io_history
-                if e["timestamp"] > _utcnow_dt().timestamp() - 30
-            ]
+            since = _utcnow_dt().timestamp() - 30
+            recent = list(takewhile(lambda e: e["timestamp"] > since, reversed(io_history)))
 
         if len(recent) > 20:
             ops = [r["operation"] for r in recent]
@@ -1623,7 +1636,9 @@ class AdvancedTelemetry:
 
         # ── Update asset relationship graph ──
         with self._lock:
+            self._asset_pairs[source, dest] = None  # Before the lookup, because a full table drops a pair here.
             if dest not in self.asset_graph[source]:
+                self._graph_version += 1
                 self.asset_graph[source][dest] = AssetRelationship(
                     source_asset=source,
                     dest_asset=dest,
@@ -1708,20 +1723,19 @@ class AdvancedTelemetry:
         reachable within N hops?
         """
         with self._lock:
-            direct_targets = set(self.asset_graph.get(source, {}).keys())
+            graph = self.asset_graph
+            targets = graph.get(source, {})
+            if len(targets) < 5:
+                return None
+            # The answer can only change when a pair is added or forgotten.
+            version, direct, indirect = self._reach_cache.get(source, (-1, 0, 0))
+            if version != self._graph_version:
+                two_hop = set().union(*(graph[t] for t in targets.keys() & graph.keys()))
+                two_hop.discard(source)
+                direct, indirect = len(targets), len(two_hop - targets.keys())
+                self._reach_cache[source] = (self._graph_version, direct, indirect)
 
-        if len(direct_targets) < 5:
-            return None
-
-        # 2-hop reachability
-        two_hop = set()
-        with self._lock:
-            for target in direct_targets:
-                two_hop.update(self.asset_graph.get(target, {}).keys())
-        two_hop.discard(source)
-        two_hop -= direct_targets
-
-        total_reachable = len(direct_targets) + len(two_hop)
+        total_reachable = direct + indirect
 
         blast_threshold = int(self.config.get("blast_radius_threshold", 20))
 
@@ -1739,14 +1753,14 @@ class AdvancedTelemetry:
                 confidence=0.45,
                 severity="high" if total_reachable > 50 else "medium",
                 details={
-                    "direct_targets": len(direct_targets),
-                    "two_hop_reachable": len(two_hop),
+                    "direct_targets": direct,
+                    "two_hop_reachable": indirect,
                     "total_blast_radius": total_reachable,
                     "risk_score": round(risk_score, 2),
                 },
                 description=(
                     f"High blast radius for {source}: "
-                    f"{len(direct_targets)} direct + {len(two_hop)} 2-hop = "
+                    f"{direct} direct + {indirect} 2-hop = "
                     f"{total_reachable} reachable assets"
                 ),
             )

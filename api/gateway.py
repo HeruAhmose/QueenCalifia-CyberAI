@@ -247,12 +247,22 @@ class SlidingWindowRateLimiter:
         self.window_seconds = window_seconds
         self._lock = threading.Lock()
         self._hits: Dict[str, deque[float]] = defaultdict(deque)
+        self._next_sweep = 0.0
+
+    def _forget_idle(self, now: float) -> None:
+        """Once per window, drop callers with no recent request. Each new address would otherwise stay forever."""
+        if now < self._next_sweep:
+            return
+        self._next_sweep = now + self.window_seconds
+        for key in [k for k, q in self._hits.items() if not q or q[-1] <= now - self.window_seconds]:
+            del self._hits[key]
 
     def is_allowed(self, key: str, max_requests: int) -> bool:
         max_requests = max(1, int(max_requests))
         now = time.monotonic()
         window_start = now - self.window_seconds
         with self._lock:
+            self._forget_idle(now)
             q = self._hits[key]
             while q and q[0] <= window_start:
                 q.popleft()

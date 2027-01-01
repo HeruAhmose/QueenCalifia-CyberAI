@@ -22,10 +22,11 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
 logger = logging.getLogger("engines.threat_intel")
 
@@ -190,6 +191,8 @@ class ThreatIntelEngine:
 
     LEASE_NAME = "scheduler"
 
+    _batched_writes = True
+
     def __init__(
         self,
         db_path: str | None = None,
@@ -204,6 +207,8 @@ class ThreatIntelEngine:
         self._cves: Dict[str, CVERecord] = {}
         self._actors: Dict[str, ThreatActorProfile] = {}
         self._sync_log: List[Dict[str, Any]] = []
+        self._batch_conn: Any = None
+        self._batch_writes = 0
         self._custom_parsers: Dict[str, Callable[[ThreatFeed, str], Dict[str, int]]] = {}
         self.db_path = os.path.abspath(db_path or _db_default_path())
         self._http_get = http_get or self._default_http_get
@@ -233,6 +238,38 @@ class ThreatIntelEngine:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
         return conn
+
+    @contextmanager
+    def _writer(self) -> Iterator[Any]:
+        """The open batch's connection, or a new one that commits when it is done."""
+        if self._batch_conn is None:
+            with self._connect() as conn:
+                yield conn
+            return
+        yield self._batch_conn
+        self._batch_writes += 1
+        if self._batch_writes % 1000 == 0:
+            self._batch_conn.commit()  # Let other writers in.
+
+    @contextmanager
+    def _batch(self) -> Iterator[None]:
+        """Save many records together. Committing each one alone is far slower."""
+        if not self._batched_writes:
+            yield
+            return
+        with self._lock:
+            if self._batch_conn is not None:
+                yield
+                return
+            self._batch_conn, self._batch_writes = self._connect(), 0
+            try:
+                yield
+            finally:
+                conn, self._batch_conn = self._batch_conn, None
+                try:
+                    conn.commit()  # After an error too: keep what was read before it.
+                finally:
+                    conn.close()
 
     def _init_db(self) -> None:
         with self._connect() as conn:
@@ -466,7 +503,7 @@ class ThreatIntelEngine:
             return content_type, body
 
     def _persist_feed(self, feed: ThreatFeed) -> None:
-        with self._connect() as conn:
+        with self._writer() as conn:
             conn.execute(
                 """INSERT OR REPLACE INTO threat_feeds
                    (feed_id, name, source_url, feed_format, status, update_interval_sec, last_sync,
@@ -494,7 +531,7 @@ class ThreatIntelEngine:
             )
 
     def _persist_indicator(self, indicator: ThreatIndicator) -> None:
-        with self._connect() as conn:
+        with self._writer() as conn:
             conn.execute(
                 """INSERT OR REPLACE INTO threat_indicators
                    (indicator_id, value, indicator_type, confidence, severity, sources_json, first_seen,
@@ -523,7 +560,7 @@ class ThreatIntelEngine:
             )
 
     def _persist_cve(self, cve: CVERecord) -> None:
-        with self._connect() as conn:
+        with self._writer() as conn:
             conn.execute(
                 """INSERT OR REPLACE INTO threat_cves
                    (cve_id, description, cvss_score, severity, affected_products_json, exploit_available,
@@ -547,7 +584,7 @@ class ThreatIntelEngine:
             )
 
     def _persist_actor(self, actor: ThreatActorProfile) -> None:
-        with self._connect() as conn:
+        with self._writer() as conn:
             conn.execute(
                 """INSERT OR REPLACE INTO threat_actors
                    (actor_id, name, aliases_json, nation_state, motivation, sophistication, target_industries_json,
@@ -682,9 +719,10 @@ class ThreatIntelEngine:
 
     def bulk_ingest(self, indicators: List[ThreatIndicator]) -> int:
         count = 0
-        for ind in indicators:
-            self.ingest_indicator(ind)
-            count += 1
+        with self._batch():
+            for ind in indicators:
+                self.ingest_indicator(ind)
+                count += 1
         return count
 
     def search_indicators(self, query: str, indicator_type: Optional[str] = None) -> List[ThreatIndicator]:
@@ -701,7 +739,7 @@ class ThreatIntelEngine:
 
     def apply_decay_all(self) -> int:
         expired = 0
-        with self._lock:
+        with self._lock, self._batch():
             for ind in self._indicators.values():
                 was_active = ind.active
                 ind.apply_decay()
@@ -1043,6 +1081,10 @@ class ThreatIntelEngine:
 
     def _fetch_and_parse_feed(self, feed: ThreatFeed) -> Dict[str, int]:
         content_type, body = self._http_get(feed.source_url, feed.headers or None)
+        with self._batch():
+            return self._parse_feed(feed, body)
+
+    def _parse_feed(self, feed: ThreatFeed, body: str) -> Dict[str, int]:
         if feed.feed_format == FeedFormat.JSON:
             return self._parse_json_feed(feed, body)
         if feed.feed_format == FeedFormat.CSV:

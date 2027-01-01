@@ -930,6 +930,7 @@ class IncidentResponseOrchestrator:
             action.completed_at = _utcnow_dt()
             self.metrics["actions_executed"] += 1
             self.executed_actions.append(action)
+            del self.executed_actions[:-5000]  # Each incident keeps its own actions.
 
             incident.add_timeline_entry(
                 f"action_executed:{action.action_type.value}",

@@ -792,6 +792,8 @@ class PostgresEvolutionEngine(_SQLiteEvolutionEngine):
 class PostgresThreatIntelEngine(_SQLiteThreatIntelEngine):
     """Threat-intelligence authority backed by PostgreSQL."""
 
+    _batched_writes = False  # Each record is merged under its own row lock.
+
     def _connect(self):
         return get_db(self.db_path)
 

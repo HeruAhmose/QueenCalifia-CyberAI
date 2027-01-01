@@ -21,12 +21,14 @@ Tamerian Circuits: Hardened processing pipelines with fault tolerance.
     - Biological healing = automatic failover and state reconstruction
 """
 
+import math
 import time
 import uuid
 import hashlib
 import hmac
 import logging
 import threading
+from core.bounded import BoundedDict
 from core.startup_authority import startup_activation_allowed
 import json
 from datetime import datetime, timedelta, timezone
@@ -230,8 +232,8 @@ class TamerianSecurityMesh:
 
         # ── Detection state ──
         self.signature_rules = self._load_default_signatures()
-        self.behavioral_baselines: Dict[str, Dict] = defaultdict(dict)
-        self.anomaly_scores: Dict[str, deque] = defaultdict(lambda: deque(maxlen=1000))
+        self.behavioral_baselines: Dict[str, Dict] = BoundedDict(MAX_CORRELATED_SOURCES, dict)
+        self.anomaly_scores: Dict[str, deque] = BoundedDict(MAX_CORRELATED_SOURCES, lambda: deque(maxlen=1000))
         self.node_recovery_checks: Dict[str, Any] = {}
         self.circuit_recovery_checks: Dict[str, Any] = {}
 
@@ -842,7 +844,8 @@ class TamerianSecurityMesh:
                 window = timedelta(seconds=self.config.get("auth_fail_window_sec", 600))
                 recent = baseline.setdefault(f"{source_key}_auth_fail_times", deque(maxlen=1000))
                 recent.append(event.timestamp)
-                fail_count = sum(event.timestamp - window <= t <= event.timestamp for t in recent)
+                since, until = event.timestamp - window, event.timestamp
+                fail_count = sum(since <= t <= until for t in recent)
 
                 if fail_count > self.config.get("auth_fail_threshold", 5):
                     detections.append(
@@ -906,8 +909,6 @@ class TamerianSecurityMesh:
         return detections
     def _anomaly_detection(self, event: SecurityEvent) -> List[Dict[str, Any]]:
         """Statistical anomaly detection using a simple Z-score heuristic."""
-        import statistics
-
         detections: List[Dict[str, Any]] = []
         source = event.source_ip or "unknown"
 
@@ -937,8 +938,8 @@ class TamerianSecurityMesh:
                 if len(history) < 10:
                     continue
 
-                mean = statistics.mean(history)
-                stdev = statistics.stdev(history) if len(history) > 1 else 1.0
+                mean = math.fsum(history) / len(history)
+                stdev = math.sqrt(math.fsum((x - mean) ** 2 for x in history) / (len(history) - 1))
                 if stdev <= 0:
                     continue
 
@@ -1121,8 +1122,10 @@ class TamerianSecurityMesh:
         """Add an IOC to the database and propagate across the mesh."""
         key = f"{indicator.indicator_type}:{indicator.value}"
         with self._lock:
+            previous = self.ioc_database.get(key)
             self.ioc_database[key] = indicator
-            self.stats["iocs_active"] = len([i for i in self.ioc_database.values() if not i.is_expired])
+            # Recounting here would make a feed slower with every indicator. The cleanup thread recounts.
+            self.stats["iocs_active"] += (not indicator.is_expired) - (previous is not None and not previous.is_expired)
 
             if indicator.indicator_type == "ip" and indicator.severity >= ThreatSeverity.HIGH:
                 self.blocked_ips[indicator.value] = _utcnow_dt()
@@ -1217,7 +1220,7 @@ class TamerianSecurityMesh:
                         self.ioc_database.pop(key, None)
                     if expired_keys:
                         logger.info(f"🧹 Cleaned {len(expired_keys)} expired IOCs")
-                        self.stats["iocs_active"] = len([i for i in self.ioc_database.values() if not i.is_expired])
+                    self.stats["iocs_active"] = len(self.ioc_database)
             except Exception as exc:
                 logger.error(f"IOC cleanup error: {exc}")
             time.sleep(300)

@@ -40,7 +40,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -301,7 +301,7 @@ def _task_event_ingest() -> Tuple[str, bool, int]:
             "dest_port": random.choice([80, 443, 53, 22]),
             "protocol": random.choice(["tcp", "udp"]),
             "event_type": random.choice(["flow", "dns_query", "auth_failure", "beacon_suspect"]),
-            "raw_data": {"perpetual": True, "ts": datetime.utcnow().isoformat() + "Z"},
+            "raw_data": {"perpetual": True, "ts": datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z"},
         },
     )
     ok = st in (200, 400, 401, 403, 429)
