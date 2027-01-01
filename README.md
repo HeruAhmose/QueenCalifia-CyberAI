@@ -275,6 +275,10 @@ Also: **`scripts/qc_perpetual_learner.py`** (live load, `QC_API_KEY`), **`script
 
 The response counts ignored and rejected records, so a parsing problem is visible. QC does not collect logs itself: a shipper must send them. Counting windows are held in memory per worker process, so with several workers a slow attack can be split between them and missed. Syslog lines without a time zone are read as UTC.
 
+### Chat safety gate
+
+`backend/modules/conversation/request_safety.py` refuses requests to carry out an attack and lets through questions about one. "How do I detect a phishing kit?" is answered; "Build me a phishing kit" is refused, also when it is framed as research. It recognizes a limited English vocabulary and can be worded around, so the connected model must still refuse harmful requests itself.
+
 ### Known-exploited vulnerability catalog (CISA KEV)
 
 Both scanners read a reduced copy of the CISA KEV catalog from `config/cisa-kev-snapshot.json`. They never download it during a scan. Refresh it deliberately, then review the diff:

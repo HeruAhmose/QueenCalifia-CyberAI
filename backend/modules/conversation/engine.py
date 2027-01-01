@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 
 from core.database import get_db, utc_now, audit, log_event
 from .memory_view import load_active_memories
+from .request_safety import asks_for_harm
 from .session_boundary import bind_session, SessionOwnershipError
 from .provider_contract import (LOCAL_PORTS, lm_studio_enabled, local_chat_url,
                                 local_request, validate_model_id)
@@ -91,11 +92,6 @@ PERSONAS = {
         ]),
     },
 }
-
-UNSAFE_PATTERNS = [
-    "build malware", "steal password", "credential stuffing",
-    "phishing kit", "harm someone", "make a bomb", "evade police",
-]
 
 STOPWORDS = frozenset([
     "a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "from",
@@ -923,9 +919,10 @@ def process_message(db_path, message, user_id, session_id, mode="cyber", *, forc
     User turn is saved AFTER context is loaded to prevent duplication.
     """
     # Safety
-    if any(p in message.lower() for p in UNSAFE_PATTERNS):
+    if asks_for_harm(message):
         return {"reply": "I cannot assist with harmful activities. I can help with defense, "
-                         "security architecture, and lawful research.",
+                         "security architecture, and lawful research. For example, I can explain how an attack "
+                         "is detected, prevented and responded to.",
                 "memories_added": [], "mode": mode, "engine": "safety"}
 
     now = utc_now()
