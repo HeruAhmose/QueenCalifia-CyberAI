@@ -26,7 +26,7 @@ from core.api_key_crypto import (
     API_KEY_STORE_VERSION,
     api_key_fingerprint,
 )
-from core.database import database_backend, database_url
+from core.database import database_backend, connect_primary_postgres
 
 
 def _development_auth_disabled() -> bool:
@@ -43,11 +43,10 @@ def _postgres_key_meta(provided: str):
     if not pepper:
         return None
     try:
-        import psycopg
         from psycopg.rows import dict_row
 
         key_hash = api_key_fingerprint(provided, pepper)
-        with psycopg.connect(database_url(), row_factory=dict_row) as conn:
+        with connect_primary_postgres(row_factory=dict_row) as conn:
             row = conn.execute(
                 """
                 SELECT key_hash, role, permissions_json, rate_limit, created_at,

@@ -18,6 +18,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from core.restricted_database_authority import restricted_authority, restricted_connect_kwargs
+
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
@@ -32,16 +34,43 @@ def sha256(data: str) -> str:
 
 
 def database_url() -> str:
+    # Restricted callers must use connect_primary_postgres; never leak the raw
+    # configuration to an optional, unqualified connection constructor.
+    if restricted_authority() is not None:
+        raise RuntimeError("restricted PostgreSQL raw URL held")
     return (os.getenv("QC_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
 
 
 def database_backend() -> str:
+    if restricted_authority() is not None:
+        return "postgresql"
     url = database_url()
     if not url:
         return "sqlite"
     if url.startswith(("postgresql://", "postgres://")):
         return "postgresql"
     raise RuntimeError("QC_DATABASE_URL/DATABASE_URL must use postgresql:// or postgres://")
+
+
+def connect_primary_postgres(**kwargs):
+    """Exactly one restricted connection boundary; ordinary modes unchanged."""
+    validated = restricted_connect_kwargs()
+    try:
+        import psycopg
+    except ImportError as exc:  # pragma: no cover - packaging guard
+        raise RuntimeError("PostgreSQL configured but psycopg is not installed") from exc
+    if validated is None:
+        return psycopg.connect(database_url(), **kwargs)
+    if set(kwargs) - {"row_factory", "connect_timeout", "autocommit"}:
+        raise RuntimeError("restricted PostgreSQL connection options held")
+    try:
+        # Check the effective final explicit libpq arguments without connecting.
+        from psycopg.conninfo import conninfo_to_dict, make_conninfo
+        if conninfo_to_dict(make_conninfo(**validated)) != validated:
+            raise RuntimeError("restricted PostgreSQL authority held")
+        return psycopg.connect(**validated, **kwargs)
+    except Exception:
+        raise RuntimeError("restricted PostgreSQL connection held") from None
 
 
 class DatabaseBootReceipt(NamedTuple):
@@ -182,11 +211,10 @@ def _resolve_sqlite_path(db_path: Path | str) -> Path:
 def get_db(db_path: Path | str) -> DatabaseConnection:
     if database_backend() == "postgresql":
         try:
-            import psycopg
             from psycopg.rows import dict_row
         except ImportError as exc:  # pragma: no cover - packaging guard
             raise RuntimeError("PostgreSQL configured but psycopg is not installed") from exc
-        raw = psycopg.connect(database_url(), row_factory=dict_row)
+        raw = connect_primary_postgres(row_factory=dict_row)
         return DatabaseConnection(raw, "postgresql")
 
     path = _resolve_sqlite_path(db_path)

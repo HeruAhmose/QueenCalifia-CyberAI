@@ -11,6 +11,7 @@ VALKEY = ROOT / "deploy/edge/valkey.conf"
 DOCKERFILE = ROOT / "deploy/edge/Dockerfile"
 ENTRYPOINT = ROOT / "scripts/edge/container-entrypoint.sh"
 VALIDATOR = ROOT / "scripts/edge/validate-runtime-env.py"
+PG_AUTHORITY = ROOT / "core/restricted_database_authority.py"
 BOOTSTRAP = ROOT / "scripts/edge/bootstrap-ubuntu.sh"
 PKI = ROOT / "scripts/edge/generate-valkey-mtls.sh"
 DB_BACKUP = ROOT / "scripts/edge/backup-postgres.sh"
@@ -98,14 +99,18 @@ require(
 require(ENTRYPOINT.read_text(encoding="utf-8"), "SOVEREIGN_EDGE_RUNTIME_AUTHORIZED", "check-runtime-marker.py", "validate-runtime-env.py", "exit 78")
 require(
     VALIDATOR.read_text(encoding="utf-8"),
-    "-pooler.",
-    "sslmode",
+    "bind_restricted_authority",
     "rediss",
     "ssl_certfile",
     "ssl_keyfile",
     "ssl_ca_certs",
     "QC_CELERY_BROKER_URL",
     "QC_CELERY_RESULT_BACKEND",
+)
+require(
+    PG_AUTHORITY.read_text(encoding="utf-8"),
+    "-pooler", "verify-full", "QC_EDGE_POSTGRES_HOST",
+    "QC_EDGE_POSTGRES_CA_SHA256", "conninfo_to_dict", "ST_RDONLY",
 )
 require(
     BOOTSTRAP.read_text(encoding="utf-8"),
