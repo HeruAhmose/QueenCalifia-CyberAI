@@ -58,6 +58,12 @@ def test_ten_sources_are_supported_and_every_rule_case_forms_valid_ocsf():
     assert {"linux_auth", "windows", "cloudtrail", "entra_signin", "okta", "m365_audit", "gcp_audit", "cisco_asa"} == seen
 
 
+def test_a_port_without_an_address_is_left_out_of_ocsf():
+    record, = run("zeek", [{**ZEEK_CONN, "id.orig_h": "unreadable"}], include_ocsf=True)["ocsf_events"]
+    assert ocsf_errors(record) == []
+    assert ("src_endpoint" in record, record["dst_endpoint"]["port"]) == (False, 443)
+
+
 def test_the_ocsf_checker_can_fail():
     good = run("zeek", [ZEEK_CONN], include_ocsf=True)["ocsf_events"][0]
     assert ocsf_errors(good) == []
@@ -126,7 +132,7 @@ def test_asa_repeats_are_counted_but_cannot_multiply():
     assert len(_cisco_asa(asa("106006", f"message repeated 3 times: [ {deny}]"), NOW)) == 3
     assert len(_cisco_asa(asa("106006", f"message repeated 9999 times: [ {deny}]"), NOW)) == 100
     with pytest.raises(LogRecordError):
-        _cisco_asa(asa("106006", "message repeated 100 times: [ " * 4 + deny + "]" * 4), NOW)
+        _cisco_asa(asa("106006", "message repeated 100 times: [ " * 2 + deny + "]" * 2), NOW)
 
 
 @pytest.mark.parametrize("number,start,unit", [
