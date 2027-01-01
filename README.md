@@ -297,7 +297,22 @@ python scripts/update_kev_snapshot.py --check   # validate the bundled snapshot 
 python scripts/update_kev_snapshot.py           # download from CISA and rewrite the snapshot
 ```
 
-KEV lists which CVEs are exploited, not which versions are affected. QC therefore reports a match only for products with an explicit version rule in `engines/kev_catalog.py`; most catalog entries have none. A match means the **advertised version is in the affected range**. It does not prove the host is exploitable, because vendors often backport fixes without changing the version. If the catalog cannot be read, scans say so.
+KEV lists which CVEs are exploited, not which versions are affected. QC therefore takes affected versions from an explicit rule in `engines/kev_catalog.py` or from the NVD ranges described below. Most catalog entries have neither and are not matched. A match means the **advertised version is in the affected range**. It does not prove the host is exploitable, because vendors often backport fixes without changing the version. If the catalog cannot be read, scans say so.
+
+### NVD version matching and EPSS
+
+Both scanners compare the software versions that services advertise with the affected ranges NVD publishes, using `config/nvd-snapshot.json`. Findings include the CVSS score, whether CISA lists the CVE as exploited, and the FIRST EPSS score. Supported products are listed in `engines/nvd_catalog.py`.
+
+Scans never contact NVD. Refresh the snapshot deliberately, then review the diff. `NVD_API_KEY` is optional and only speeds this up:
+
+```bash
+python scripts/update_nvd_snapshot.py
+python scripts/update_nvd_snapshot.py --check
+```
+
+A match is based on the advertised version only. Linux distributions often fix a CVE without changing that version, so check the package version before acting. Software that hides its version cannot be matched, and the scan says so.
+
+This product uses data from the NVD API but is not endorsed or certified by the NVD. EPSS scores are provided by [FIRST](https://www.first.org/epss).
 
 ## Deploy
 

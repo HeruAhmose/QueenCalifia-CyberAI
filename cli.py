@@ -219,6 +219,11 @@ def cmd_scan(args):
         print(f"              {C.DIM} {report.info_findings} INFO {C.RESET}")
     print()
 
+    for note in report.notes:
+        print(f"  {C.YELLOW}Note:{C.RESET} {note}")
+    if report.notes:
+        print()
+
     # Quantum risk
     if report.quantum_risk_summary:
         qc = C.RED if "vulnerable" in report.quantum_risk_summary.lower() else C.GREEN

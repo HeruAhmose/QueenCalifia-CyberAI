@@ -182,7 +182,8 @@ def test_scan_reports_kev_match_end_to_end(engine, banner_server):
 def test_scan_of_fixed_or_hidden_version_reports_no_cve(engine, banner_server):
     fixed, _ = banner_server(_http("Server: Apache/2.4.60"))
     hidden, _ = banner_server(_http("Server: Apache"))
-    assert not [f for f in _scan(engine, fixed).findings if f.get("cve_id")]
+    # 2.4.60 fixed these KEV entries but has later CVEs of its own, which NVD matching reports.
+    assert not [f for f in _scan(engine, fixed).findings if f.get("known_exploited")]
     scan = _scan(engine, hidden)
     assert not [f for f in scan.findings if f.get("cve_id")]
     assert any("applicability was not determined" in note for note in scan.notes)
@@ -193,7 +194,7 @@ def test_unavailable_catalog_is_disclosed_by_scan_and_status(tmp_path, banner_se
                                   "kev_catalog_file": str(tmp_path / "absent.json")})
     port, _ = banner_server(_http("Server: Apache/2.4.49"))
     scan = _scan(engine, port)
-    assert not [f for f in scan.findings if f.get("cve_id")]
+    assert not [f for f in scan.findings if f.get("known_exploited")]
     assert any("KEV matching unavailable" in note for note in scan.notes)
     assert engine.get_status()["kev_catalog"]["loaded"] is False
     engine.executor.shutdown(wait=True)

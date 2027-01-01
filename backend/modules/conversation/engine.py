@@ -522,7 +522,7 @@ def _local_reply(message, mode, memories, recent_turns, *, external_ready=None):
             "or name something I do that they cannot. They are established commercial platforms with their own "
             "telemetry and response teams; I am a research preview. "
             "What is different about me is scope: I can run self-hosted on infrastructure you control, scan only targets "
-            "you authorize, match advertised service versions against the CISA KEV catalog, and hold remediation for your review. "
+            "you authorize, match advertised service versions against published NVD and CISA KEV data, and hold remediation for your review. "
             "I do not replace an endpoint detection product. "
             "For a fair comparison, run each tool against the same authorized test environment and compare detections, misses and false alarms."
         )

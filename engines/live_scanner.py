@@ -47,6 +47,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from engines.kev_catalog import load_catalog
+from engines.nvd_catalog import epss_sentence, load_snapshot, unmatched_note
 
 logger = logging.getLogger("queencalifia.live_scanner")
 
@@ -143,65 +144,6 @@ HTTP_SECURITY_HEADERS = {
     },
 }
 
-# Service version → CVE patterns (embedded knowledge base, augmented by NVD API)
-SERVICE_CVE_PATTERNS = {
-    r"OpenSSH[_ ]([0-8]\.\d)": [
-        {"cve": "CVE-2024-6387", "name": "regreSSHion", "cvss": 8.1, "severity": "HIGH",
-         "description": "Race condition in OpenSSH sshd signal handler allows unauthenticated RCE",
-         "affected": "OpenSSH < 9.8", "remediation": "Upgrade OpenSSH to 9.8+"},
-    ],
-    r"OpenSSH[_ ]([0-7]\.\d)": [
-        {"cve": "CVE-2023-38408", "name": "SSH Agent Forwarding RCE", "cvss": 9.8, "severity": "CRITICAL",
-         "description": "Remote code execution via ssh-agent forwarding",
-         "affected": "OpenSSH < 9.3p2", "remediation": "Upgrade OpenSSH to 9.3p2+"},
-    ],
-    r"Apache/2\.4\.(4[0-9]|[0-3]\d)": [
-        {"cve": "CVE-2023-25690", "name": "HTTP Request Smuggling", "cvss": 9.8, "severity": "CRITICAL",
-         "description": "HTTP request smuggling via mod_proxy with RewriteRule",
-         "affected": "Apache 2.4.0–2.4.55", "remediation": "Upgrade to Apache 2.4.56+"},
-    ],
-    r"nginx/(1\.(2[0-4]|1\d|0\d|\d)\.)": [
-        {"cve": "CVE-2024-24989", "name": "Nginx HTTP/3 Use-After-Free", "cvss": 7.5, "severity": "HIGH",
-         "description": "Use-after-free in HTTP/3 QUIC module",
-         "affected": "nginx < 1.25.4", "remediation": "Upgrade nginx to 1.25.4+"},
-    ],
-    r"MySQL.*?(5\.[0-6])": [
-        {"cve": "CVE-2024-20960", "name": "MySQL Optimizer DoS", "cvss": 6.5, "severity": "MEDIUM",
-         "description": "Denial of service via crafted queries in optimizer",
-         "affected": "MySQL 5.x", "remediation": "Upgrade to MySQL 8.0+"},
-    ],
-    r"ProFTPD\s*(1\.[0-3]\.\d)": [
-        {"cve": "CVE-2023-51713", "name": "ProFTPD Memory Disclosure", "cvss": 7.5, "severity": "HIGH",
-         "description": "Out-of-bounds read in mod_sftp",
-         "affected": "ProFTPD < 1.3.8b", "remediation": "Upgrade ProFTPD to 1.3.8b+"},
-    ],
-    r"vsftpd\s*(2\.\d|3\.[0-3])": [
-        {"cve": "CVE-2021-3618", "name": "ALPACA TLS Cross-Protocol Attack", "cvss": 7.4, "severity": "HIGH",
-         "description": "Application Layer Protocol Confusion attack on FTP-over-TLS",
-         "affected": "vsftpd < 3.0.5", "remediation": "Upgrade vsftpd, enforce strict TLS"},
-    ],
-    r"Redis.*?([0-6]\.\d)": [
-        {"cve": "CVE-2023-45145", "name": "Redis ACL Race Condition", "cvss": 7.0, "severity": "HIGH",
-         "description": "Race condition in Unix socket permissions during startup",
-         "affected": "Redis < 7.2.4", "remediation": "Upgrade Redis to 7.2.4+"},
-    ],
-    r"Exim\s*(4\.(9[0-6]))": [
-        {"cve": "CVE-2023-42115", "name": "Exim AUTH Out-of-Bounds Write", "cvss": 9.8, "severity": "CRITICAL",
-         "description": "Remote code execution in SMTP AUTH handling",
-         "affected": "Exim 4.90–4.96", "remediation": "Upgrade Exim to 4.96.1+"},
-    ],
-    r"Postfix": [
-        {"cve": "CVE-2023-51764", "name": "SMTP Smuggling", "cvss": 5.3, "severity": "MEDIUM",
-         "description": "SMTP smuggling via inconsistent line ending handling",
-         "affected": "Postfix < 3.8.4", "remediation": "Upgrade Postfix, set smtpd_forbid_bare_newline=yes"},
-    ],
-    r"MongoDB.*?([0-5]\.\d)": [
-        {"cve": "CVE-2024-1351", "name": "MongoDB Access Control Bypass", "cvss": 8.6, "severity": "HIGH",
-         "description": "Improper access control in Atlas Search when csfle is enabled",
-         "affected": "MongoDB < 7.0.5", "remediation": "Upgrade MongoDB to 7.0.5+"},
-    ],
-}
-
 
 # ─── Data Classes ────────────────────────────────────────────────────────────
 
@@ -288,6 +230,7 @@ class ScanReport:
     overall_risk: float = 0.0
     quantum_risk_summary: str = ""
     duration_seconds: float = 0.0
+    notes: List[str] = field(default_factory=list)  # What this scan could not determine
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
@@ -319,6 +262,7 @@ class LiveScanner:
         self._build_allowlist(allowlist_str)
 
         self.kev_catalog = load_catalog(config.get("kev_catalog_file"))
+        self.nvd_catalog = load_snapshot(config.get("nvd_snapshot_file"))
 
         # State
         self._lock = threading.Lock()
@@ -459,6 +403,8 @@ class LiveScanner:
                             else: report.info_findings += 1
                 except Exception as e:
                     logger.error(f"Error scanning {ip}: {e}")
+
+        report.notes = self._scope_notes(report.hosts)
 
         # Calculate overall risk
         if report.hosts:
@@ -1006,39 +952,28 @@ Header always set X-Frame-Options "DENY"
 
     # ─── CVE Correlation ─────────────────────────────────────────────────────
 
-    def _correlate_cves(self, ip: str, port: int, svc: ServiceInfo) -> List[Finding]:
-        """Match service versions against known CVE patterns"""
-        findings = []
-        banner_text = f"{svc.version} {svc.banner}"
+    def _scope_notes(self, hosts: List[HostResult]) -> List[str]:
+        """Say what CVE matching could not determine, so an empty result is not read as safe."""
+        notes = [] if self.kev_catalog.loaded else [f"CISA KEV matching unavailable: {self.kev_catalog.error}."]
+        notes.extend(self.nvd_catalog.notes())
+        for host in hosts:
+            for port, svc in sorted(host.services.items()):
+                note = self.kev_catalog.unversioned_note(svc.banner) or (
+                    "" if self.nvd_catalog.match_banner(svc.version) else unmatched_note(svc.banner))
+                if note:
+                    notes.append(f"{host.ip}:{port} {note}")
+        return notes
 
-        for pattern, cves in SERVICE_CVE_PATTERNS.items():
-            if re.search(pattern, banner_text, re.I):
-                for cve in cves:
-                    findings.append(Finding(
-                        title=f"{cve['cve']}: {cve['name']}",
-                        description=cve["description"],
-                        severity=cve["severity"],
-                        cvss_score=cve["cvss"],
-                        cve_id=cve["cve"],
-                        affected_asset=ip,
-                        affected_component=f"{svc.service} ({svc.version})",
-                        port=port,
-                        evidence=f"Banner: {svc.version or svc.banner[:100]}",
-                        remediation=cve["remediation"],
-                        mitre_techniques=["T1190"],  # Exploit Public-Facing Application
-                        category="cve_match",
-                        auto_remediable=False,
-                        remediation_risk="medium",
-                    ))
+    def _correlate_cves(self, ip: str, port: int, svc: ServiceInfo) -> List[Finding]:
+        """Match advertised versions against CISA KEV and the NVD snapshot"""
+        findings = []
 
         # CISA KEV entries whose NVD-published range contains the advertised version.
-        seen = {f.cve_id for f in findings}
         for match in self.kev_catalog.match_banner(svc.banner):
-            if match.rule.cve_id in seen:
-                continue
+            epss = self.nvd_catalog.epss(match.rule.cve_id)
             findings.append(Finding(
                 title=f"{match.rule.cve_id}: {match.entry['vulnerabilityName']}",
-                description=match.description,
+                description=match.description if epss is None else f"{match.description} {epss_sentence(epss)}",
                 severity=match.severity,
                 cvss_score=match.rule.cvss,
                 cve_id=match.rule.cve_id,
@@ -1048,6 +983,31 @@ Header always set X-Frame-Options "DENY"
                 evidence=f"Banner: {match.product} {match.version}",
                 remediation=f"Confirm the installed package version, then update {match.product} "
                             f"to a release outside the affected range for {match.rule.cve_id}.",
+                mitre_techniques=["T1190"],
+                category="cve_match",
+                auto_remediable=False,
+                remediation_risk="medium",
+            ))
+
+        # Every other CVE whose NVD range contains the advertised version.
+        seen = {f.cve_id for f in findings}
+        matches = self.nvd_catalog.match_banner(svc.banner) or self.nvd_catalog.match_banner(svc.version)
+        for match in matches:
+            if match.cve_id in seen:
+                continue
+            exploited = self.kev_catalog.is_known_exploited(match.cve_id) is True
+            findings.append(Finding(
+                title=f"{match.cve_id}: {match.product} {match.version}",
+                description=("CISA lists this CVE as exploited in the wild. " if exploited else "") + match.description,
+                severity=match.severity,
+                cvss_score=match.cvss,
+                cve_id=match.cve_id,
+                affected_asset=ip,
+                affected_component=f"{match.product} ({match.version})",
+                port=port,
+                evidence=f"Banner: {match.product} {match.version}",
+                remediation=f"Confirm the installed package version, then update {match.product} "
+                            f"to a release outside the affected range for {match.cve_id}.",
                 mitre_techniques=["T1190"],
                 category="cve_match",
                 auto_remediable=False,
