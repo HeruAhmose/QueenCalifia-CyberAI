@@ -250,7 +250,6 @@ def _entra_signin(record: Any, now: datetime) -> List[SecurityEvent]:
         # Azure Monitor wraps each record. Background and app sign-ins are no person's
         # sign-in, so their places and counts would mislead the rules below.
         if record["category"] != "SignInLogs":
-            _time(record.get("time"), now)
             return []
         record = record["properties"]
     code = _get(record, "status", "errorCode")

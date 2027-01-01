@@ -91,7 +91,7 @@ def _web(host: Any, path: Any, port: Any) -> Dict[str, str]:
     if re.match(r"https?://", path, re.I):
         return {"domain": domain, "url": path}
     shown_port = "" if name != bare or _text(port) in ("", "80") else f":{_text(port)}"
-    return {"domain": domain, "url": f"http://{name}{shown_port}{path}" if name else ""}
+    return {"domain": domain, "url": f"http://{name}{shown_port}{path}" if name else path}
 
 
 # ─── Microsoft 365 unified audit log ─────────────────────────────────────────
@@ -242,7 +242,9 @@ def _gcp_change(method: str, payload: Dict[str, Any]) -> str:
             return "gcp_admin_role"
     if last == "insertprojectownershipinvite":
         return "gcp_admin_role"
-    if last == "createserviceaccountkey" or method.endswith("storage.hmacKeys.create"):
+    # Another service can create the key, so the permission that was used decides.
+    used = {_text(a.get("permission")) for a in _dicts(payload.get("authorizationInfo"))}
+    if last == "createserviceaccountkey" or used & {"iam.serviceAccountKeys.create", "storage.hmacKeys.create"}:
         return "gcp_key_created"
     if re.search(r"compute\.firewalls\.(?:insert|patch|update)$", method) and _gcp_opens_admin_port(request):
         return "gcp_admin_port"
@@ -429,11 +431,13 @@ _ASA_TRAFFIC = {
     "106007": re.compile(rf"^Deny inbound (?P<proto>UDP) from {_FROM} to {_TO} "),
     "106015": re.compile(rf"^Deny (?P<proto>TCP) \(no connection\) from {_FROM} to {_TO} "),
     "106023": re.compile(rf"^Deny (?:protocol )?(?P<proto>\S+) src {_FROM}(?:\([^)]*\))? dst {_TO}(?:\([^)]*\))? .*?by access-group"),
+    "710003": re.compile(rf"^(?P<proto>TCP|UDP) access denied by ACL from {_FROM} to {_TO}(?:/[\w-]+)? "),
+    "710005": re.compile(rf"^(?P<proto>TCP|UDP|SCTP) request discarded from {_FROM} to {_TO}(?:/[\w-]+)? "),
     "106100": re.compile(rf"^access-list \S+ (?P<verdict>\S+) (?P<proto>\S+) {_FROM}(?:\([^)]*\))? -> {_TO}(?:\([^)]*\))? "),
 }
 _ASA_BUILT = re.compile(
     rf"^(?P<verb>Built|Teardown)(?: (?P<way>inbound|outbound))? (?P<proto>TCP|UDP) connection \d+ for "
-    rf"{_FROM}(?: ?\([^)]*\))* to {_TO}(?: ?\([^)]*\))*(?: duration \S+ bytes (?P<bytes>\d+).*)?$")
+    rf"{_FROM}(?: ?\([^)]*\))* to {_TO}(?: ?\([^)]*\))*(?: duration \S+ bytes (?P<bytes>\d+))?(?: .*)?$", re.S)
 # The user name can come from the remote side, so addresses are read from fixed places.
 _ASA_REJECTED = re.compile(r"^AAA user authentication Rejected : reason = .*? : user = (?P<user>.*?)(?: : user IP = (?P<ip>\S+))?$", re.S)
 _ASA_LOGIN = re.compile(r"^Login permitted from (?P<ip>[0-9A-Fa-f.:]+)/\d+ to \S+ for user \"(?P<user>.*)\"$", re.S)

@@ -84,9 +84,9 @@ def _classify(event: SecurityEvent, raw: Dict[str, Any], src: Dict[str, Any], ds
         return 4003, 1 if kind == "dns_query" else 2, {
             **ends, "src_endpoint": asker, "connection_info": wire,
             "query": {"hostname": raw.get("query_name") or "unknown", "type": raw.get("query_type")}, "rcode": raw.get("answer_code")}
-    if kind in ("http_request", "file_transfer") and (raw.get("url") or raw.get("method") or raw.get("status") is not None):
-        method, url = str(raw.get("method") or "unknown").upper(), raw.get("url")
-        known = method in _METHODS
+    method, url = str(raw.get("method") or "unknown").upper(), raw.get("url")
+    known = method in _METHODS
+    if kind in ("http_request", "file_transfer") and (url or known or raw.get("status") is not None):
         # OCSF lists the methods it accepts. Any other is kept as the activity name.
         return 4002, 0 if method == "UNKNOWN" else _METHODS.get(method, 99), {
             **flow, "activity_name": None if known or method == "UNKNOWN" else method[:64],
