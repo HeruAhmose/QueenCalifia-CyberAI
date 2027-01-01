@@ -8,7 +8,7 @@ from typing import Any, Callable, Optional
 class BoundedDict(OrderedDict):
     """Forgets the entry used longest ago once it is full.
 
-    Reading with ``d[key]`` or writing counts as use. ``get`` and ``in`` do not. With a
+    Reading or writing an entry counts as use, so do not do either while looping over it. With a
     ``factory`` it creates missing entries, like ``defaultdict``. The caller does the locking.
     """
 
@@ -27,6 +27,9 @@ class BoundedDict(OrderedDict):
             raise KeyError(key)
         self[key] = value = self._factory()
         return value
+
+    def get(self, key: Any, default: Any = None) -> Any:
+        return self[key] if key in self else default
 
     def __setitem__(self, key: Any, value: Any) -> None:
         super().__setitem__(key, value)

@@ -56,7 +56,6 @@ from typing import Dict, Any, List, Optional, Tuple, Set
 from dataclasses import dataclass, field
 from enum import Enum, IntEnum
 from collections import Counter, defaultdict, deque
-from itertools import takewhile
 
 from core.bounded import BoundedDict
 
@@ -254,6 +253,7 @@ class ZeroDayPredictor:
 
         # ── Layer 5: Strategic Forecast ──
         self.campaign_indicators: Dict[str, deque] = defaultdict(lambda: deque(maxlen=10_000))
+        self._campaign_times: Dict[str, deque] = defaultdict(lambda: deque(maxlen=10_000))
         self.threat_landscape: Dict[str, Dict[str, Any]] = (
             self._init_threat_landscape()
         )
@@ -914,22 +914,25 @@ class ZeroDayPredictor:
                     })
 
                     # Check for campaign-level threshold
-                    since = (_utcnow_dt() - timedelta(hours=24)).isoformat()
-                    recent = list(takewhile(lambda i: i["timestamp"] > since, reversed(self.campaign_indicators[vector_name])))
+                    times = self._campaign_times[vector_name]
+                    times.append(_utcnow_dt())
+                    while times[0] <= times[-1] - timedelta(hours=24):
+                        times.popleft()
+                    recent = len(times)
 
-                if len(recent) >= 3:
+                if recent >= 3:
                     signal = {
                         "layer": "strategic_forecast",
                         "signal_type": "campaign_correlation",
                         "threat_vector": vector_name,
                         "matched_indicators": list(matched),
-                        "recent_signal_count": len(recent),
+                        "recent_signal_count": recent,
                         "trend": vector["trend"],
                         "risk_multiplier": vector["risk_multiplier"],
                         "predicted_techniques": vector["predicted_vectors"],
                         "confidence": min(
                             0.90,
-                            0.3 + len(recent) * 0.1
+                            0.3 + recent * 0.1
                             + vector["risk_multiplier"] * 0.1
                         ),
                         "severity": (
@@ -941,7 +944,7 @@ class ZeroDayPredictor:
                         "description": (
                             f"Strategic threat correlation: {vector_name} "
                             f"campaign indicators detected "
-                            f"({len(recent)} signals in 24h, "
+                            f"({recent} signals in 24h, "
                             f"trend={vector['trend']})"
                         ),
                     }

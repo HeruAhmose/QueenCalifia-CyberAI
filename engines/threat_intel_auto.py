@@ -671,7 +671,7 @@ class ThreatIntelEngine:
             }
             self._sync_log.insert(0, entry)
             self._sync_log = self._sync_log[:500]
-            with self._connect() as conn:
+            with self._writer() as conn:
                 conn.execute(
                     """INSERT INTO threat_sync_log
                        (feed_id, success, iocs_ingested, cves_ingested, actors_ingested, detail_json, timestamp)

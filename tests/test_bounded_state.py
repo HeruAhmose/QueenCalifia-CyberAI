@@ -1,6 +1,7 @@
 """Long-running state stays limited, and saving many records stays fast and complete."""
 import sqlite3
 import time
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -22,6 +23,9 @@ def test_bounded_dict_forgets_the_entry_used_longest_ago():
     d["a"].append(3)          # "a" is now the most recently used
     d["c"].append(4)
     assert dict(d.items()) == {"a": [1, 3], "c": [4]} and dropped == [("b", [2])]
+    assert d.get("a") == [1, 3]   # reading counts too, so "c" goes next
+    d["e"]
+    assert list(d) == ["a", "e"]
     assert "b" not in d and d.get("b") is None and len(d) == 2
 
 
@@ -117,6 +121,21 @@ def test_predictor_state_is_limited(monkeypatch):
                                  "process_name": "p", "parent_process": "x", "bytes_out": 5, "payload": "a" * 40})
     for table in (predictor.anomaly_streams, predictor.entropy_history, predictor.genomes):
         assert len(table) == 20
+
+
+def test_predictor_keeps_a_busy_computer_and_counts_campaign_signals_for_a_day(monkeypatch):
+    monkeypatch.setattr(zero_day_predictor, "MAX_TRACKED", 5)
+    predictor, now = zero_day_predictor.ZeroDayPredictor(), [datetime(2026, 1, 1, tzinfo=timezone.utc)]
+    monkeypatch.setattr(zero_day_predictor, "_utcnow_dt", lambda: now[0])
+    counts = []
+    for i in range(30):
+        for asset in ("busy", f"h{i}"):
+            predictor.analyze_event({"event_type": "process_start", "asset_id": asset, "process_name": "p"})
+        now[0] += timedelta(hours=7)
+        found = predictor._layer5_strategic_forecast({"event_type": "package_audit", "typosquat_score": 0.9})
+        counts += [s["recent_signal_count"] for s in found]
+    assert predictor.genomes["busy"].sample_count == 30
+    assert counts and max(counts) == 4     # one every 7 hours
 
 
 def test_finished_scan_jobs_leave_memory_but_running_ones_stay():
