@@ -176,6 +176,26 @@ def test_stock_replies_do_not_repeat_or_accept_the_request(monkeypatch, mode, in
         assert word not in reply
 
 
+def _stock_reply(monkeypatch, message, mode):
+    monkeypatch.setattr(engine, "_detect_intent", lambda *_args: "general")
+    return engine._local_reply(message, mode, [], [], external_ready=False)
+
+
+def test_stock_reply_fits_the_mode(monkeypatch):
+    research = _stock_reply(monkeypatch, "What are the key signals?", "research")
+    assert "cannot pull live market data" in research and "Market Lab" in research and "security" not in research
+    lab = _stock_reply(monkeypatch, "What are the key signals?", "lab")
+    assert "backtest" in lab and "security" not in lab
+    assert "defensive security" in _stock_reply(monkeypatch, "What are the key signals?", "cyber")
+
+
+def test_executive_summary_gets_an_outline_without_invented_facts(monkeypatch):
+    reply = _stock_reply(monkeypatch, "Draft a board summary of the flamingo outage", "cyber")
+    for part in ("Timeline", "Impact", "Recommended actions", "will not fill in facts"):
+        assert part in reply
+    assert "flamingo" not in reply
+
+
 def test_a_request_is_not_saved_as_a_goal(tmp_path):
     db_path = _new_db(tmp_path)
     message = "I want to paint the flamingo warehouse"
