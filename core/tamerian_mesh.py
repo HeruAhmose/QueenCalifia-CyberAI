@@ -779,10 +779,15 @@ class TamerianSecurityMesh:
 
         return matches
 
+    @staticmethod
+    def _entity_key(event: SecurityEvent) -> str:
+        """Group by source address, else by host, so unrelated hosts are never pooled."""
+        return event.source_ip or str(event.raw_data.get("host") or "unknown")
+
     def _behavioral_detection(self, event: SecurityEvent) -> List[Dict[str, Any]]:
         """Detect deviations from established behavioral baselines."""
         detections: List[Dict[str, Any]] = []
-        source_key = event.source_ip or "unknown"
+        source_key = self._entity_key(event)
 
         with self._lock:
             baseline = self.behavioral_baselines[source_key]
@@ -811,9 +816,11 @@ class TamerianSecurityMesh:
                     )
 
             if event.event_type == "auth_failure":
-                fail_key = f"{source_key}_auth_fails"
-                fail_count = int(baseline.get(fail_key, 0)) + 1
-                baseline[fail_key] = fail_count
+                # Count by event time, so old or slow failures do not add up to a spike.
+                window = timedelta(seconds=self.config.get("auth_fail_window_sec", 600))
+                recent = baseline.setdefault(f"{source_key}_auth_fail_times", deque(maxlen=1000))
+                recent.append(event.timestamp)
+                fail_count = sum(event.timestamp - window <= t <= event.timestamp for t in recent)
 
                 if fail_count > self.config.get("auth_fail_threshold", 5):
                     detections.append(
@@ -948,7 +955,7 @@ class TamerianSecurityMesh:
             self._heal_circuit("circuit_correlation_pipeline")
 
         correlations: List[Dict[str, Any]] = []
-        source = event.source_ip or "unknown"
+        source = self._entity_key(event)
         now = _utcnow_dt()
 
         with self._lock:

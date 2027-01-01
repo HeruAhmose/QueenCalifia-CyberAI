@@ -18,6 +18,7 @@ def test_routes_registered(app_factory):
         "/api/mesh/status",
         "/api/threats/active",
         "/api/events/ingest",
+        "/api/events/ingest/logs",
         "/api/iocs",
         "/api/iocs/bulk",
         "/api/vulns/scan",

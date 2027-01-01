@@ -551,6 +551,7 @@ class BudgetPolicy:
                 "GET /api/incidents": 1,
                 "GET /api/incidents/<incident_id>": 1,
                 "POST /api/events/ingest": 2,
+                "POST /api/events/ingest/logs": 5,
                 "POST /api/iocs": 2,
                 "POST /api/iocs/bulk": 3,
                 "POST /api/vulns/scan": 10,  # expensive
@@ -1720,6 +1721,33 @@ def create_security_api(
             200,
             details={"event_id": event.event_id, "type": event.event_type},
         )
+        return jsonify({"success": True, "data": _serialize_result(result)})
+
+    log_intake = None
+    if hasattr(security_mesh, "signature_rules"):
+        from engines.log_intake import LogIntake
+        log_intake = LogIntake(security_mesh)
+
+    @app.route("/api/events/ingest/logs", methods=["POST"])
+    @require_permission("write")
+    def ingest_logs():
+        """Accept a batch of raw log records: {"format": ..., "records": [...]}."""
+        from engines.log_intake import MAX_RECORDS, PARSERS
+
+        if log_intake is None:
+            return jsonify({"error": "log_intake_unavailable"}), 503
+        data = request.get_json(silent=True)
+        log_format = data.get("format") if isinstance(data, dict) else None
+        records = data.get("records") if isinstance(data, dict) else None
+        if not isinstance(log_format, str) or log_format not in PARSERS:
+            return jsonify({"error": "unsupported_format", "supported": sorted(PARSERS)}), 400
+        if not isinstance(records, list) or not 1 <= len(records) <= MAX_RECORDS:
+            return jsonify({"error": "invalid_records", "message": f"records must be a list of 1 to {MAX_RECORDS}"}), 400
+        # Attack logs legitimately contain attack strings, so the prohibited-pattern
+        # sanitizer is not applied. Parsers copy only known fields, as bounded text.
+        result = log_intake.ingest(log_format, records)
+        audit.log("logs_ingested", _safe_remote_addr(), g.user_role, 200,
+                  details={k: result[k] for k in ("format", "received", "events", "ignored", "rejected", "detections_total")})
         return jsonify({"success": True, "data": _serialize_result(result)})
 
     # ── IOC Management ───────────────────────────────────────────────────────

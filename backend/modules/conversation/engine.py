@@ -321,10 +321,15 @@ def _detect_intent(message, mode, recent_turns=None):
             "typical vulnerability",
         ]
     )
+    # A question about one named CVE needs its own answer, not the general explainer.
+    _names_one_cve = bool(re.search(
+        r"\bcve-\d{4}-\d{4,}|\b(?:which|what) cve\b|\bcve (?:id|identifier|number)\b.{0,20}\b(?:for|of)\b", low
+    ))
     if (
         ("vulnerab" in low or "cve" in low or "owasp" in low)
         and _vuln_educational
         and not _wants_live_scan
+        and not _names_one_cve
     ):
         return "vuln_education"
     if low.endswith("?") and len(low) < 55 and _recent_vuln_education_context(recent_turns):
