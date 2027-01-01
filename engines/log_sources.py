@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from core.tamerian_mesh import SecurityEvent, ThreatCategory as _C, ThreatSeverity as _S
-from engines.log_fields import MAX_TEXT, LogRecordError, _event, _get, _number, _text, _time
+from engines.log_fields import MAX_TEXT, REPEATED, LogRecordError, _event, _get, _ip, _number, _text, _time
 
 # change -> (rule ID, name, tactic, severity, ATT&CK techniques, description)
 CHANGE_RULES: Dict[str, Tuple[str, str, _C, _S, List[str], str]] = {
@@ -343,8 +343,8 @@ def _suricata(record: Any, now: datetime) -> List[SecurityEvent]:
 # ─── Zeek, one JSON record per line ──────────────────────────────────────────
 
 # Older Zeek setups omit _path. These fields belong to one log each.
-_ZEEK_FIELDS = (("note", "notice"), ("conn_state", "conn"), ("qclass", "dns"), ("qtype_name", "dns"), ("trans_depth", "http"),
-                ("ssl_history", "ssl"), ("cipher", "ssl"), ("auth_attempts", "ssh"), ("share_type", "smb_mapping"),
+_ZEEK_FIELDS = (("note", "notice"), ("conn_state", "conn"), ("trans_id", "dns"), ("qtype_name", "dns"), ("trans_depth", "http"),
+                ("ssl_history", "ssl"), ("established", "ssl"), ("auth_attempts", "ssh"), ("share_type", "smb_mapping"),
                 ("named_pipe", "dce_rpc"))
 _ZEEK_NOTICES = {
     "Scan::Port_Scan": (_C.RECONNAISSANCE, _S.MEDIUM, "T1046"),
@@ -420,28 +420,31 @@ def _zeek(record: Any, now: datetime) -> List[SecurityEvent]:
 
 # ─── Cisco ASA and FTD syslog ────────────────────────────────────────────────
 
-_ASA = re.compile(r"^(?P<header>.{0,300}?)%(?:ASA|FTD)-(?:\w+-)?(?P<level>\d)-(?P<id>\d{6}): (?P<body>.*)$", re.S)
-_ASA_ISO = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?")
-_ASA_DATE = re.compile(r"([A-Z][a-z]{2}) +(\d{1,2}) (?:(\d{4}) )?(\d\d:\d\d:\d\d)")
-_END = r"(?:[\w.-]+[:/])?(?P<{0}>[0-9A-Fa-f.:]+?)(?:[/(](?P<{0}_port>\d+)\)?)?"
-_FROM, _TO = _END.format("a"), _END.format("b")
+_ASA = re.compile(r"^(?P<header>.{0,300}?)%(?:ASA|FTD)-(?:\w+-)?(?P<level>\d)-(?P<id>\d{6}):? (?P<body>.*)$", re.S)
+_ASA_BODY = 1024
+_ASA_ISO = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?")
+_ASA_DATE = re.compile(r"([A-Z][a-z]{2}) +(\d{1,2}) (?:(\d{4}) )?(\d\d:\d\d:\d\d)(?:\.\d+)?(?: ([A-Z]{3,4})\b)?")
+# The North American zone names that the email standard (RFC 2822) defines, as hours from UTC.
+_ZONES = {"EDT": -4, "EST": -5, "CDT": -5, "CST": -6, "MDT": -6, "MST": -7, "PDT": -7, "PST": -8}
+_PARENS = r"(?: ?\([^)]*\))*"
 _ASA_TRAFFIC = {
-    "106001": re.compile(rf"^Inbound (?P<proto>TCP) connection denied from {_FROM} to {_TO} "),
-    "106006": re.compile(rf"^Deny inbound (?P<proto>UDP) from {_FROM} to {_TO} "),
-    "106007": re.compile(rf"^Deny inbound (?P<proto>UDP) from {_FROM} to {_TO} "),
-    "106015": re.compile(rf"^Deny (?P<proto>TCP) \(no connection\) from {_FROM} to {_TO} "),
-    "106023": re.compile(rf"^Deny (?:protocol )?(?P<proto>\S+) src {_FROM}(?:\([^)]*\))? dst {_TO}(?:\([^)]*\))? .*?by access-group"),
-    "710003": re.compile(rf"^(?P<proto>TCP|UDP) access denied by ACL from {_FROM} to {_TO}(?:/[\w-]+)? "),
-    "710005": re.compile(rf"^(?P<proto>TCP|UDP|SCTP) request discarded from {_FROM} to {_TO}(?:/[\w-]+)? "),
-    "106100": re.compile(rf"^access-list \S+ (?P<verdict>\S+) (?P<proto>\S+) {_FROM}(?:\([^)]*\))? -> {_TO}(?:\([^)]*\))? "),
+    "106001": re.compile(r"^Inbound (?P<proto>TCP) connection denied from (?P<a>.+?) to (?P<b>.+?) flags "),
+    "106006": re.compile(r"^Deny inbound (?P<proto>UDP) from (?P<a>.+?) to (?P<b>.+?) on interface "),
+    "106007": re.compile(r"^Deny inbound (?P<proto>UDP) from (?P<a>.+?) to (?P<b>.+?) (?:due to|on interface) "),
+    "106015": re.compile(r"^Deny (?P<proto>TCP) \(no connection\) from (?P<a>.+?) to (?P<b>.+?) flags "),
+    "106016": re.compile(r"^Deny (?P<proto>IP) spoof from \((?P<a>[^)]+)\) to (?P<b>\S+) on interface "),
+    "106023": re.compile(rf"^Deny (?:protocol )?(?P<proto>\S+) src (?P<a>.+?){_PARENS} dst (?P<b>.+?)(?: ?\([^)]*\)| type \d+, code \d+,)* by access-group "),
+    "710003": re.compile(r"^(?P<proto>TCP|UDP) access denied by ACL from (?P<a>.+?) to (?P<b>\S+) "),
+    "710005": re.compile(r"^(?P<proto>TCP|UDP|SCTP) request discarded from (?P<a>.+?) to (?P<b>\S+) "),
+    "106100": re.compile(r"^access-list \S+ (?P<verdict>\S+) (?P<proto>\S+) (?P<a>\S+?\(\d+\))(?:\([^)]*\))* -> (?P<b>\S+?\(\d+\))(?:\([^)]*\))* "),
 }
 _ASA_BUILT = re.compile(
-    rf"^(?P<verb>Built|Teardown)(?: (?P<way>inbound|outbound))? (?P<proto>TCP|UDP) connection \d+ for "
-    rf"{_FROM}(?: ?\([^)]*\))* to {_TO}(?: ?\([^)]*\))*(?: duration \S+ bytes (?P<bytes>\d+))?(?: .*)?$", re.S)
+    r"^(?P<verb>Built|Teardown)(?: (?P<way>inbound|outbound))? (?P<proto>TCP|UDP) connection \d+ for "
+    r"(?P<a>.+?/\d+)(?:[ (].*?)? to (?P<b>.+?/\d+)(?:[ (].*?)?(?: duration \S+ bytes (?P<bytes>\d+).*)?$", re.S)
 # The user name can come from the remote side, so addresses are read from fixed places.
-_ASA_REJECTED = re.compile(r"^AAA user authentication Rejected : reason = .*? : user = (?P<user>.*?)(?: : user IP = (?P<ip>\S+))?$", re.S)
-_ASA_LOGIN = re.compile(r"^Login permitted from (?P<ip>[0-9A-Fa-f.:]+)/\d+ to \S+ for user \"(?P<user>.*)\"$", re.S)
-_ASA_VPN = re.compile(r"^Group <[^>]*> User <(?P<user>.*)> IP <(?P<ip>[0-9A-Fa-f.:]+)> (?:AnyConnect parent|WebVPN) session started", re.S)
+_ASA_REJECTED = re.compile(r"^AAA user authentication Rejected ?: reason = .*? : user = (?P<user>.*?)(?: ?: user IP = (?P<ip>\S+))?$", re.S)
+_ASA_LOGIN = re.compile(r"^Login permitted from (?P<ip>[0-9A-Fa-f.:]+)/(?P<port>\d+) to (?P<to>\S+) for user \"(?P<user>.*)\"$", re.S)
+_ASA_VPN = re.compile(r"^Group .+? User <?(?P<user>.*?)>? IP <?(?P<ip>[0-9A-Fa-f.:]+)>? (?:AnyConnect parent|WebVPN) session started", re.S)
 _ASA_COMMAND = re.compile(
     r"^User '(?P<user>[^']*)'(?:, running '[^']*' from IP (?P<ip>\S+?),)? executed (?:the |cmd: )?'?(?P<command>.*?)'?(?: command\.?)?$", re.S)
 _ASA_ACCOUNT = re.compile(r"Uname: (?P<user>\S+).*?(?:Priv|To): (?P<level>\d+)")
@@ -454,6 +457,25 @@ _ASA_CHANGES = (
 )
 
 
+def _asa_end(text: str) -> Tuple[str, str, str]:
+    """(address, host name, port) from ``interface:address/port`` or ``interface/address(port)``."""
+    style = re.fullmatch(r"[^/]+/(.+?)\((\d+)\)", text)
+    place, port = (style[1], style[2]) if style else text.rpartition("/")[::2] if "/" in text else (text, "")
+    # An IPv6 address has colons too, so drop at most two names (context and interface), one at a time.
+    for candidate in (place, place.partition(":")[2], place.partition(":")[2].partition(":")[2]):
+        if _ip(candidate):
+            return candidate, "", port
+    return "", (place.partition(":")[2] or place).strip()[:255], port
+
+
+def _asa_flow(when: datetime, number: str, found: Any, first: str, second: str, **facts: Any) -> List[SecurityEvent]:
+    (ip, name, port), (to, to_name, to_port) = _asa_end(found[first]), _asa_end(found[second])
+    if not (ip or name) or not (to or to_name):
+        raise LogRecordError(f"unreadable message {number}")
+    return [_event(when, "network_flow", ip=ip, to=to, from_port=port, to_port=to_port, protocol=found["proto"],
+                   source_name=name, dest_name=to_name, **facts)]
+
+
 def _asa_time(header: str, now: datetime) -> datetime:
     exact = _ASA_ISO.search(header)
     if exact:
@@ -461,10 +483,11 @@ def _asa_time(header: str, now: datetime) -> datetime:
     dates = _ASA_DATE.findall(header)
     if not dates:
         raise LogRecordError("missing or unreadable timestamp")
-    # The firewall's own date comes last and may carry the year. Assume UTC.
-    month, day, year, clock = max(dates, key=lambda found: bool(found[2]))
+    # The firewall's own date may carry the year and zone. Without a known zone, assume UTC.
+    month, day, year, clock, zone = max(dates, key=lambda found: (bool(found[2]), bool(found[4])))
     try:
-        when = datetime.strptime(f"{year or now.year} {month} {day} {clock}", "%Y %b %d %H:%M:%S").replace(tzinfo=timezone.utc)
+        when = datetime.strptime(f"{year or now.year} {month} {day} {clock}", "%Y %b %d %H:%M:%S").replace(
+            tzinfo=timezone(timedelta(hours=_ZONES.get(zone, 0))))
         if not year and _later_than(when, now):
             when = when.replace(year=now.year - 1)
     except ValueError:
@@ -482,7 +505,14 @@ def _cisco_asa(record: Any, now: datetime) -> List[SecurityEvent]:
     line = _ASA.match(record[:MAX_TEXT].rstrip("\r\n"))
     if not line:
         raise LogRecordError("not a Cisco ASA or FTD syslog line")
-    when, number, body = _asa_time(line["header"], now), line["id"], line["body"]
+    # The firewall's messages are short. The limit keeps matching fast on hostile text.
+    when, number, body = _asa_time(line["header"], now), line["id"], line["body"][:_ASA_BODY]
+    repeated = REPEATED.match(body)
+    if repeated:
+        if REPEATED.match(repeated[2]):
+            raise LogRecordError(f"unreadable message {number}")  # Each level would multiply the count.
+        once = record[:line.start("body")] + repeated[2]
+        return [event for _ in range(min(int(repeated[1]), 100)) for event in _cisco_asa(once, now)]
     names = [w for w in re.split(r"[\s,]+", re.sub(_ASA_ISO, " ", re.sub(_ASA_DATE, " ", line["header"])).strip(" :")) if w.strip(":")]
     common = {"host": re.sub(r"^<\d+>", "", names[-1]).strip(":") if names else "", "service": "cisco_asa", "message_id": number}
 
@@ -491,27 +521,28 @@ def _cisco_asa(record: Any, now: datetime) -> List[SecurityEvent]:
         if not found:
             raise LogRecordError(f"unreadable message {number}")
         denied = "denied" in (found.groupdict().get("verdict") or "denied")
-        return [_event(when, "network_flow", ip=found["a"], to=found["b"], from_port=found["a_port"], to_port=found["b_port"],
-                       protocol=found["proto"], state="denied" if denied else "allowed", **common)]
+        return _asa_flow(when, number, found, "a", "b", state="denied" if denied else "allowed", **common)
     if number in ("302013", "302014", "302015", "302016"):
         found = _ASA_BUILT.match(body)
         if not found:
             raise LogRecordError(f"unreadable message {number}")
         # The outside address is written first. For outbound traffic it is the destination.
         first, second = ("b", "a") if found["way"] == "outbound" else ("a", "b")
-        return [_event(when, "network_flow", ip=found[first], to=found[second], from_port=found[f"{first}_port"],
-                       to_port=found[f"{second}_port"], protocol=found["proto"],
-                       state="opened" if found["verb"] == "Built" else "closed",
-                       total_bytes=float(found["bytes"]) if found["bytes"] else None, **common)]
+        return _asa_flow(when, number, found, first, second, state="opened" if found["verb"] == "Built" else "closed",
+                         total_bytes=float(found["bytes"]) if found["bytes"] else None, **common)
 
     # One failed sign-in writes several messages. Only one of them is counted.
+    if number in ("113005", "113015") and not body.startswith("AAA user authentication"):
+        return []  # A refused permission, not a failed sign-in.
     for numbers, pattern, kind in ((("113005", "113015"), _ASA_REJECTED, "auth_failure"), (("605005",), _ASA_LOGIN, "auth_success"),
                                    (("113039", "716001"), _ASA_VPN, "auth_success")):
         if number in numbers:
             found = pattern.match(body)
             if not found:
                 raise LogRecordError(f"unreadable message {number}")
-            return [_event(when, kind, ip=found["ip"], user=found["user"].lower(), **common)]
+            to = _asa_end(found["to"])[0] if number == "605005" else ""
+            return [_event(when, kind, ip=found["ip"], from_port=found.groupdict().get("port"), to=to,
+                           user=found["user"].lower(), **common)]
     if number in ("111008", "111009", "111010"):
         found = _ASA_COMMAND.match(body)
         if not found:

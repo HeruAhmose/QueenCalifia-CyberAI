@@ -1,0 +1,5557 @@
+{
+ "license": "Apache-2.0",
+ "sources": {
+  "splunk/attack_data": "5950536c6392deaf5332da997ce41c48f4ac4e05",
+  "DataDog/stratus-red-team": "2b63bed6d0d976b03e5124011ac9d53a9e6ecdf2",
+  "panther-labs/panther-analysis": "ba8e57b8f15c4b647c65813e47dce810105ad3f4"
+ },
+ "samples": {
+  "m365_audit": [
+   {
+    "from": "splunk/attack_data/datasets/attack_techniques/T1098.003/o365_high_priv_role_assigned/o365_high_priv_role_assigned.log",
+    "records": [
+     {
+      "CreationTime": "2023-10-20T16:50:46",
+      "Id": "30a8b107-b190-406c-9b80-c3f5c3a29129",
+      "Operation": "Add member to role.",
+      "OrganizationId": "d8211c86-3244-409b-8c4f-ae27ed34b4a5",
+      "RecordType": 8,
+      "ResultStatus": "Success",
+      "UserKey": "1003BFFD98415B4E@splunkresearch.onmicrosoft.com",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ObjectId": "lowpriv@splunkresearch.onmicrosoft.com",
+      "UserId": "attacker@splunkresearch.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "additionalDetails",
+        "Value": "{}"
+       },
+       {
+        "Name": "extendedAuditEventCategory",
+        "Value": "Role"
+       }
+      ],
+      "ModifiedProperties": [
+       {
+        "Name": "Role.ObjectID",
+        "NewValue": "0ee19da2-ee3d-4743-ae53-8cb79599c384",
+        "OldValue": ""
+       },
+       {
+        "Name": "Role.DisplayName",
+        "NewValue": "Company Administrator",
+        "OldValue": ""
+       },
+       {
+        "Name": "Role.TemplateId",
+        "NewValue": "62e90394-69f5-4237-9190-012177145e10",
+        "OldValue": ""
+       },
+       {
+        "Name": "Role.WellKnownObjectName",
+        "NewValue": "TenantAdmins",
+        "OldValue": ""
+       }
+      ],
+      "Actor": [
+       {
+        "ID": "attacker@splunkresearch.onmicrosoft.com",
+        "Type": 5
+       },
+       {
+        "ID": "1003BFFD98415B4E",
+        "Type": 3
+       },
+       {
+        "ID": "Microsoft Office 365 Portal",
+        "Type": 1
+       },
+       {
+        "ID": "00000006-0000-0ff1-ce00-000000000000",
+        "Type": 2
+       },
+       {
+        "ID": "User_e4c722ac-3b83-478d-8f52-c388885dc30f",
+        "Type": 2
+       },
+       {
+        "ID": "e4c722ac-3b83-478d-8f52-c388885dc30f",
+        "Type": 2
+       },
+       {
+        "ID": "User",
+        "Type": 2
+       }
+      ],
+      "ActorContextId": "d8211c86-3244-409b-8c4f-ae27ed34b4a5",
+      "InterSystemsId": "6a6b4dfe-8b77-49db-9999-510115d1f3dd",
+      "IntraSystemId": "c36bfbae-b287-415b-bc14-ab5c3a9248d7",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "User_57e4bd36-9722-4a4a-9729-7203d8e00b72",
+        "Type": 2
+       },
+       {
+        "ID": "57e4bd36-9722-4a4a-9729-7203d8e00b72",
+        "Type": 2
+       },
+       {
+        "ID": "User",
+        "Type": 2
+       },
+       {
+        "ID": "lowpriv@splunkresearch.onmicrosoft.com",
+        "Type": 5
+       },
+       {
+        "ID": "10032002CC029AE9",
+        "Type": 3
+       }
+      ],
+      "TargetContextId": "d8211c86-3244-409b-8c4f-ae27ed34b4a5"
+     },
+     {
+      "CreationTime": "2023-10-20T16:10:35",
+      "Id": "36235836-efeb-4fde-a7c0-52c3a937a65a",
+      "Operation": "Add member to role.",
+      "OrganizationId": "d8211c86-3244-409b-8c4f-ae27ed34b4a5",
+      "RecordType": 8,
+      "ResultStatus": "Success",
+      "UserKey": "1003BFFD98415B4E@splunkresearch.onmicrosoft.com",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ObjectId": "lowpriv@splunkresearch.onmicrosoft.com",
+      "UserId": "attacker@splunkresearch.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "additionalDetails",
+        "Value": "{}"
+       },
+       {
+        "Name": "extendedAuditEventCategory",
+        "Value": "Role"
+       }
+      ],
+      "ModifiedProperties": [
+       {
+        "Name": "Role.ObjectID",
+        "NewValue": "3eb95074-ce4f-4360-a1e9-b5e09bf01e1c",
+        "OldValue": ""
+       },
+       {
+        "Name": "Role.DisplayName",
+        "NewValue": "Skype for Business Administrator",
+        "OldValue": ""
+       },
+       {
+        "Name": "Role.TemplateId",
+        "NewValue": "75941009-915a-4869-abe7-691bff18279e",
+        "OldValue": ""
+       },
+       {
+        "Name": "Role.WellKnownObjectName",
+        "NewValue": "LyncServiceAdmins",
+        "OldValue": ""
+       }
+      ],
+      "Actor": [
+       {
+        "ID": "attacker@splunkresearch.onmicrosoft.com",
+        "Type": 5
+       },
+       {
+        "ID": "1003BFFD98415B4E",
+        "Type": 3
+       },
+       {
+        "ID": "Microsoft Office 365 Portal",
+        "Type": 1
+       },
+       {
+        "ID": "00000006-0000-0ff1-ce00-000000000000",
+        "Type": 2
+       },
+       {
+        "ID": "User_e4c722ac-3b83-478d-8f52-c388885dc30f",
+        "Type": 2
+       },
+       {
+        "ID": "e4c722ac-3b83-478d-8f52-c388885dc30f",
+        "Type": 2
+       },
+       {
+        "ID": "User",
+        "Type": 2
+       }
+      ],
+      "ActorContextId": "d8211c86-3244-409b-8c4f-ae27ed34b4a5",
+      "InterSystemsId": "ab065e7e-8aef-408f-93eb-58af2fecd53b",
+      "IntraSystemId": "160a3364-9e59-4f66-9a68-86bec57fd1ea",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "User_57e4bd36-9722-4a4a-9729-7203d8e00b72",
+        "Type": 2
+       },
+       {
+        "ID": "57e4bd36-9722-4a4a-9729-7203d8e00b72",
+        "Type": 2
+       },
+       {
+        "ID": "User",
+        "Type": 2
+       },
+       {
+        "ID": "lowpriv@splunkresearch.onmicrosoft.com",
+        "Type": 5
+       },
+       {
+        "ID": "10032002CC029AE9",
+        "Type": 3
+       }
+      ],
+      "TargetContextId": "d8211c86-3244-409b-8c4f-ae27ed34b4a5"
+     },
+     {
+      "CreationTime": "2023-10-20T16:10:16",
+      "Id": "aa11bce3-121e-4183-b624-0db904076fe2",
+      "Operation": "Add member to role.",
+      "OrganizationId": "d8211c86-3244-409b-8c4f-ae27ed34b4a5",
+      "RecordType": 8,
+      "ResultStatus": "Success",
+      "UserKey": "1003BFFD98415B4E@splunkresearch.onmicrosoft.com",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ObjectId": "lowpriv@splunkresearch.onmicrosoft.com",
+      "UserId": "attacker@splunkresearch.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "additionalDetails",
+        "Value": "{}"
+       },
+       {
+        "Name": "extendedAuditEventCategory",
+        "Value": "Role"
+       }
+      ],
+      "ModifiedProperties": [
+       {
+        "Name": "Role.ObjectID",
+        "NewValue": "696eb450-f6ad-4786-9237-3539eb1b458c",
+        "OldValue": ""
+       },
+       {
+        "Name": "Role.DisplayName",
+        "NewValue": "SharePoint Service Administrator",
+        "OldValue": ""
+       },
+       {
+        "Name": "Role.TemplateId",
+        "NewValue": "f28a1f50-f6e7-4571-818b-6a12f2af6b6c",
+        "OldValue": ""
+       },
+       {
+        "Name": "Role.WellKnownObjectName",
+        "NewValue": "SharePointServiceAdmins",
+        "OldValue": ""
+       }
+      ],
+      "Actor": [
+       {
+        "ID": "attacker@splunkresearch.onmicrosoft.com",
+        "Type": 5
+       },
+       {
+        "ID": "1003BFFD98415B4E",
+        "Type": 3
+       },
+       {
+        "ID": "Microsoft Office 365 Portal",
+        "Type": 1
+       },
+       {
+        "ID": "00000006-0000-0ff1-ce00-000000000000",
+        "Type": 2
+       },
+       {
+        "ID": "User_e4c722ac-3b83-478d-8f52-c388885dc30f",
+        "Type": 2
+       },
+       {
+        "ID": "e4c722ac-3b83-478d-8f52-c388885dc30f",
+        "Type": 2
+       },
+       {
+        "ID": "User",
+        "Type": 2
+       }
+      ],
+      "ActorContextId": "d8211c86-3244-409b-8c4f-ae27ed34b4a5",
+      "InterSystemsId": "ba486cf3-0745-4818-9cbe-a54da6430855",
+      "IntraSystemId": "4b71323d-f088-4302-8bff-1b414c41d499",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "User_57e4bd36-9722-4a4a-9729-7203d8e00b72",
+        "Type": 2
+       },
+       {
+        "ID": "57e4bd36-9722-4a4a-9729-7203d8e00b72",
+        "Type": 2
+       },
+       {
+        "ID": "User",
+        "Type": 2
+       },
+       {
+        "ID": "lowpriv@splunkresearch.onmicrosoft.com",
+        "Type": 5
+       },
+       {
+        "ID": "10032002CC029AE9",
+        "Type": 3
+       }
+      ],
+      "TargetContextId": "d8211c86-3244-409b-8c4f-ae27ed34b4a5"
+     },
+     {
+      "CreationTime": "2023-10-20T16:09:58",
+      "Id": "da312ba5-42db-47a3-a96f-3be5385e0643",
+      "Operation": "Add member to role.",
+      "OrganizationId": "d8211c86-3244-409b-8c4f-ae27ed34b4a5",
+      "RecordType": 8,
+      "ResultStatus": "Success",
+      "UserKey": "1003BFFD98415B4E@splunkresearch.onmicrosoft.com",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ObjectId": "lowpriv@splunkresearch.onmicrosoft.com",
+      "UserId": "attacker@splunkresearch.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "additionalDetails",
+        "Value": "{}"
+       },
+       {
+        "Name": "extendedAuditEventCategory",
+        "Value": "Role"
+       }
+      ],
+      "ModifiedProperties": [
+       {
+        "Name": "Role.ObjectID",
+        "NewValue": "09f0edb1-99b1-488e-8830-9e02e8712d74",
+        "OldValue": ""
+       },
+       {
+        "Name": "Role.DisplayName",
+        "NewValue": "Exchange Service Administrator",
+        "OldValue": ""
+       },
+       {
+        "Name": "Role.TemplateId",
+        "NewValue": "29232cdf-9323-42fd-ade2-1d097af3e4de",
+        "OldValue": ""
+       },
+       {
+        "Name": "Role.WellKnownObjectName",
+        "NewValue": "ExchangeServiceAdmins",
+        "OldValue": ""
+       }
+      ],
+      "Actor": [
+       {
+        "ID": "attacker@splunkresearch.onmicrosoft.com",
+        "Type": 5
+       },
+       {
+        "ID": "1003BFFD98415B4E",
+        "Type": 3
+       },
+       {
+        "ID": "Microsoft Office 365 Portal",
+        "Type": 1
+       },
+       {
+        "ID": "00000006-0000-0ff1-ce00-000000000000",
+        "Type": 2
+       },
+       {
+        "ID": "User_e4c722ac-3b83-478d-8f52-c388885dc30f",
+        "Type": 2
+       },
+       {
+        "ID": "e4c722ac-3b83-478d-8f52-c388885dc30f",
+        "Type": 2
+       },
+       {
+        "ID": "User",
+        "Type": 2
+       }
+      ],
+      "ActorContextId": "d8211c86-3244-409b-8c4f-ae27ed34b4a5",
+      "InterSystemsId": "a446716e-e89d-472b-a159-94b32a8e1ecf",
+      "IntraSystemId": "06fbc397-e3b2-4aa5-9d66-43cd9c23b33b",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "User_57e4bd36-9722-4a4a-9729-7203d8e00b72",
+        "Type": 2
+       },
+       {
+        "ID": "57e4bd36-9722-4a4a-9729-7203d8e00b72",
+        "Type": 2
+       },
+       {
+        "ID": "User",
+        "Type": 2
+       },
+       {
+        "ID": "lowpriv@splunkresearch.onmicrosoft.com",
+        "Type": 5
+       },
+       {
+        "ID": "10032002CC029AE9",
+        "Type": 3
+       }
+      ],
+      "TargetContextId": "d8211c86-3244-409b-8c4f-ae27ed34b4a5"
+     }
+    ],
+    "expect": [
+     "SIG-CLD-009"
+    ]
+   },
+   {
+    "from": "splunk/attack_data/datasets/attack_techniques/T1564.008/o365/o365_suspicious_mailbox_rule.log",
+    "records": [
+     {
+      "AppAccessContext": {
+       "AADSessionId": "f350730b-5813-4414-9d7c-bff376e68857",
+       "IssuedAtTime": "1970-01-01T00:00:00",
+       "UniqueTokenId": "HXjWMnvGkUSDCnaD7FQ4AA"
+      },
+      "CreationTime": "2025-01-14T15:12:33",
+      "Id": "9dd36f7b-eccf-409f-8db6-08dd34addefd",
+      "Operation": "New-InboxRule",
+      "OrganizationId": "40390f15-0806-4e3f-bce7-8259e94f4bfa",
+      "RecordType": 1,
+      "ResultStatus": "True",
+      "UserKey": "example@acme.com",
+      "UserType": 2,
+      "Version": 1,
+      "Workload": "Exchange",
+      "ClientIP": "198.51.100.140:23252",
+      "ObjectId": "NAMPR17A009.PROD.OUTLOOK.COM/Microsoft Exchange Hosted Organizations/acme.onmicrosoft.com/0a9d11a2-0d5b-429e-bfe7-a7506bf0d040\\,.m",
+      "UserId": "example@acme.com",
+      "AppId": "00000002-0000-0ff1-ce00-000000000000",
+      "AppPoolName": "MSExchangeOWAAppPool",
+      "ClientAppId": "",
+      "CorrelationID": "",
+      "ExternalAccess": false,
+      "OrganizationName": "acme.onmicrosoft.com",
+      "OriginatingServer": "SJ2PR17MB6442 (15.20.8335.015)",
+      "Parameters": [
+       {
+        "Name": "AlwaysDeleteOutlookRulesBlob",
+        "Value": "False"
+       },
+       {
+        "Name": "Force",
+        "Value": "False"
+       },
+       {
+        "Name": "MoveToFolder",
+        "Value": "Conversation History"
+       },
+       {
+        "Name": "Name",
+        "Value": ",.m"
+       },
+       {
+        "Name": "MarkAsRead",
+        "Value": "True"
+       },
+       {
+        "Name": "StopProcessingRules",
+        "Value": "True"
+       }
+      ],
+      "RequestId": "e010691e-a4df-6a0c-21fd-549b45af7969",
+      "SessionId": "f350730b-5813-4414-9d7c-bff376e68857",
+      "TokenObjectId": "0a9d11a2-0d5b-429e-bfe7-a7506bf0d040",
+      "TokenTenantId": "40390f15-0806-4e3f-bce7-8259e94f4bfa"
+     }
+    ],
+    "expect": [
+     "SIG-CLD-007"
+    ]
+   },
+   {
+    "from": "splunk/attack_data/datasets/attack_techniques/T1528/o365_user_consent_mail_permissions/o365_user_consent_mail_permissions.log",
+    "records": [
+     {
+      "CreationTime": "2023-10-11T18:36:39",
+      "Id": "dde2c8ae-414f-4e03-8ba5-7437c4357b0d",
+      "Operation": "Consent to application.",
+      "OrganizationId": "3d0239ee-fe8a-43bd-b468-2da15bafd4cd",
+      "RecordType": 8,
+      "ResultStatus": "Success",
+      "UserKey": "10032002CC029AE9@contoso.onmicrosoft.com",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ObjectId": "d47d9dee-7d6f-4f2d-942a-4266b23eeb3e",
+      "UserId": "victimuser@contoso.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "additionalDetails",
+        "Value": "{\"User-Agent\":\"EvoSTS\",\"AppId\":\"d47d9dee-7d6f-4f2d-942a-4266b23eeb3e\"}"
+       },
+       {
+        "Name": "extendedAuditEventCategory",
+        "Value": "ServicePrincipal"
+       }
+      ],
+      "ModifiedProperties": [
+       {
+        "Name": "ConsentContext.IsAdminConsent",
+        "NewValue": "False",
+        "OldValue": ""
+       },
+       {
+        "Name": "ConsentContext.IsAppOnly",
+        "NewValue": "False",
+        "OldValue": ""
+       },
+       {
+        "Name": "ConsentContext.OnBehalfOfAll",
+        "NewValue": "False",
+        "OldValue": ""
+       },
+       {
+        "Name": "ConsentContext.Tags",
+        "NewValue": "WindowsAzureActiveDirectoryIntegratedApp",
+        "OldValue": ""
+       },
+       {
+        "Name": "ConsentAction.Permissions",
+        "NewValue": "[] => [[Id: AAAAAAAAAAAAAAAAAAAAALSZcc5Sj_NGtUtP2B3pYeI2veRXIpdKSpcpcgPY4Aty, ClientId: 00000000-0000-0000-0000-000000000000, PrincipalId: 57e4bd36-9722-4a4a-9729-7203d8e00b72, ResourceId: ce7199b4-8f52-46f3-b54b-4fd81de961e2, ConsentType: Principal, Scope: Mail.Read User.Read Mail.Send Contacts.Read, CreatedDateTime: , LastModifiedDateTime ]]; ",
+        "OldValue": ""
+       },
+       {
+        "Name": "TargetId.ServicePrincipalNames",
+        "NewValue": "d47d9dee-7d6f-4f2d-942a-4266b23eeb3e",
+        "OldValue": ""
+       }
+      ],
+      "Actor": [
+       {
+        "ID": "victimuser@contoso.onmicrosoft.com",
+        "Type": 5
+       },
+       {
+        "ID": "10032002CC029AE9",
+        "Type": 3
+       },
+       {
+        "ID": "User_57e4bd36-9722-4a4a-9729-7203d8e00b72",
+        "Type": 2
+       },
+       {
+        "ID": "57e4bd36-9722-4a4a-9729-7203d8e00b72",
+        "Type": 2
+       },
+       {
+        "ID": "User",
+        "Type": 2
+       }
+      ],
+      "ActorContextId": "a417c578-c7ee-480d-a225-d48057e74df5",
+      "InterSystemsId": "32d99242-9c0a-4bf2-a55a-0ebbad8e0d78",
+      "IntraSystemId": "4f4cf33f-dcce-47ed-8b60-4d0180a27bd6",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "ServicePrincipal_55263b71-2fe5-40b6-abce-6ea01101ccf1",
+        "Type": 2
+       },
+       {
+        "ID": "55263b71-2fe5-40b6-abce-6ea01101ccf1",
+        "Type": 2
+       },
+       {
+        "ID": "ServicePrincipal",
+        "Type": 2
+       },
+       {
+        "ID": "Super Legit",
+        "Type": 1
+       },
+       {
+        "ID": "d47d9dee-7d6f-4f2d-942a-4266b23eeb3e",
+        "Type": 2
+       },
+       {
+        "ID": "d47d9dee-7d6f-4f2d-942a-4266b23eeb3e",
+        "Type": 4
+       }
+      ],
+      "TargetContextId": "a417c578-c7ee-480d-a225-d48057e74df5"
+     }
+    ],
+    "expect": [
+     "SIG-CLD-010"
+    ]
+   },
+   {
+    "from": "splunk/attack_data/datasets/attack_techniques/T1114/o365_new_forwarding_mailflow_rule_created/o365_new_forwarding_mailflow_rule_created.log",
+    "records": [
+     {
+      "AppAccessContext": {
+       "IssuedAtTime": "2024-04-05T02:04:16",
+       "UniqueTokenId": "MlCqXpE8E0WXmJNhOtNuAA"
+      },
+      "CreationTime": "2024-04-05T02:09:30",
+      "Id": "cae78cca-32a7-4589-8ee8-08dc55156db3",
+      "Operation": "New-TransportRule",
+      "OrganizationId": "75243ab2-44f8-435c-a7a6-b479385df6d4",
+      "RecordType": 1,
+      "ResultStatus": "True",
+      "UserKey": "1003BFFD98415B4E",
+      "UserType": 2,
+      "Version": 1,
+      "Workload": "Exchange",
+      "ClientIP": "120.1.121.43:15922",
+      "ObjectId": "",
+      "UserId": "user30@splunkresearch.onmicrosoft.com",
+      "AppId": "d3590ed6-52b3-4102-aeff-aad2292ab01c",
+      "AppPoolName": "MSExchangeAdminApiNetCore",
+      "ClientAppId": "",
+      "ExternalAccess": false,
+      "OrganizationName": "splunkresearch.onmicrosoft.com",
+      "OriginatingServer": "CH0PR18MB4290 (15.20.7409.037)",
+      "Parameters": [
+       {
+        "Name": "Priority",
+        "Value": "0"
+       },
+       {
+        "Name": "BlindCopyTo",
+        "Value": "attacker@evil.com"
+       },
+       {
+        "Name": "Name",
+        "Value": "msInvader mailfow rule"
+       }
+      ],
+      "RequestId": "6864046b-09f3-66e9-8e2a-0e184ff4f19b",
+      "SessionId": "3aee2e0a-dbf2-49eb-982c-5ecc93a41c29"
+     }
+    ],
+    "expect": [
+     "SIG-CLD-006"
+    ]
+   },
+   {
+    "from": "splunk/attack_data/datasets/attack_techniques/T1110.003/o365_multiple_users_from_ip/o365_multiple_users_from_ip.log",
+    "records": [
+     {
+      "CreationTime": "2023-10-10T21:40:23",
+      "Id": "9665a62c-ffc1-497f-9c60-6f51d426a800",
+      "Operation": "UserLoginFailed",
+      "OrganizationId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "RecordType": 15,
+      "ResultStatus": "Failed",
+      "UserKey": "8d934375-cdfb-4d1d-a5c4-9f8053023b9c",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ClientIP": "1.2.3.4",
+      "ObjectId": "Unknown",
+      "UserId": "Donald.Reed@contoso.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "ResultStatusDetail",
+        "Value": "UserError"
+       },
+       {
+        "Name": "UserAgent",
+        "Value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36"
+       },
+       {
+        "Name": "UserAuthenticationMethod",
+        "Value": "1"
+       },
+       {
+        "Name": "RequestType",
+        "Value": "OAuth2:Token"
+       }
+      ],
+      "ModifiedProperties": [],
+      "Actor": [
+       {
+        "ID": "8d934375-cdfb-4d1d-a5c4-9f8053023b9c",
+        "Type": 0
+       },
+       {
+        "ID": "Donald.Reed@contoso.onmicrosoft.com",
+        "Type": 5
+       }
+      ],
+      "ActorContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ActorIpAddress": "1.2.3.4",
+      "InterSystemsId": "70923d3e-e79c-424e-b26f-6ca9bf4372bf",
+      "IntraSystemId": "9665a62c-ffc1-497f-9c60-6f51d426a800",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "Unknown",
+        "Type": 0
+       }
+      ],
+      "TargetContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ApplicationId": "eb539595-3fe1-474e-9c1d-feb3625d1be5",
+      "DeviceProperties": [
+       {
+        "Name": "OS",
+        "Value": "Windows10"
+       },
+       {
+        "Name": "BrowserType",
+        "Value": "Chrome"
+       },
+       {
+        "Name": "IsCompliantAndManaged",
+        "Value": "False"
+       }
+      ],
+      "ErrorNumber": "50126",
+      "LogonError": "InvalidUserNameOrPassword"
+     },
+     {
+      "CreationTime": "2023-10-10T21:40:21",
+      "Id": "bd3bc084-f762-4824-b675-ecc553189800",
+      "Operation": "UserLoginFailed",
+      "OrganizationId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "RecordType": 15,
+      "ResultStatus": "Failed",
+      "UserKey": "9a4bd68c-7771-47f4-865b-407610c63da6",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ClientIP": "1.2.3.4",
+      "ObjectId": "Unknown",
+      "UserId": "Joseph.Phillips@contoso.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "ResultStatusDetail",
+        "Value": "UserError"
+       },
+       {
+        "Name": "UserAgent",
+        "Value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36"
+       },
+       {
+        "Name": "UserAuthenticationMethod",
+        "Value": "1"
+       },
+       {
+        "Name": "RequestType",
+        "Value": "OAuth2:Token"
+       }
+      ],
+      "ModifiedProperties": [],
+      "Actor": [
+       {
+        "ID": "9a4bd68c-7771-47f4-865b-407610c63da6",
+        "Type": 0
+       },
+       {
+        "ID": "Joseph.Phillips@contoso.onmicrosoft.com",
+        "Type": 5
+       }
+      ],
+      "ActorContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ActorIpAddress": "1.2.3.4",
+      "InterSystemsId": "e575c84b-d86a-4168-b63d-651c53cd2817",
+      "IntraSystemId": "bd3bc084-f762-4824-b675-ecc553189800",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "Unknown",
+        "Type": 0
+       }
+      ],
+      "TargetContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ApplicationId": "26a7ee05-5602-4d76-a7ba-eae8b7b67941",
+      "DeviceProperties": [
+       {
+        "Name": "OS",
+        "Value": "Windows10"
+       },
+       {
+        "Name": "BrowserType",
+        "Value": "Chrome"
+       },
+       {
+        "Name": "IsCompliantAndManaged",
+        "Value": "False"
+       }
+      ],
+      "ErrorNumber": "50126",
+      "LogonError": "InvalidUserNameOrPassword"
+     },
+     {
+      "CreationTime": "2023-10-10T21:40:21",
+      "Id": "990d6630-0cda-46fb-af35-4b213891a300",
+      "Operation": "UserLoginFailed",
+      "OrganizationId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "RecordType": 15,
+      "ResultStatus": "Failed",
+      "UserKey": "248b917e-dbb5-4c3b-b387-9b4d82e30069",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ClientIP": "1.2.3.4",
+      "ObjectId": "Unknown",
+      "UserId": "Elizabeth.Walker@contoso.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "ResultStatusDetail",
+        "Value": "UserError"
+       },
+       {
+        "Name": "UserAgent",
+        "Value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36"
+       },
+       {
+        "Name": "UserAuthenticationMethod",
+        "Value": "1"
+       },
+       {
+        "Name": "RequestType",
+        "Value": "OAuth2:Token"
+       }
+      ],
+      "ModifiedProperties": [],
+      "Actor": [
+       {
+        "ID": "248b917e-dbb5-4c3b-b387-9b4d82e30069",
+        "Type": 0
+       },
+       {
+        "ID": "Elizabeth.Walker@contoso.onmicrosoft.com",
+        "Type": 5
+       }
+      ],
+      "ActorContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ActorIpAddress": "1.2.3.4",
+      "InterSystemsId": "7da25709-e95c-490b-b8f0-fcb9e3a55f07",
+      "IntraSystemId": "990d6630-0cda-46fb-af35-4b213891a300",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "Unknown",
+        "Type": 0
+       }
+      ],
+      "TargetContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ApplicationId": "4e291c71-d680-4d0e-9640-0a3358e31177",
+      "DeviceProperties": [
+       {
+        "Name": "OS",
+        "Value": "Windows10"
+       },
+       {
+        "Name": "BrowserType",
+        "Value": "Chrome"
+       },
+       {
+        "Name": "IsCompliantAndManaged",
+        "Value": "False"
+       }
+      ],
+      "ErrorNumber": "50126",
+      "LogonError": "InvalidUserNameOrPassword"
+     },
+     {
+      "CreationTime": "2023-10-10T21:40:21",
+      "Id": "5338b3ea-5842-4376-8a43-82d6662fd700",
+      "Operation": "UserLoginFailed",
+      "OrganizationId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "RecordType": 15,
+      "ResultStatus": "Failed",
+      "UserKey": "f729550d-0dc3-40a3-9a16-134192f9b491",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ClientIP": "1.2.3.4",
+      "ObjectId": "Unknown",
+      "UserId": "Sebastian.Lee@contoso.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "ResultStatusDetail",
+        "Value": "UserError"
+       },
+       {
+        "Name": "UserAgent",
+        "Value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36"
+       },
+       {
+        "Name": "UserAuthenticationMethod",
+        "Value": "1"
+       },
+       {
+        "Name": "RequestType",
+        "Value": "OAuth2:Token"
+       }
+      ],
+      "ModifiedProperties": [],
+      "Actor": [
+       {
+        "ID": "f729550d-0dc3-40a3-9a16-134192f9b491",
+        "Type": 0
+       },
+       {
+        "ID": "Sebastian.Lee@contoso.onmicrosoft.com",
+        "Type": 5
+       }
+      ],
+      "ActorContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ActorIpAddress": "1.2.3.4",
+      "InterSystemsId": "df374184-f21c-4d72-83fc-27e9a15e406c",
+      "IntraSystemId": "5338b3ea-5842-4376-8a43-82d6662fd700",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "Unknown",
+        "Type": 0
+       }
+      ],
+      "TargetContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ApplicationId": "22098786-6e16-43cc-a27d-191a01a1e3b5",
+      "DeviceProperties": [
+       {
+        "Name": "OS",
+        "Value": "Windows10"
+       },
+       {
+        "Name": "BrowserType",
+        "Value": "Chrome"
+       },
+       {
+        "Name": "IsCompliantAndManaged",
+        "Value": "False"
+       }
+      ],
+      "ErrorNumber": "50126",
+      "LogonError": "InvalidUserNameOrPassword"
+     },
+     {
+      "CreationTime": "2023-10-10T21:40:21",
+      "Id": "774e7354-6f80-4913-933b-0a71576c8e00",
+      "Operation": "UserLoginFailed",
+      "OrganizationId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "RecordType": 15,
+      "ResultStatus": "Failed",
+      "UserKey": "e7afa8e7-3515-44c2-b4c8-bb0ce6b19110",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ClientIP": "1.2.3.4",
+      "ObjectId": "Unknown",
+      "UserId": "Christopher.Collins@contoso.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "ResultStatusDetail",
+        "Value": "UserError"
+       },
+       {
+        "Name": "UserAgent",
+        "Value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36"
+       },
+       {
+        "Name": "UserAuthenticationMethod",
+        "Value": "1"
+       },
+       {
+        "Name": "RequestType",
+        "Value": "OAuth2:Token"
+       }
+      ],
+      "ModifiedProperties": [],
+      "Actor": [
+       {
+        "ID": "e7afa8e7-3515-44c2-b4c8-bb0ce6b19110",
+        "Type": 0
+       },
+       {
+        "ID": "Christopher.Collins@contoso.onmicrosoft.com",
+        "Type": 5
+       }
+      ],
+      "ActorContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ActorIpAddress": "1.2.3.4",
+      "InterSystemsId": "4b2ce2b3-e4ba-4834-ae34-054ce824a160",
+      "IntraSystemId": "774e7354-6f80-4913-933b-0a71576c8e00",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "Unknown",
+        "Type": 0
+       }
+      ],
+      "TargetContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ApplicationId": "22098786-6e16-43cc-a27d-191a01a1e3b5",
+      "DeviceProperties": [
+       {
+        "Name": "OS",
+        "Value": "Windows10"
+       },
+       {
+        "Name": "BrowserType",
+        "Value": "Chrome"
+       },
+       {
+        "Name": "IsCompliantAndManaged",
+        "Value": "False"
+       }
+      ],
+      "ErrorNumber": "50126",
+      "LogonError": "InvalidUserNameOrPassword"
+     },
+     {
+      "CreationTime": "2023-10-10T21:40:21",
+      "Id": "cb22485e-5c28-4d04-83ad-bbb3b3d87700",
+      "Operation": "UserLoginFailed",
+      "OrganizationId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "RecordType": 15,
+      "ResultStatus": "Failed",
+      "UserKey": "be229043-0bc3-4eed-9b7b-dee044757e62",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ClientIP": "1.2.3.4",
+      "ObjectId": "Unknown",
+      "UserId": "Abigail.Clark@contoso.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "ResultStatusDetail",
+        "Value": "UserError"
+       },
+       {
+        "Name": "UserAgent",
+        "Value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36"
+       },
+       {
+        "Name": "UserAuthenticationMethod",
+        "Value": "1"
+       },
+       {
+        "Name": "RequestType",
+        "Value": "OAuth2:Token"
+       }
+      ],
+      "ModifiedProperties": [],
+      "Actor": [
+       {
+        "ID": "be229043-0bc3-4eed-9b7b-dee044757e62",
+        "Type": 0
+       },
+       {
+        "ID": "Abigail.Clark@contoso.onmicrosoft.com",
+        "Type": 5
+       }
+      ],
+      "ActorContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ActorIpAddress": "1.2.3.4",
+      "InterSystemsId": "01cb99f4-65e7-47ad-8fac-29ff1309e594",
+      "IntraSystemId": "cb22485e-5c28-4d04-83ad-bbb3b3d87700",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "Unknown",
+        "Type": 0
+       }
+      ],
+      "TargetContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ApplicationId": "a40d7d7d-59aa-447e-a655-679a4107e548",
+      "DeviceProperties": [
+       {
+        "Name": "OS",
+        "Value": "Windows10"
+       },
+       {
+        "Name": "BrowserType",
+        "Value": "Chrome"
+       },
+       {
+        "Name": "IsCompliantAndManaged",
+        "Value": "False"
+       }
+      ],
+      "ErrorNumber": "50126",
+      "LogonError": "InvalidUserNameOrPassword"
+     },
+     {
+      "CreationTime": "2023-10-10T21:40:21",
+      "Id": "f6621669-8369-45a6-9033-1ce2d77f8b00",
+      "Operation": "UserLoginFailed",
+      "OrganizationId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "RecordType": 15,
+      "ResultStatus": "Failed",
+      "UserKey": "d9a37896-eeff-4976-9c51-5e060ce6d74f",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ClientIP": "1.2.3.4",
+      "ObjectId": "Unknown",
+      "UserId": "Robert.Turner@contoso.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "ResultStatusDetail",
+        "Value": "UserError"
+       },
+       {
+        "Name": "UserAgent",
+        "Value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36"
+       },
+       {
+        "Name": "UserAuthenticationMethod",
+        "Value": "1"
+       },
+       {
+        "Name": "RequestType",
+        "Value": "OAuth2:Token"
+       }
+      ],
+      "ModifiedProperties": [],
+      "Actor": [
+       {
+        "ID": "d9a37896-eeff-4976-9c51-5e060ce6d74f",
+        "Type": 0
+       },
+       {
+        "ID": "Robert.Turner@contoso.onmicrosoft.com",
+        "Type": 5
+       }
+      ],
+      "ActorContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ActorIpAddress": "1.2.3.4",
+      "InterSystemsId": "931b9ea4-9377-4c01-9a73-4e820c21a552",
+      "IntraSystemId": "f6621669-8369-45a6-9033-1ce2d77f8b00",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "Unknown",
+        "Type": 0
+       }
+      ],
+      "TargetContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ApplicationId": "9ba1a5c7-f17a-4de9-a1f1-6178c8d51223",
+      "DeviceProperties": [
+       {
+        "Name": "OS",
+        "Value": "Windows10"
+       },
+       {
+        "Name": "BrowserType",
+        "Value": "Chrome"
+       },
+       {
+        "Name": "IsCompliantAndManaged",
+        "Value": "False"
+       }
+      ],
+      "ErrorNumber": "50126",
+      "LogonError": "InvalidUserNameOrPassword"
+     },
+     {
+      "CreationTime": "2023-10-10T21:40:21",
+      "Id": "ba1f3c97-abf2-4700-a847-26158a5d0900",
+      "Operation": "UserLoginFailed",
+      "OrganizationId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "RecordType": 15,
+      "ResultStatus": "Failed",
+      "UserKey": "c0e13486-4a87-4548-9824-c24dbb153c3a",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ClientIP": "1.2.3.4",
+      "ObjectId": "Unknown",
+      "UserId": "Paul.Morgan@contoso.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "ResultStatusDetail",
+        "Value": "UserError"
+       },
+       {
+        "Name": "UserAgent",
+        "Value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36"
+       },
+       {
+        "Name": "UserAuthenticationMethod",
+        "Value": "1"
+       },
+       {
+        "Name": "RequestType",
+        "Value": "OAuth2:Token"
+       }
+      ],
+      "ModifiedProperties": [],
+      "Actor": [
+       {
+        "ID": "c0e13486-4a87-4548-9824-c24dbb153c3a",
+        "Type": 0
+       },
+       {
+        "ID": "Paul.Morgan@contoso.onmicrosoft.com",
+        "Type": 5
+       }
+      ],
+      "ActorContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ActorIpAddress": "1.2.3.4",
+      "InterSystemsId": "db29268b-9aa0-4d1f-8a79-649f4de1db98",
+      "IntraSystemId": "ba1f3c97-abf2-4700-a847-26158a5d0900",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "Unknown",
+        "Type": 0
+       }
+      ],
+      "TargetContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ApplicationId": "57336123-6e14-4acc-8dcf-287b6088aa28",
+      "DeviceProperties": [
+       {
+        "Name": "OS",
+        "Value": "Windows10"
+       },
+       {
+        "Name": "BrowserType",
+        "Value": "Chrome"
+       },
+       {
+        "Name": "IsCompliantAndManaged",
+        "Value": "False"
+       }
+      ],
+      "ErrorNumber": "50126",
+      "LogonError": "InvalidUserNameOrPassword"
+     },
+     {
+      "CreationTime": "2023-10-10T21:40:21",
+      "Id": "804f800e-209f-4480-baa9-9e0500320400",
+      "Operation": "UserLoginFailed",
+      "OrganizationId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "RecordType": 15,
+      "ResultStatus": "Failed",
+      "UserKey": "295edfcc-1616-44c2-ab17-0966f43962bf",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ClientIP": "1.2.3.4",
+      "ObjectId": "Unknown",
+      "UserId": "Alexander.Rodriguez@contoso.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "ResultStatusDetail",
+        "Value": "UserError"
+       },
+       {
+        "Name": "UserAgent",
+        "Value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36"
+       },
+       {
+        "Name": "UserAuthenticationMethod",
+        "Value": "1"
+       },
+       {
+        "Name": "RequestType",
+        "Value": "OAuth2:Token"
+       }
+      ],
+      "ModifiedProperties": [],
+      "Actor": [
+       {
+        "ID": "295edfcc-1616-44c2-ab17-0966f43962bf",
+        "Type": 0
+       },
+       {
+        "ID": "Alexander.Rodriguez@contoso.onmicrosoft.com",
+        "Type": 5
+       }
+      ],
+      "ActorContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ActorIpAddress": "1.2.3.4",
+      "InterSystemsId": "17bef000-d378-436b-9d16-4a2c16357636",
+      "IntraSystemId": "804f800e-209f-4480-baa9-9e0500320400",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "Unknown",
+        "Type": 0
+       }
+      ],
+      "TargetContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ApplicationId": "26a7ee05-5602-4d76-a7ba-eae8b7b67941",
+      "DeviceProperties": [
+       {
+        "Name": "OS",
+        "Value": "Windows10"
+       },
+       {
+        "Name": "BrowserType",
+        "Value": "Chrome"
+       },
+       {
+        "Name": "IsCompliantAndManaged",
+        "Value": "False"
+       }
+      ],
+      "ErrorNumber": "50126",
+      "LogonError": "InvalidUserNameOrPassword"
+     },
+     {
+      "CreationTime": "2023-10-10T21:40:19",
+      "Id": "f657e612-cea6-42bd-914f-0c25eeb92d00",
+      "Operation": "UserLoginFailed",
+      "OrganizationId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "RecordType": 15,
+      "ResultStatus": "Failed",
+      "UserKey": "a68e4de1-df27-4ba8-874a-2a9352672ea8",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ClientIP": "1.2.3.4",
+      "ObjectId": "Unknown",
+      "UserId": "Lucas.Martin@contoso.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "ResultStatusDetail",
+        "Value": "UserError"
+       },
+       {
+        "Name": "UserAgent",
+        "Value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36"
+       },
+       {
+        "Name": "UserAuthenticationMethod",
+        "Value": "1"
+       },
+       {
+        "Name": "RequestType",
+        "Value": "OAuth2:Token"
+       }
+      ],
+      "ModifiedProperties": [],
+      "Actor": [
+       {
+        "ID": "a68e4de1-df27-4ba8-874a-2a9352672ea8",
+        "Type": 0
+       },
+       {
+        "ID": "Lucas.Martin@contoso.onmicrosoft.com",
+        "Type": 5
+       }
+      ],
+      "ActorContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ActorIpAddress": "1.2.3.4",
+      "InterSystemsId": "c34124b7-060f-44d4-9e07-23d38450e8d8",
+      "IntraSystemId": "f657e612-cea6-42bd-914f-0c25eeb92d00",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "Unknown",
+        "Type": 0
+       }
+      ],
+      "TargetContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ApplicationId": "57336123-6e14-4acc-8dcf-287b6088aa28",
+      "DeviceProperties": [
+       {
+        "Name": "OS",
+        "Value": "Windows10"
+       },
+       {
+        "Name": "BrowserType",
+        "Value": "Chrome"
+       },
+       {
+        "Name": "IsCompliantAndManaged",
+        "Value": "False"
+       }
+      ],
+      "ErrorNumber": "50126",
+      "LogonError": "InvalidUserNameOrPassword"
+     },
+     {
+      "CreationTime": "2023-10-10T21:40:19",
+      "Id": "53d30574-6086-43df-bc81-97a5f9980500",
+      "Operation": "UserLoginFailed",
+      "OrganizationId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "RecordType": 15,
+      "ResultStatus": "Failed",
+      "UserKey": "cef16bff-7cef-4132-bd18-8cb3b953ba91",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ClientIP": "1.2.3.4",
+      "ObjectId": "Unknown",
+      "UserId": "Elijah.White@contoso.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "ResultStatusDetail",
+        "Value": "UserError"
+       },
+       {
+        "Name": "UserAgent",
+        "Value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36"
+       },
+       {
+        "Name": "UserAuthenticationMethod",
+        "Value": "1"
+       },
+       {
+        "Name": "RequestType",
+        "Value": "OAuth2:Token"
+       }
+      ],
+      "ModifiedProperties": [],
+      "Actor": [
+       {
+        "ID": "cef16bff-7cef-4132-bd18-8cb3b953ba91",
+        "Type": 0
+       },
+       {
+        "ID": "Elijah.White@contoso.onmicrosoft.com",
+        "Type": 5
+       }
+      ],
+      "ActorContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ActorIpAddress": "1.2.3.4",
+      "InterSystemsId": "f6684a41-784a-4cca-b317-343093159c22",
+      "IntraSystemId": "53d30574-6086-43df-bc81-97a5f9980500",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "Unknown",
+        "Type": 0
+       }
+      ],
+      "TargetContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ApplicationId": "ecd6b820-32c2-49b6-98a6-444530e5a77a",
+      "DeviceProperties": [
+       {
+        "Name": "OS",
+        "Value": "Windows10"
+       },
+       {
+        "Name": "BrowserType",
+        "Value": "Chrome"
+       },
+       {
+        "Name": "IsCompliantAndManaged",
+        "Value": "False"
+       }
+      ],
+      "ErrorNumber": "50126",
+      "LogonError": "InvalidUserNameOrPassword"
+     },
+     {
+      "CreationTime": "2023-10-10T21:40:19",
+      "Id": "b0421e7a-efd8-441b-9c8b-b167a684be00",
+      "Operation": "UserLoginFailed",
+      "OrganizationId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "RecordType": 15,
+      "ResultStatus": "Failed",
+      "UserKey": "cb4349d1-eded-45ad-9df2-e0882806f8d1",
+      "UserType": 0,
+      "Version": 1,
+      "Workload": "AzureActiveDirectory",
+      "ClientIP": "1.2.3.4",
+      "ObjectId": "Unknown",
+      "UserId": "Harper.Thompson@contoso.onmicrosoft.com",
+      "AzureActiveDirectoryEventType": 1,
+      "ExtendedProperties": [
+       {
+        "Name": "ResultStatusDetail",
+        "Value": "UserError"
+       },
+       {
+        "Name": "UserAgent",
+        "Value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36"
+       },
+       {
+        "Name": "UserAuthenticationMethod",
+        "Value": "1"
+       },
+       {
+        "Name": "RequestType",
+        "Value": "OAuth2:Token"
+       }
+      ],
+      "ModifiedProperties": [],
+      "Actor": [
+       {
+        "ID": "cb4349d1-eded-45ad-9df2-e0882806f8d1",
+        "Type": 0
+       },
+       {
+        "ID": "Harper.Thompson@contoso.onmicrosoft.com",
+        "Type": 5
+       }
+      ],
+      "ActorContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ActorIpAddress": "1.2.3.4",
+      "InterSystemsId": "7aaf121c-0f96-47e9-86a5-a01dc59c229f",
+      "IntraSystemId": "b0421e7a-efd8-441b-9c8b-b167a684be00",
+      "SupportTicketId": "",
+      "Target": [
+       {
+        "ID": "Unknown",
+        "Type": 0
+       }
+      ],
+      "TargetContextId": "eaab4c46-443f-4ee6-be3f-b046ec90056f",
+      "ApplicationId": "57336123-6e14-4acc-8dcf-287b6088aa28",
+      "DeviceProperties": [
+       {
+        "Name": "OS",
+        "Value": "Windows10"
+       },
+       {
+        "Name": "BrowserType",
+        "Value": "Chrome"
+       },
+       {
+        "Name": "IsCompliantAndManaged",
+        "Value": "False"
+       }
+      ],
+      "ErrorNumber": "50126",
+      "LogonError": "InvalidUserNameOrPassword"
+     }
+    ],
+    "expect": [
+     "SIG-IDN-004",
+     "Authentication Failure Spike",
+     "SIG-IDN-001"
+    ]
+   }
+  ],
+  "gcp_audit": [
+   {
+    "from": "panther-labs/panther-analysis/rules/gcp_audit_rules/gcp_gcs_public.yml",
+    "records": [
+     {
+      "protoPayload": {
+       "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+       "status": {},
+       "authenticationInfo": {
+        "principalEmail": "user.name@runpanther.io"
+       },
+       "requestMetadata": {
+        "callerIp": "136.24.229.58",
+        "callerSuppliedUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/81.0.4044.138 Safari/537.36,gzip(gfe)",
+        "requestAttributes": {
+         "time": "2020-05-15T04:28:42.243082428Z",
+         "auth": {}
+        },
+        "destinationAttributes": {}
+       },
+       "serviceName": "storage.googleapis.com",
+       "methodName": "storage.setIamPermissions",
+       "authorizationInfo": [
+        {
+         "resource": "projects/_/buckets/jacks-test-bucket",
+         "permission": "storage.buckets.setIamPolicy",
+         "granted": true,
+         "resourceAttributes": {}
+        }
+       ],
+       "resourceName": "projects/_/buckets/jacks-test-bucket",
+       "serviceData": {
+        "@type": "type.googleapis.com/google.iam.v1.logging.AuditData",
+        "policyDelta": {
+         "bindingDeltas": [
+          {
+           "action": "ADD",
+           "role": "roles/storage.objectViewer",
+           "member": "allUsers"
+          }
+         ]
+        }
+       },
+       "resourceLocation": {
+        "currentLocations": [
+         "us"
+        ]
+       }
+      },
+      "insertId": "15cp9rve72xt1",
+      "resource": {
+       "type": "gcs_bucket",
+       "labels": {
+        "bucket_name": "jacks-test-bucket",
+        "project_id": "western-verve-123456",
+        "location": "us"
+       }
+      },
+      "timestamp": "2020-05-15T04:28:42.237027213Z",
+      "severity": "NOTICE",
+      "logName": "projects/western-verve-123456/logs/cloudaudit.googleapis.com%2Factivity",
+      "receiveTimestamp": "2020-05-15T04:28:42.900626148Z"
+     }
+    ],
+    "expect": [
+     "SIG-CLD-016"
+    ]
+   },
+   {
+    "from": "panther-labs/panther-analysis/rules/gcp_audit_rules/gcp_vpc_flow_logs_disabled.yml",
+    "records": [
+     {
+      "insertId": "123456",
+      "logName": "projects/gcp-project/logs/cloudaudit.googleapis.com%2Factivity",
+      "operation": {
+       "first": true,
+       "id": "operation-abc-123",
+       "last": true,
+       "producer": "compute.googleapis.com"
+      },
+      "p_any_ip_addresses": [
+       "1.2.3.4"
+      ],
+      "p_event_time": "2023-03-08 18:52:58.322",
+      "p_log_type": "GCP.AuditLog",
+      "p_parse_time": "2023-03-08 18:54:14.597",
+      "p_source_label": "gcplogsource",
+      "protoPayload": {
+       "at_sign_type": "type.googleapis.com/google.cloud.audit.AuditLog",
+       "authenticationInfo": {
+        "principalEmail": "user1@company.io"
+       },
+       "authorizationInfo": [
+        {
+         "granted": true,
+         "permission": "compute.subnetworks.update",
+         "resourceAttributes": {
+          "name": "projects/gcp-project/regions/us-central1/subnetworks/default",
+          "service": "compute",
+          "type": "compute.subnetworks"
+         }
+        }
+       ],
+       "methodName": "v1.compute.subnetworks.patch",
+       "request": {
+        "@type": "type.googleapis.com/compute.subnetworks.patch",
+        "enableFlowLogs": false,
+        "fingerprint": "/�/��\u0003��"
+       },
+       "requestMetadata": {
+        "callerIP": "1.2.3.4",
+        "callerSuppliedUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.0.0 Safari/537.36,gzip(gfe),gzip(gfe)",
+        "destinationAttributes": {},
+        "requestAttributes": {
+         "auth": {},
+         "reason": "8uSywAYQGg5Db2xpc2V1bSBGbG93cw",
+         "time": "2023-03-08T18:52:58.731721Z"
+        }
+       },
+       "resourceName": "projects/gcp-project/regions/us-central1/subnetworks/default",
+       "response": {
+        "@type": "type.googleapis.com/operation",
+        "endTime": "2023-03-08T10:52:58.700-08:00",
+        "id": "123456",
+        "insertTime": "2023-03-08T10:52:58.699-08:00",
+        "name": "operation-1678301578299-5f668096688bc-0635b6ef-4d0122bb",
+        "operationType": "compute.subnetworks.patch",
+        "progress": "100",
+        "region": "https://www.googleapis.com/compute/v1/projects/gcp-project/regions/us-central1",
+        "selfLink": "https://www.googleapis.com/compute/v1/projects/gcp-project/regions/us-central1/operations/1234",
+        "selfLinkWithId": "https://www.googleapis.com/compute/v1/projects/gcp-project/regions/us-central1/operations/1234",
+        "startTime": "2023-03-08T10:52:58.700-08:00",
+        "status": "DONE",
+        "targetId": "123456",
+        "targetLink": "https://www.googleapis.com/compute/v1/projects/gcp-project/regions/us-central1/subnetworks/default",
+        "user": "user1@company.io"
+       },
+       "serviceName": "compute.googleapis.com"
+      },
+      "receiveTimestamp": "2023-03-08 18:52:58.991",
+      "resource": {
+       "labels": {
+        "location": "us-central1",
+        "project_id": "gcp-project",
+        "subnetwork_id": "123456",
+        "subnetwork_name": "default"
+       },
+       "type": "gce_subnetwork"
+      },
+      "severity": "NOTICE",
+      "timestamp": "2023-03-08 18:52:58.322"
+     }
+    ],
+    "expect": [
+     "SIG-CLD-015"
+    ]
+   },
+   {
+    "from": "panther-labs/panther-analysis/rules/gcp_audit_rules/gcp_log_bucket_or_sink_deleted.yml",
+    "records": [
+     {
+      "insertid": "xxxxxxxxxx",
+      "logname": "projects/test-project-123456/logs/cloudaudit.googleapis.com%2Factivity",
+      "protoPayload": {
+       "at_sign_type": "type.googleapis.com/google.cloud.audit.AuditLog",
+       "authenticationInfo": {
+        "principalEmail": "user@domain.com"
+       },
+       "authorizationInfo": [
+        {
+         "granted": true,
+         "permission": "logging.sinks.delete",
+         "resource": "projects/test-project-123456/sinks/test-1",
+         "resourceAttributes": {
+          "name": "projects/test-project-123456/sinks/test-1",
+          "service": "logging.googleapis.com"
+         }
+        }
+       ],
+       "methodName": "google.logging.v2.ConfigServiceV2.DeleteSink",
+       "request": {
+        "@type": "type.googleapis.com/google.logging.v2.DeleteSinkRequest",
+        "sinkName": "projects/test-project-123456/sinks/test-1"
+       },
+       "requestMetadata": {
+        "callerIP": "12.12.12.12",
+        "callerSuppliedUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/113.0.0.0 Safari/537.36,gzip(gfe),gzip(gfe)",
+        "destinationAttributes": {},
+        "requestAttributes": {
+         "auth": {},
+         "time": "2023-05-23T19:39:15.230304077Z"
+        }
+       },
+       "resourceName": "projects/test-project-123456/sinks/test-1",
+       "serviceName": "logging.googleapis.com",
+       "status": {}
+      },
+      "receivetimestamp": "2023-05-23 19:39:15.565",
+      "resource": {
+       "labels": {
+        "destination": "",
+        "name": "test-1",
+        "project_id": "test-project-123456"
+       },
+       "type": "logging_sink"
+      },
+      "severity": "NOTICE",
+      "timestamp": "2023-05-23 19:39:15.213"
+     }
+    ],
+    "expect": [
+     "SIG-CLD-015"
+    ]
+   },
+   {
+    "from": "panther-labs/panther-analysis/rules/gcp_audit_rules/gcp_service_account_or_keys_created.yml",
+    "records": [
+     {
+      "insertId": "1iyadj0d5bmj",
+      "logName": "projects/gcp-project1/logs/cloudaudit.googleapis.com%2Factivity",
+      "p_any_ip_addresses": [
+       "1.2.3.4"
+      ],
+      "p_event_time": "2023-03-09 15:50:36.148",
+      "p_log_type": "GCP.AuditLog",
+      "p_parse_time": "2023-03-09 15:52:14.605",
+      "p_row_id": "eee460dd2ac5b8a9a6cdfded16ff75",
+      "p_source_id": "4fc88a5a-2d51-4279-9c4a-08fa7cc52566",
+      "p_source_label": "gcplogsource",
+      "protoPayload": {
+       "at_sign_type": "type.googleapis.com/google.cloud.audit.AuditLog",
+       "authenticationInfo": {
+        "principalEmail": "staging@company.io",
+        "principalSubject": "user:staging@company.io"
+       },
+       "authorizationInfo": [
+        {
+         "granted": true,
+         "permission": "iam.serviceAccountKeys.create",
+         "resource": "projects/-/serviceAccounts/123456789098765434567",
+         "resourceAttributes": {
+          "name": "projects/-/serviceAccounts/123456789098765434567"
+         }
+        }
+       ],
+       "methodName": "google.iam.admin.v1.CreateServiceAccountKey",
+       "request": {
+        "@type": "type.googleapis.com/google.iam.admin.v1.CreateServiceAccountKeyRequest",
+        "name": "projects/gcp-project1/serviceAccounts/123456789098765434567",
+        "private_key_type": 2
+       },
+       "requestMetadata": {
+        "callerIP": "1.2.3.4",
+        "callerSuppliedUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.0.0 Safari/537.36,gzip(gfe)",
+        "destinationAttributes": {},
+        "requestAttributes": {
+         "auth": {},
+         "time": "2023-03-09T15:50:36.163986905Z"
+        }
+       },
+       "resourceName": "projects/-/serviceAccounts/123456789098765434567",
+       "response": {
+        "@type": "type.googleapis.com/google.iam.admin.v1.ServiceAccountKey",
+        "key_algorithm": 2,
+        "key_origin": 2,
+        "key_type": 1,
+        "name": "projects/gcp-project1/serviceAccounts/created-service-account@gcp-project1.iam.gserviceaccount.com/keys/69049163b190437ab9279b28e8afa24bb5c5b076",
+        "private_key_type": 2,
+        "valid_after_time": {
+         "seconds": 1678377036.0
+        },
+        "valid_before_time": {
+         "seconds": 253402300799.0
+        }
+       },
+       "serviceName": "iam.googleapis.com",
+       "status": {}
+      },
+      "receiveTimestamp": "2023-03-09 15:50:37.603",
+      "resource": {
+       "labels": {
+        "email_id": "created-service-account@gcp-project1.iam.gserviceaccount.com",
+        "project_id": "gcp-project1",
+        "unique_id": "123456789098765434567"
+       },
+       "type": "service_account"
+      },
+      "severity": "NOTICE",
+      "timestamp": "2023-03-09 15:50:36.148"
+     },
+     {
+      "insertId": "1iyadj0d5bcq",
+      "logName": "projects/gcp-project1/logs/cloudaudit.googleapis.com%2Factivity",
+      "p_any_ip_addresses": [
+       "1.2.3.4"
+      ],
+      "p_event_time": "2023-03-09 15:49:21.715",
+      "p_log_type": "GCP.AuditLog",
+      "p_parse_time": "2023-03-09 15:50:14.612",
+      "p_row_id": "9a08afb7bb84d9eef3d98cee16b306",
+      "p_source_id": "4fc88a5a-2d51-4279-9c4a-08fa7cc52566",
+      "p_source_label": "gcplogsource",
+      "protoPayload": {
+       "at_sign_type": "type.googleapis.com/google.cloud.audit.AuditLog",
+       "authenticationInfo": {
+        "principalEmail": "staging@company.io",
+        "principalSubject": "user:staging@company.io"
+       },
+       "authorizationInfo": [
+        {
+         "granted": true,
+         "permission": "iam.serviceAccounts.create",
+         "resource": "projects/gcp-project1",
+         "resourceAttributes": {}
+        }
+       ],
+       "methodName": "google.iam.admin.v1.CreateServiceAccount",
+       "request": {
+        "@type": "type.googleapis.com/google.iam.admin.v1.CreateServiceAccountRequest",
+        "account_id": "created-service-account",
+        "name": "projects/gcp-project1",
+        "service_account": {
+         "description": "sa created",
+         "display_name": "created-service-account"
+        }
+       },
+       "requestMetadata": {
+        "callerIP": "1.2.3.4",
+        "callerSuppliedUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.0.0 Safari/537.36,gzip(gfe)",
+        "destinationAttributes": {},
+        "requestAttributes": {
+         "auth": {},
+         "time": "2023-03-09T15:49:21.729005262Z"
+        }
+       },
+       "resourceName": "projects/gcp-project1",
+       "response": {
+        "@type": "type.googleapis.com/google.iam.admin.v1.ServiceAccount",
+        "description": "sa with limited permissions",
+        "display_name": "created-service-account",
+        "email": "created-service-account@gcp-project1.iam.gserviceaccount.com",
+        "etag": "MDEwMjE5MjA=",
+        "name": "projects/gcp-project1/serviceAccounts/created-service-account@gcp-project1.iam.gserviceaccount.com",
+        "oauth2_client_id": "103995727391704507722",
+        "project_id": "gcp-project1",
+        "unique_id": "103995727391704507722"
+       },
+       "serviceName": "iam.googleapis.com",
+       "status": {}
+      },
+      "receiveTimestamp": "2023-03-09 15:49:22.599",
+      "resource": {
+       "labels": {
+        "email_id": "created-service-account@gcp-project1.iam.gserviceaccount.com",
+        "project_id": "gcp-project1",
+        "unique_id": "103995727391704507722"
+       },
+       "type": "service_account"
+      },
+      "severity": "NOTICE",
+      "timestamp": "2023-03-09 15:49:21.715"
+     },
+     {
+      "insertId": "46ee5sd38mw",
+      "logName": "projects/gcp-project1/logs/cloudaudit.googleapis.com%2Factivity",
+      "p_any_emails": [
+       "staging@company.io"
+      ],
+      "p_any_ip_addresses": [
+       "1.2.3.4"
+      ],
+      "p_event_time": "2023-04-25 19:20:57.024",
+      "p_log_type": "GCP.AuditLog",
+      "p_parse_time": "2023-04-25 19:22:14.743",
+      "p_row_id": "b2e9b7f5dc85a69981fac2e417b6bb03",
+      "p_schema_version": 0,
+      "p_source_id": "5b77391b-afad-46c7-8ddc-b8e21d4726b3",
+      "p_source_label": "gcplogsource2",
+      "protoPayload": {
+       "at_sign_type": "type.googleapis.com/google.cloud.audit.AuditLog",
+       "authenticationInfo": {
+        "principalEmail": "staging@company.io"
+       },
+       "authorizationInfo": [
+        {
+         "granted": true,
+         "permission": "iap.webServices.setIamPolicy",
+         "resourceAttributes": {
+          "name": "projects/123456789012/iap_web/compute/services/7312383563505470445",
+          "service": "iap.googleapis.com",
+          "type": "iap.googleapis.com/WebService"
+         }
+        }
+       ],
+       "methodName": "google.cloud.iap.v1.IdentityAwareProxyAdminService.SetIamPolicy",
+       "request": {
+        "@type": "type.googleapis.com/google.iam.v1.SetIamPolicyRequest",
+        "policy": {
+         "etag": "BwX6LgT4YMw="
+        },
+        "resource": "projects/123456789012/iap_web/compute/services/7312383563505470445"
+       },
+       "requestMetadata": {
+        "callerIP": "1.2.3.4",
+        "callerSuppliedUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/112.0.0.0 Safari/537.36,gzip(gfe),gzip(gfe)",
+        "destinationAttributes": {},
+        "requestAttributes": {
+         "auth": {},
+         "time": "2023-04-25T19:20:57.295723118Z"
+        }
+       },
+       "resourceName": "projects/123456789012/iap_web/compute/services/7312383563505470445",
+       "response": {
+        "@type": "type.googleapis.com/google.iam.v1.Policy",
+        "etag": "BwX6LgXbpsw="
+       },
+       "serviceName": "iap.googleapis.com"
+      },
+      "receiveTimestamp": "2023-04-25 19:20:58.16",
+      "resource": {
+       "labels": {
+        "backend_service_id": "",
+        "location": "",
+        "project_id": "gcp-project1"
+       },
+       "type": "gce_backend_service"
+      },
+      "severity": "NOTICE",
+      "timestamp": "2023-04-25 19:20:57.024"
+     }
+    ],
+    "expect": [
+     "SIG-CLD-018"
+    ]
+   },
+   {
+    "from": "panther-labs/panther-analysis/rules/gcp_audit_rules/gcp_firewall_rule_created.yml",
+    "records": [
+     {
+      "insertid": "-xxxxxxxxxxxx",
+      "logname": "projects/test-project-123456/logs/cloudaudit.googleapis.com%2Factivity",
+      "operation": {
+       "first": true,
+       "id": "operation-1684869580331-5fc6144d418a9-e1332ca3-59c615ac",
+       "producer": "compute.googleapis.com"
+      },
+      "protoPayload": {
+       "at_sign_type": "type.googleapis.com/google.cloud.audit.AuditLog",
+       "authenticationInfo": {
+        "principalEmail": "user@domain.com"
+       },
+       "authorizationInfo": [
+        {
+         "granted": true,
+         "permission": "compute.firewalls.update",
+         "resourceAttributes": {
+          "name": "projects/test-project-123456/global/firewalls/firewall-create",
+          "service": "compute",
+          "type": "compute.firewalls"
+         }
+        },
+        {
+         "granted": true,
+         "permission": "compute.networks.updatePolicy",
+         "resourceAttributes": {
+          "name": "projects/test-project-123456/global/networks/default",
+          "service": "compute",
+          "type": "compute.networks"
+         }
+        }
+       ],
+       "methodName": "v1.compute.firewalls.insert",
+       "request": {
+        "@type": "type.googleapis.com/compute.firewalls.insert",
+        "denieds": [
+         {
+          "IPProtocol": "all"
+         }
+        ]
+       },
+       "requestMetadata": {
+        "callerIP": "12.12.12.12",
+        "callerSuppliedUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/113.0.0.0 Safari/537.36,gzip(gfe),gzip(gfe)",
+        "destinationAttributes": {},
+        "requestAttributes": {
+         "auth": {},
+         "reason": "8uSywAYQGg5Db2xpc2V1bSBGbG93cw",
+         "time": "2023-05-23T19:19:41.154751Z"
+        }
+       },
+       "resourceName": "projects/test-project-123456/global/firewalls/firewall-create",
+       "response": {
+        "@type": "type.googleapis.com/operation",
+        "id": "896785227463044899",
+        "insertTime": "2023-05-23T12:19:40.876-07:00",
+        "name": "operation-1684869580331-5fc6144d418a9-e1332ca3-59c615ac",
+        "operationType": "patch",
+        "progress": "0",
+        "selfLink": "https://www.googleapis.com/compute/v1/projects/test-project-123456/global/operations/operation-1684869580331-5fc6144d418a9-e1332ca3-59c615ac",
+        "selfLinkWithId": "https://www.googleapis.com/compute/v1/projects/test-project-123456/global/operations/896785227463044899",
+        "startTime": "2023-05-23T12:19:40.888-07:00",
+        "status": "RUNNING",
+        "targetId": "6563507997690081088",
+        "targetLink": "https://www.googleapis.com/compute/v1/projects/test-project-123456/global/firewalls/firewall-create",
+        "user": "user@domain.com"
+       },
+       "serviceName": "compute.googleapis.com"
+      },
+      "receivetimestamp": "2023-05-23 19:19:41.238",
+      "resource": {
+       "labels": {
+        "firewall_rule_id": "6563507997690081088",
+        "project_id": "test-project-123456"
+       },
+       "type": "gce_firewall_rule"
+      },
+      "severity": "NOTICE",
+      "timestamp": "2023-05-23 19:19:40.353"
+     }
+    ],
+    "expect": []
+   },
+   {
+    "from": "panther-labs/panther-analysis/rules/gcp_audit_rules/gcp_iam_service_accounts_sign_blob.yml",
+    "records": [
+     {
+      "protoPayload": {
+       "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+       "status": {},
+       "authenticationInfo": {
+        "principalEmail": "some-project@company.iam.gserviceaccount.com",
+        "serviceAccountKeyName": "//iam.googleapis.com/projects/some-project/serviceAccounts/some-project@company.iam.gserviceaccount.com/keys/a378358365ff3d22e9c1a72fecf4605ddff76b47",
+        "principalSubject": "serviceAccount:some-project@company.iam.gserviceaccount.com"
+       },
+       "requestMetadata": {
+        "callerIp": "1.2.3.4",
+        "requestAttributes": {
+         "time": "2024-02-26T17:15:16.327542536Z",
+         "auth": {}
+        },
+        "destinationAttributes": {}
+       },
+       "serviceName": "iamcredentials.googleapis.com",
+       "methodName": "SignJwt",
+       "authorizationInfo": [
+        {
+         "permission": "iam.serviceAccounts.signBlob",
+         "granted": false,
+         "resourceAttributes": {}
+        }
+       ],
+       "resourceName": "projects/-/serviceAccounts/114885146936855121342",
+       "request": {
+        "name": "projects/-/serviceAccounts/some-project@company.iam.gserviceaccount.com",
+        "@type": "type.googleapis.com/google.iam.credentials.v1.SignJwtRequest"
+       }
+      },
+      "insertId": "1hu88qbef4d2o",
+      "resource": {
+       "type": "service_account",
+       "labels": {
+        "project_id": "some-project",
+        "unique_id": "114885146936855121342",
+        "email_id": "some-project@company.iam.gserviceaccount.com"
+       }
+      },
+      "timestamp": "2024-02-26T17:15:16.314854637Z",
+      "severity": "INFO",
+      "logName": "projects/some-project/logs/cloudaudit.googleapis.com%2Fdata_access",
+      "receiveTimestamp": "2024-02-26T17:15:17.100020459Z"
+     }
+    ],
+    "expect": []
+   }
+  ],
+  "suricata": [
+   {
+    "from": "splunk/attack_data/datasets/attack_techniques/T1190/sap/suricata_sapnetweaver.log",
+    "records": [
+     {
+      "timestamp": "2025-04-28T06:03:43.625614+0000",
+      "flow_id": 1072311111996059,
+      "in_iface": "ens5",
+      "event_type": "alert",
+      "src_ip": "1.1.130.228",
+      "src_port": 47158,
+      "dest_ip": "1.1.184.226",
+      "dest_port": 80,
+      "proto": "TCP",
+      "pkt_src": "wire/pcap",
+      "metadata": {
+       "flowbits": [
+        "ET.cve.2021.34473",
+        "ET.CVE20206287.1"
+       ]
+      },
+      "tx_id": 362,
+      "alert": {
+       "action": "allowed",
+       "gid": 1,
+       "signature_id": 2030576,
+       "rev": 2,
+       "signature": "ET EXPLOIT Possible SAP NetWeaver CVE-2020-6287 Probe",
+       "category": "Attempted Information Leak",
+       "severity": 2,
+       "metadata": {
+        "confidence": [
+         "Medium"
+        ],
+        "created_at": [
+         "2020_07_22"
+        ],
+        "cve": [
+         "CVE_2020_6287"
+        ],
+        "deployment": [
+         "SSLDecrypt"
+        ],
+        "signature_severity": [
+         "Major"
+        ],
+        "tag": [
+         "CISA_KEV"
+        ],
+        "updated_at": [
+         "2020_07_22"
+        ]
+       }
+      },
+      "http": {
+       "hostname": "ec2-3-2-1-7.compute-1.example.com",
+       "url": "/CTCWebService/CTCWebServiceBean",
+       "xff": "1.7.1.2",
+       "http_content_type": "text/html",
+       "http_method": "GET",
+       "protocol": "HTTP/1.1",
+       "status": 200,
+       "redirect": "https://ec2-3-2-1-7.compute-1.example.com/CTCWebService/CTCWebServiceBean",
+       "length": 162
+      },
+      "app_proto": "http",
+      "direction": "to_server",
+      "flow": {
+       "pkts_toserver": 727,
+       "pkts_toclient": 365,
+       "bytes_toserver": 124603,
+       "bytes_toclient": 169661,
+       "start": "2025-04-28T06:02:51.708418+0000",
+       "src_ip": "1.1.130.228",
+       "dest_ip": "1.1.184.226",
+       "src_port": 47158,
+       "dest_port": 80
+      }
+     },
+     {
+      "timestamp": "2025-04-28T14:39:44.565893+0000",
+      "flow_id": 1614352653093004,
+      "in_iface": "ens5",
+      "event_type": "http",
+      "src_ip": "1.1.67.66",
+      "src_port": 50566,
+      "dest_ip": "1.1.174.78",
+      "dest_port": 80,
+      "proto": "TCP",
+      "pkt_src": "wire/pcap",
+      "tx_id": 365,
+      "http": {
+       "hostname": "ec2-5-7-2-1.compute-1.example.com",
+       "url": "/CTCWebService/CTCWebServiceBean",
+       "xff": "6.3.9.2",
+       "http_content_type": "text/html",
+       "http_method": "HEAD",
+       "protocol": "HTTP/1.1",
+       "status": 200,
+       "redirect": "https://ec2-5-7-2-1.compute-1.example.com/CTCWebService/CTCWebServiceBean",
+       "length": 0
+      }
+     },
+     {
+      "timestamp": "2025-04-28T14:39:45.716160+0000",
+      "flow_id": 693273184849472,
+      "in_iface": "ens5",
+      "event_type": "fileinfo",
+      "src_ip": "1.1.9.113",
+      "src_port": 80,
+      "dest_ip": "1.1.67.66",
+      "dest_port": 47658,
+      "proto": "TCP",
+      "pkt_src": "wire/pcap",
+      "http": {
+       "hostname": "ec2-5-7-2-1.compute-1.example.com",
+       "url": "/CTCWebService/CTCWebServiceBean",
+       "http_user_agent": "Mozilla/5.0 (X11; Linux x86_64; rv:68.0) Gecko/20100101 Firefox/68.0",
+       "xff": "6.3.9.2",
+       "http_content_type": "text/html",
+       "http_method": "POST",
+       "protocol": "HTTP/1.1",
+       "status": 200,
+       "redirect": "https://ec2-5-7-2-1.compute-1.example.com/CTCWebService/CTCWebServiceBean",
+       "length": 162
+      },
+      "app_proto": "http",
+      "fileinfo": {
+       "filename": "/CTCWebService/CTCWebServiceBean",
+       "gaps": false,
+       "state": "CLOSED",
+       "stored": false,
+       "size": 162,
+       "tx_id": 29
+      }
+     }
+    ],
+    "expect": [
+     "suricata:1:2030576"
+    ]
+   },
+   {
+    "from": "splunk/attack_data/datasets/attack_techniques/T1071.004/kerberos_coercion/suricata.log",
+    "records": [
+     {
+      "timestamp": "2025-11-12T15:05:30.988741+0000",
+      "flow_id": 587436875587999,
+      "pcap_cnt": 422,
+      "event_type": "dns",
+      "src_ip": "10.3.10.8",
+      "src_port": 59092,
+      "dest_ip": "10.3.10.6",
+      "dest_port": 53,
+      "proto": "UDP",
+      "pkt_src": "wire/pcap",
+      "dns": {
+       "version": 2,
+       "type": "query",
+       "id": 26714,
+       "rrname": "DC011UWhRCAAAAAAAAAAAAAAAAAAAAAAAAAAAAwbEAYBAAAA.attackrange.local",
+       "rrtype": "A",
+       "tx_id": 0,
+       "opcode": 0
+      }
+     },
+     {
+      "timestamp": "2025-11-12T15:05:30.989059+0000",
+      "flow_id": 587436875587999,
+      "pcap_cnt": 423,
+      "event_type": "dns",
+      "src_ip": "10.3.10.8",
+      "src_port": 59092,
+      "dest_ip": "10.3.10.6",
+      "dest_port": 53,
+      "proto": "UDP",
+      "pkt_src": "wire/pcap",
+      "dns": {
+       "version": 2,
+       "type": "answer",
+       "id": 26714,
+       "flags": "8580",
+       "qr": true,
+       "aa": true,
+       "rd": true,
+       "ra": true,
+       "opcode": 0,
+       "rrname": "DC011UWhRCAAAAAAAAAAAAAAAAAAAAAAAAAAAAwbEAYBAAAA.attackrange.local",
+       "rrtype": "A",
+       "rcode": "NOERROR",
+       "answers": [
+        {
+         "rrname": "DC011UWhRCAAAAAAAAAAAAAAAAAAAAAAAAAAAAwbEAYBAAAA.attackrange.local",
+         "rrtype": "A",
+         "ttl": 180,
+         "rdata": "10.3.10.8"
+        }
+       ],
+       "grouped": {
+        "A": [
+         "10.3.10.8"
+        ]
+       }
+      }
+     },
+     {
+      "timestamp": "2025-11-12T15:05:30.989230+0000",
+      "flow_id": 589535900675259,
+      "pcap_cnt": 424,
+      "event_type": "dns",
+      "src_ip": "10.3.10.8",
+      "src_port": 50331,
+      "dest_ip": "10.3.10.6",
+      "dest_port": 53,
+      "proto": "UDP",
+      "pkt_src": "wire/pcap",
+      "dns": {
+       "version": 2,
+       "type": "query",
+       "id": 38435,
+       "rrname": "DC011UWhRCAAAAAAAAAAAAAAAAAAAAAAAAAAAAwbEAYBAAAA.attackrange.local",
+       "rrtype": "AAAA",
+       "tx_id": 0,
+       "opcode": 0
+      }
+     },
+     {
+      "timestamp": "2025-11-12T15:05:30.989376+0000",
+      "flow_id": 589535900675259,
+      "pcap_cnt": 425,
+      "event_type": "dns",
+      "src_ip": "10.3.10.8",
+      "src_port": 50331,
+      "dest_ip": "10.3.10.6",
+      "dest_port": 53,
+      "proto": "UDP",
+      "pkt_src": "wire/pcap",
+      "dns": {
+       "version": 2,
+       "type": "answer",
+       "id": 38435,
+       "flags": "8580",
+       "qr": true,
+       "aa": true,
+       "rd": true,
+       "ra": true,
+       "opcode": 0,
+       "rrname": "DC011UWhRCAAAAAAAAAAAAAAAAAAAAAAAAAAAAwbEAYBAAAA.attackrange.local",
+       "rrtype": "AAAA",
+       "rcode": "NOERROR",
+       "authorities": [
+        {
+         "rrname": "attackrange.local",
+         "rrtype": "SOA",
+         "ttl": 3600,
+         "soa": {
+          "mname": "dc01.attackrange.local",
+          "rname": "hostmaster.attackrange.local",
+          "serial": 67,
+          "refresh": 900,
+          "retry": 600,
+          "expire": 86400,
+          "minimum": 3600
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "expect": []
+   },
+   {
+    "from": "splunk/attack_data/datasets/attack_techniques/T1190/juniper/suricata_junos_cvemegazord.log",
+    "records": [
+     {
+      "timestamp": "2023-08-26T18:05:40.202175+0000",
+      "flow_id": 2210070665963323,
+      "in_iface": "ens5",
+      "event_type": "flow",
+      "src_ip": "1.1.4.1",
+      "src_port": 17954,
+      "dest_ip": "1.2.23.137",
+      "dest_port": 8443,
+      "proto": "TCP",
+      "app_proto": "tls",
+      "flow": {
+       "pkts_toserver": 13,
+       "pkts_toclient": 15,
+       "bytes_toserver": 1496,
+       "bytes_toclient": 8852,
+       "start": "2023-08-26T18:04:39.776716+0000",
+       "end": "2023-08-26T18:04:39.997838+0000",
+       "age": 0,
+       "state": "closed",
+       "reason": "timeout",
+       "alerted": false
+      },
+      "tcp": {
+       "tcp_flags": "1f",
+       "tcp_flags_ts": "1b",
+       "tcp_flags_tc": "1f",
+       "syn": true,
+       "fin": true,
+       "rst": true,
+       "psh": true,
+       "ack": true,
+       "state": "closed",
+       "ts_max_regions": 1,
+       "tc_max_regions": 1
+      }
+     },
+     {
+      "timestamp": "2023-08-26T18:04:39.919257+0000",
+      "flow_id": 2210070665963323,
+      "in_iface": "ens5",
+      "event_type": "tls",
+      "src_ip": "1.1.4.1",
+      "src_port": 17954,
+      "dest_ip": "1.2.23.137",
+      "dest_port": 8443,
+      "proto": "TCP",
+      "pkt_src": "wire/pcap",
+      "tls": {
+       "sni": "example.com",
+       "version": "TLS 1.3",
+       "ja3": {
+        "hash": "123cd7cb9faa123487833865d516e123",
+        "string": "771,49195-49199-49196-49200-52393-52392-49161-49171-49162-49172-156-157-47-53-49170-10-4865-4866-4867,0-5-10-11-13-65281-18-43-51,29-23-24-25,0"
+       },
+       "ja3s": {
+        "hash": "123d94daa7e1234597e712a1fb6e705123",
+        "string": "771,4865,51-43"
+       }
+      }
+     }
+    ],
+    "expect": []
+   }
+  ],
+  "zeek": [
+   {
+    "from": "splunk/attack_data/datasets/attack_techniques/T1071.002/outbound_smb_traffic/zeek_conn.log",
+    "records": [
+     {
+      "ts": "2024-02-27T08:10:31.082816Z",
+      "uid": "CwmSSA4EhHrRkVEeb",
+      "id.orig_h": "10.0.1.14",
+      "id.orig_p": 53704,
+      "id.resp_h": "18.153.126.41",
+      "id.resp_p": 445,
+      "proto": "tcp",
+      "service": "smb,ntlm,gssapi",
+      "duration": 0.7016260623931885,
+      "orig_bytes": 1114,
+      "resp_bytes": 837,
+      "conn_state": "RSTO",
+      "local_orig": true,
+      "local_resp": false,
+      "missed_bytes": 0,
+      "history": "ShADdR",
+      "orig_pkts": 7,
+      "orig_ip_bytes": 1406,
+      "resp_pkts": 5,
+      "resp_ip_bytes": 1049,
+      "tunnel_parents": [
+       "CkQjdc2LpKJv71fZl9"
+      ]
+     },
+     {
+      "ts": "2024-02-27T08:09:18.226989Z",
+      "uid": "CdT8v11LoZ2LVbkKI1",
+      "id.orig_h": "10.0.1.14",
+      "id.orig_p": 53692,
+      "id.resp_h": "18.153.126.41",
+      "id.resp_p": 445,
+      "proto": "tcp",
+      "service": "ntlm,smb,gssapi",
+      "duration": 0.5700609683990479,
+      "orig_bytes": 975,
+      "resp_bytes": 663,
+      "conn_state": "RSTO",
+      "local_orig": true,
+      "local_resp": false,
+      "missed_bytes": 0,
+      "history": "ShADdR",
+      "orig_pkts": 6,
+      "orig_ip_bytes": 1227,
+      "resp_pkts": 4,
+      "resp_ip_bytes": 835,
+      "tunnel_parents": [
+       "Cnd3R74oFFKvVW1h55"
+      ]
+     }
+    ],
+    "expect": []
+   },
+   {
+    "from": "splunk/attack_data/datasets/attack_techniques/T1071/zeek_http_unusual_method/http.log",
+    "records": [
+     {
+      "ts": 1789598868.984057,
+      "uid": "CHGGoh22O7Mo5Ac4fj",
+      "id.orig_h": "10.1.137.53",
+      "id.orig_p": 55601,
+      "id.resp_h": "153.11.2.37",
+      "id.resp_p": 80,
+      "trans_depth": 1,
+      "method": "hfKyMa",
+      "host": "www.sysmelook.com",
+      "uri": "/",
+      "version": "1.1",
+      "request_body_len": 7334,
+      "response_body_len": 19,
+      "status_code": 404,
+      "status_msg": "Not Found",
+      "tags": [],
+      "orig_fuids": [
+       "FvHgP72jxrqP0D0vAf"
+      ],
+      "resp_fuids": [
+       "FIN75e1rMNEQCZnFNe"
+      ],
+      "resp_mime_types": [
+       "text/plain"
+      ]
+     },
+     {
+      "ts": 1789413115.792017,
+      "uid": "CcPa921QKLyTJMw1R9",
+      "id.orig_h": "10.1.137.27",
+      "id.orig_p": 52320,
+      "id.resp_h": "153.111.194.132",
+      "id.resp_p": 80,
+      "trans_depth": 1,
+      "method": "cxkdRBtq",
+      "host": "www.whizwiredak.com",
+      "uri": "/",
+      "version": "1.1",
+      "request_body_len": 6550,
+      "response_body_len": 19,
+      "status_code": 404,
+      "status_msg": "Not Found",
+      "tags": [],
+      "orig_fuids": [
+       "F4CyZM2PIoSdx9wwd3"
+      ],
+      "resp_fuids": [
+       "F82FBz1i6qJf9VVyz3"
+      ],
+      "resp_mime_types": [
+       "text/plain"
+      ]
+     }
+    ],
+    "expect": []
+   },
+   {
+    "from": "splunk/attack_data/datasets/attack_techniques/T1572/zeek_ssh_unusual_client/ssh.log",
+    "records": [
+     {
+      "_path": "ssh",
+      "_write_ts": "2026-01-15T14:32:11.123456Z",
+      "ts": "2026-01-15T14:32:10.987654Z",
+      "uid": "CaAbBc1Xd2efGhIj34",
+      "id.orig_h": "192.168.10.50",
+      "id.orig_p": 49831,
+      "id.resp_h": "203.0.113.10",
+      "id.resp_p": 22,
+      "version": 2,
+      "auth_success": true,
+      "auth_attempts": 1,
+      "direction": "OUTBOUND",
+      "client": "SSH-2.0-9.66 FlowSsh: Bitvise SSH Client (Tunnelier) 9.66 - BvSsh",
+      "server": "SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u10",
+      "cipher_alg": "aes256-gcm@openssh.com",
+      "mac_alg": "hmac-sha2-256",
+      "compression_alg": "none",
+      "kex_alg": "curve25519-sha256",
+      "host_key_alg": "rsa-sha2-512",
+      "host_key": "aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99",
+      "remote_location.country_code": "US",
+      "remote_location.region": "MD",
+      "remote_location.city": "Baltimore",
+      "remote_location.latitude": 39.2904,
+      "remote_location.longitude": -76.6122
+     },
+     {
+      "_path": "ssh",
+      "_write_ts": "2026-01-15T09:21:33.456789Z",
+      "ts": "2026-01-15T09:21:32.987654Z",
+      "uid": "CkLmNo2Yp3qrStUv56",
+      "id.orig_h": "192.168.20.75",
+      "id.orig_p": 53874,
+      "id.resp_h": "198.51.100.20",
+      "id.resp_p": 2222,
+      "version": 2,
+      "auth_success": true,
+      "auth_attempts": 1,
+      "direction": "OUTBOUND",
+      "client": "SSH-2.0-SecureBlackbox",
+      "server": "SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.17",
+      "cipher_alg": "aes256-ctr",
+      "mac_alg": "hmac-sha1",
+      "compression_alg": "none",
+      "kex_alg": "diffie-hellman-group-exchange-sha256",
+      "host_key_alg": "ssh-ed25519",
+      "host_key": "11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff:00",
+      "remote_location.country_code": "US",
+      "remote_location.region": "MD",
+      "remote_location.city": "Baltimore",
+      "remote_location.latitude": 39.2904,
+      "remote_location.longitude": -76.6122
+     }
+    ],
+    "expect": []
+   },
+   {
+    "from": "splunk/attack_data/datasets/attack_techniques/T1003.006/impacket/zeek-dce_rpc.log",
+    "records": [
+     {
+      "ts": "2022-07-20T06:51:37.016507Z",
+      "uid": "C0LaYpssNL8HgRqWj",
+      "id.orig_h": "10.0.1.16",
+      "id.orig_p": 50152,
+      "id.resp_h": "10.0.1.14",
+      "id.resp_p": 49666,
+      "rtt": 0.0008130073547363281,
+      "named_pipe": "49666",
+      "endpoint": "drsuapi",
+      "operation": "DRSGetNCChanges"
+     },
+     {
+      "ts": "2022-07-20T06:51:30.209795Z",
+      "uid": "CARsGz3G7pAnXu7Nr5",
+      "id.orig_h": "10.0.1.16",
+      "id.orig_p": 50150,
+      "id.resp_h": "10.0.1.14",
+      "id.resp_p": 49666,
+      "rtt": 0.0008819103240966797,
+      "named_pipe": "49666",
+      "endpoint": "drsuapi",
+      "operation": "DRSGetNCChanges"
+     }
+    ],
+    "expect": []
+   }
+  ],
+  "cisco_asa": [
+   {
+    "from": "splunk/attack_data/datasets/cisco_asa/generic/cisco_asa_generic_logs.log",
+    "records": [
+     "Oct 30 10:43:39 18.144.133.67 :2025-10-30T10:43:23Z: %ASA-5-502101: New user added to local dbase: Uname: test-user1 Priv: 2 Encpass: *****",
+     "Oct 30 17:48:01 18.144.133.67 :2025-10-30T17:47:45Z: %ASA-5-111010: User 'enable_15', running 'CLI' from IP 0.0.0.0, executed 'capture test-capture buffer 100000 interface management match tcp any4 any'",
+     "Oct 30 17:48:01 18.144.133.67 :2025-10-30T17:47:45Z: %ASA-5-111008: User 'enable_15' executed the 'capture test-capture buffer 100000 interface management match tcp any4 any' command.",
+     "Oct 30 17:52:49 18.144.133.67 :2025-10-30T17:52:33Z: %ASA-5-111010: User 'admin', running 'N/A' from IP 89.245.16.21, executed 'no logging message 101001'",
+     "Oct 30 17:52:49 18.144.133.67 :2025-10-30T17:52:33Z: %ASA-5-111008: User 'admin' executed the 'no logging message 101001' command.",
+     "Nov 18 00:39:26 18.144.133.67 2025-11-15T00:08:33Z ciscoasa : %ASA-7-111009: User 'enable_15' executed cmd: show cpu",
+     "Oct 30 14:35:24 18.144.133.67 :2025-10-30T14:35:08Z: %ASA-5-111010: User 'admin', running 'CLI' from IP 0.0.0.0, executed 'copy /noconfirm startup-config system: scp: smb: disk0:/startup-264.cfg'",
+     "Oct 30 14:35:24 18.144.133.67 :2025-10-30T14:35:08Z: %ASA-5-111008: User 'admin' executed the 'copy /noconfirm startup-config system: scp: smb: disk0:/startup-264.cfg' command."
+    ],
+    "expect": [
+     "SIG-NET-006",
+     "SIG-NET-007",
+     "SIG-NET-008",
+     "SIG-NET-009"
+    ]
+   },
+   {
+    "from": "splunk/attack_data/datasets/cisco_asa/arcane_door/cisco_asa.log",
+    "records": [
+     "Sep 23 18:08:22 18.144.133.67 :2025-09-23T18:08:22Z: %ASA-6-302013: Built inbound TCP connection 2019 for management:198.27.166.158/55608 (198.27.166.158/55608) to identity:172.31.12.229/443 (172.31.12.229/443) -1 -1",
+     "Sep 23 18:08:22 18.144.133.67 :2025-09-23T18:08:22Z: %ASA-6-302014: Teardown TCP connection 2019 for management:198.27.166.158/55608 to identity:172.31.12.229/443 duration 0:00:00 bytes 1285 TCP Reset-O from identity -1 -1",
+     "Sep 23 18:08:22 18.144.133.67 :2025-09-23T18:08:22Z: %ASA-7-710005: TCP request discarded from 198.27.166.158/55608 to management:172.31.12.229/443"
+    ],
+    "expect": []
+   }
+  ],
+  "entra_signin": [
+   {
+    "from": "splunk/attack_data/datasets/attack_techniques/T1110.003/password_spraying_azuread/azuread_signin.log",
+    "records": [
+     {
+      "time": "2023-06-16T18:13:08.9527529Z",
+      "resourceId": "/tenants/fc69e276-e9e8-4af9-9002-1e410d77244e/providers/Microsoft.aadiam",
+      "operationName": "Sign-in activity",
+      "operationVersion": "1.0",
+      "category": "SignInLogs",
+      "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+      "resultType": "50126",
+      "resultSignature": "None",
+      "resultDescription": "Invalid username or password or Invalid on-premise username or password.",
+      "durationMs": 0,
+      "callerIpAddress": "82.1.1.35",
+      "correlationId": "fef14761-5b90-4e43-8933-344ac1f0162a",
+      "identity": "Sebastian.Lee",
+      "Level": 4,
+      "location": "US",
+      "properties": {
+       "id": "4d39ae52-b280-478a-8600-85c499126200",
+       "createdDateTime": "2023-06-16T18:10:11.0181645+00:00",
+       "userDisplayName": "Sebastian.Lee",
+       "userPrincipalName": "sebastian.lee@splunkresearch.com",
+       "userId": "49339148-f830-462d-8935-bec03eff1edf",
+       "appId": "1b730954-1685-4b74-9bfd-dac224a7b894",
+       "appDisplayName": "Azure Active Directory PowerShell",
+       "ipAddress": "82.1.1.35",
+       "status": {
+        "errorCode": 50126,
+        "failureReason": "Invalid username or password or Invalid on-premise username or password."
+       },
+       "clientAppUsed": "Mobile Apps and Desktop clients",
+       "userAgent": "Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1.22621.963",
+       "deviceDetail": {
+        "deviceId": "",
+        "operatingSystem": "Windows 10"
+       },
+       "location": {
+        "city": "New York",
+        "state": "New York",
+        "countryOrRegion": "US",
+        "geoCoordinates": {
+         "latitude": 30.76034164428711,
+         "longitude": -73.99822235107422
+        }
+       },
+       "correlationId": "fef14761-5b90-4e43-8933-344ac1f0162a",
+       "conditionalAccessStatus": "notApplied",
+       "appliedConditionalAccessPolicies": [],
+       "authenticationContextClassReferences": [],
+       "originalRequestId": "4d39ae52-b280-478a-8600-85c499126200",
+       "isInteractive": true,
+       "tokenIssuerName": "",
+       "tokenIssuerType": "AzureAD",
+       "authenticationProcessingDetails": [
+        {
+         "key": "Legacy TLS (TLS 1.0, 1.1, 3DES)",
+         "value": "False"
+        },
+        {
+         "key": "Is CAE Token",
+         "value": "False"
+        }
+       ],
+       "networkLocationDetails": [],
+       "clientCredentialType": "none",
+       "processingTimeInMilliseconds": 68,
+       "riskDetail": "none",
+       "riskLevelAggregated": "none",
+       "riskLevelDuringSignIn": "none",
+       "riskState": "none",
+       "riskEventTypes": [],
+       "riskEventTypes_v2": [],
+       "resourceDisplayName": "Windows Azure Active Directory",
+       "resourceId": "00000002-0000-0000-c000-000000000000",
+       "resourceTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "homeTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "authenticationDetails": [
+        {
+         "authenticationStepDateTime": "2023-06-16T18:10:11.0181645+00:00",
+         "authenticationMethod": "Password",
+         "authenticationMethodDetail": "Password in the cloud",
+         "succeeded": false,
+         "authenticationStepResultDetail": "Invalid username or password or Invalid on-premise username or password.",
+         "authenticationStepRequirement": "Primary authentication",
+         "StatusSequence": 0,
+         "RequestSequence": 1
+        }
+       ],
+       "authenticationRequirementPolicies": [],
+       "sessionLifetimePolicies": [],
+       "authenticationRequirement": "singleFactorAuthentication",
+       "alternateSignInName": "Sebastian.Lee@splunkresearch.com",
+       "signInIdentifier": "Sebastian.Lee@splunkresearch.com",
+       "servicePrincipalId": "",
+       "userType": "Member",
+       "flaggedForReview": false,
+       "isTenantRestricted": false,
+       "autonomousSystemNumber": 12271,
+       "crossTenantAccessType": "none",
+       "privateLinkDetails": {},
+       "ssoExtensionVersion": "",
+       "uniqueTokenIdentifier": "Uq45TYCyikeGAIXEmRJiAA",
+       "authenticationStrengths": [],
+       "incomingTokenType": "none",
+       "authenticationProtocol": "none",
+       "appServicePrincipalId": null,
+       "resourceServicePrincipalId": "4d6bd7de-c9bc-45cc-b8ec-ae315f66bf77",
+       "rngcStatus": 0,
+       "managedIdentityType": "none"
+      }
+     },
+     {
+      "time": "2023-06-16T18:13:08.9527529Z",
+      "resourceId": "/tenants/fc69e276-e9e8-4af9-9002-1e410d77244e/providers/Microsoft.aadiam",
+      "operationName": "Sign-in activity",
+      "operationVersion": "1.0",
+      "category": "SignInLogs",
+      "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+      "resultType": "50126",
+      "resultSignature": "None",
+      "resultDescription": "Invalid username or password or Invalid on-premise username or password.",
+      "durationMs": 0,
+      "callerIpAddress": "82.1.1.35",
+      "correlationId": "93d9af8b-636a-47a3-818a-7ec741cc71e4",
+      "identity": "Amelia.Harris",
+      "Level": 4,
+      "location": "US",
+      "properties": {
+       "id": "4d39ae52-b280-478a-8600-85c4c1106200",
+       "createdDateTime": "2023-06-16T18:10:01.6347206+00:00",
+       "userDisplayName": "Amelia.Harris",
+       "userPrincipalName": "amelia.harris@splunkresearch.com",
+       "userId": "5ff1a5b5-81fc-4550-bf3f-00bfd1289df4",
+       "appId": "1b730954-1685-4b74-9bfd-dac224a7b894",
+       "appDisplayName": "Azure Active Directory PowerShell",
+       "ipAddress": "82.1.1.35",
+       "status": {
+        "errorCode": 50126,
+        "failureReason": "Invalid username or password or Invalid on-premise username or password."
+       },
+       "clientAppUsed": "Mobile Apps and Desktop clients",
+       "userAgent": "Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1.22621.963",
+       "deviceDetail": {
+        "deviceId": "",
+        "operatingSystem": "Windows 10"
+       },
+       "location": {
+        "city": "New York",
+        "state": "New York",
+        "countryOrRegion": "US",
+        "geoCoordinates": {
+         "latitude": 30.76034164428711,
+         "longitude": -73.99822235107422
+        }
+       },
+       "correlationId": "93d9af8b-636a-47a3-818a-7ec741cc71e4",
+       "conditionalAccessStatus": "notApplied",
+       "appliedConditionalAccessPolicies": [],
+       "authenticationContextClassReferences": [],
+       "originalRequestId": "4d39ae52-b280-478a-8600-85c4c1106200",
+       "isInteractive": true,
+       "tokenIssuerName": "",
+       "tokenIssuerType": "AzureAD",
+       "authenticationProcessingDetails": [
+        {
+         "key": "Legacy TLS (TLS 1.0, 1.1, 3DES)",
+         "value": "False"
+        },
+        {
+         "key": "Is CAE Token",
+         "value": "False"
+        }
+       ],
+       "networkLocationDetails": [],
+       "clientCredentialType": "none",
+       "processingTimeInMilliseconds": 63,
+       "riskDetail": "none",
+       "riskLevelAggregated": "none",
+       "riskLevelDuringSignIn": "none",
+       "riskState": "none",
+       "riskEventTypes": [],
+       "riskEventTypes_v2": [],
+       "resourceDisplayName": "Windows Azure Active Directory",
+       "resourceId": "00000002-0000-0000-c000-000000000000",
+       "resourceTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "homeTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "authenticationDetails": [
+        {
+         "authenticationStepDateTime": "2023-06-16T18:10:01.6347206+00:00",
+         "authenticationMethod": "Password",
+         "authenticationMethodDetail": "Password in the cloud",
+         "succeeded": false,
+         "authenticationStepResultDetail": "Invalid username or password or Invalid on-premise username or password.",
+         "authenticationStepRequirement": "Primary authentication",
+         "StatusSequence": 0,
+         "RequestSequence": 1
+        }
+       ],
+       "authenticationRequirementPolicies": [],
+       "sessionLifetimePolicies": [],
+       "authenticationRequirement": "singleFactorAuthentication",
+       "alternateSignInName": "Amelia.Harris@splunkresearch.com",
+       "signInIdentifier": "Amelia.Harris@splunkresearch.com",
+       "servicePrincipalId": "",
+       "userType": "Member",
+       "flaggedForReview": false,
+       "isTenantRestricted": false,
+       "autonomousSystemNumber": 12271,
+       "crossTenantAccessType": "none",
+       "privateLinkDetails": {},
+       "ssoExtensionVersion": "",
+       "uniqueTokenIdentifier": "Uq45TYCyikeGAIXEwRBiAA",
+       "authenticationStrengths": [],
+       "incomingTokenType": "none",
+       "authenticationProtocol": "none",
+       "appServicePrincipalId": null,
+       "resourceServicePrincipalId": "4d6bd7de-c9bc-45cc-b8ec-ae315f66bf77",
+       "rngcStatus": 0,
+       "managedIdentityType": "none"
+      }
+     },
+     {
+      "time": "2023-06-16T18:13:08.0474863Z",
+      "resourceId": "/tenants/fc69e276-e9e8-4af9-9002-1e410d77244e/providers/Microsoft.aadiam",
+      "operationName": "Sign-in activity",
+      "operationVersion": "1.0",
+      "category": "SignInLogs",
+      "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+      "resultType": "50126",
+      "resultSignature": "None",
+      "resultDescription": "Invalid username or password or Invalid on-premise username or password.",
+      "durationMs": 0,
+      "callerIpAddress": "82.1.1.35",
+      "correlationId": "c3c61250-9e39-4ed2-ba88-c1210b95c71b",
+      "identity": "Emily.Lewis",
+      "Level": 4,
+      "location": "US",
+      "properties": {
+       "id": "0e8c1a81-669d-4c8d-92ce-79bf09c82500",
+       "createdDateTime": "2023-06-16T18:10:04.5252868+00:00",
+       "userDisplayName": "Emily.Lewis",
+       "userPrincipalName": "emily.lewis@splunkresearch.com",
+       "userId": "58aadc52-8c30-41ca-90fd-61ab44356728",
+       "appId": "1b730954-1685-4b74-9bfd-dac224a7b894",
+       "appDisplayName": "Azure Active Directory PowerShell",
+       "ipAddress": "82.1.1.35",
+       "status": {
+        "errorCode": 50126,
+        "failureReason": "Invalid username or password or Invalid on-premise username or password."
+       },
+       "clientAppUsed": "Mobile Apps and Desktop clients",
+       "userAgent": "Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1.22621.963",
+       "deviceDetail": {
+        "deviceId": "",
+        "operatingSystem": "Windows 10"
+       },
+       "location": {
+        "city": "New York",
+        "state": "New York",
+        "countryOrRegion": "US",
+        "geoCoordinates": {
+         "latitude": 30.76034164428711,
+         "longitude": -73.99822235107422
+        }
+       },
+       "correlationId": "c3c61250-9e39-4ed2-ba88-c1210b95c71b",
+       "conditionalAccessStatus": "notApplied",
+       "appliedConditionalAccessPolicies": [],
+       "authenticationContextClassReferences": [],
+       "originalRequestId": "0e8c1a81-669d-4c8d-92ce-79bf09c82500",
+       "isInteractive": true,
+       "tokenIssuerName": "",
+       "tokenIssuerType": "AzureAD",
+       "authenticationProcessingDetails": [
+        {
+         "key": "Legacy TLS (TLS 1.0, 1.1, 3DES)",
+         "value": "False"
+        },
+        {
+         "key": "Is CAE Token",
+         "value": "False"
+        }
+       ],
+       "networkLocationDetails": [],
+       "clientCredentialType": "none",
+       "processingTimeInMilliseconds": 37,
+       "riskDetail": "none",
+       "riskLevelAggregated": "none",
+       "riskLevelDuringSignIn": "none",
+       "riskState": "none",
+       "riskEventTypes": [],
+       "riskEventTypes_v2": [],
+       "resourceDisplayName": "Windows Azure Active Directory",
+       "resourceId": "00000002-0000-0000-c000-000000000000",
+       "resourceTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "homeTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "authenticationDetails": [
+        {
+         "authenticationStepDateTime": "2023-06-16T18:10:04.5252868+00:00",
+         "authenticationMethod": "Password",
+         "authenticationMethodDetail": "Password in the cloud",
+         "succeeded": false,
+         "authenticationStepResultDetail": "Invalid username or password or Invalid on-premise username or password.",
+         "authenticationStepRequirement": "Primary authentication",
+         "StatusSequence": 0,
+         "RequestSequence": 1
+        }
+       ],
+       "authenticationRequirementPolicies": [],
+       "sessionLifetimePolicies": [],
+       "authenticationRequirement": "singleFactorAuthentication",
+       "alternateSignInName": "Emily.Lewis@splunkresearch.com",
+       "signInIdentifier": "Emily.Lewis@splunkresearch.com",
+       "servicePrincipalId": "",
+       "userType": "Member",
+       "flaggedForReview": false,
+       "isTenantRestricted": false,
+       "autonomousSystemNumber": 12271,
+       "crossTenantAccessType": "none",
+       "privateLinkDetails": {},
+       "ssoExtensionVersion": "",
+       "uniqueTokenIdentifier": "gRqMDp1mjUySznm_CcglAA",
+       "authenticationStrengths": [],
+       "incomingTokenType": "none",
+       "authenticationProtocol": "none",
+       "appServicePrincipalId": null,
+       "resourceServicePrincipalId": "4d6bd7de-c9bc-45cc-b8ec-ae315f66bf77",
+       "rngcStatus": 0,
+       "managedIdentityType": "none"
+      }
+     },
+     {
+      "time": "2023-06-16T18:13:08.0474863Z",
+      "resourceId": "/tenants/fc69e276-e9e8-4af9-9002-1e410d77244e/providers/Microsoft.aadiam",
+      "operationName": "Sign-in activity",
+      "operationVersion": "1.0",
+      "category": "SignInLogs",
+      "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+      "resultType": "50126",
+      "resultSignature": "None",
+      "resultDescription": "Invalid username or password or Invalid on-premise username or password.",
+      "durationMs": 0,
+      "callerIpAddress": "82.1.1.35",
+      "correlationId": "a21546ff-3bf4-4ffd-88d0-39c2ca01076c",
+      "identity": "Elizabeth.Walker",
+      "Level": 4,
+      "location": "US",
+      "properties": {
+       "id": "0e8c1a81-669d-4c8d-92ce-79bf03c82500",
+       "createdDateTime": "2023-06-16T18:10:04.2658269+00:00",
+       "userDisplayName": "Elizabeth.Walker",
+       "userPrincipalName": "elizabeth.walker@splunkresearch.com",
+       "userId": "aab026e5-7bfc-4fa5-82a2-fce9e9d0ca23",
+       "appId": "1b730954-1685-4b74-9bfd-dac224a7b894",
+       "appDisplayName": "Azure Active Directory PowerShell",
+       "ipAddress": "82.1.1.35",
+       "status": {
+        "errorCode": 50126,
+        "failureReason": "Invalid username or password or Invalid on-premise username or password."
+       },
+       "clientAppUsed": "Mobile Apps and Desktop clients",
+       "userAgent": "Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1.22621.963",
+       "deviceDetail": {
+        "deviceId": "",
+        "operatingSystem": "Windows 10"
+       },
+       "location": {
+        "city": "New York",
+        "state": "New York",
+        "countryOrRegion": "US",
+        "geoCoordinates": {
+         "latitude": 30.76034164428711,
+         "longitude": -73.99822235107422
+        }
+       },
+       "correlationId": "a21546ff-3bf4-4ffd-88d0-39c2ca01076c",
+       "conditionalAccessStatus": "notApplied",
+       "appliedConditionalAccessPolicies": [],
+       "authenticationContextClassReferences": [],
+       "originalRequestId": "0e8c1a81-669d-4c8d-92ce-79bf03c82500",
+       "isInteractive": true,
+       "tokenIssuerName": "",
+       "tokenIssuerType": "AzureAD",
+       "authenticationProcessingDetails": [
+        {
+         "key": "Legacy TLS (TLS 1.0, 1.1, 3DES)",
+         "value": "False"
+        },
+        {
+         "key": "Is CAE Token",
+         "value": "False"
+        }
+       ],
+       "networkLocationDetails": [],
+       "clientCredentialType": "none",
+       "processingTimeInMilliseconds": 56,
+       "riskDetail": "none",
+       "riskLevelAggregated": "none",
+       "riskLevelDuringSignIn": "none",
+       "riskState": "none",
+       "riskEventTypes": [],
+       "riskEventTypes_v2": [],
+       "resourceDisplayName": "Windows Azure Active Directory",
+       "resourceId": "00000002-0000-0000-c000-000000000000",
+       "resourceTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "homeTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "authenticationDetails": [
+        {
+         "authenticationStepDateTime": "2023-06-16T18:10:04.2658269+00:00",
+         "authenticationMethod": "Password",
+         "authenticationMethodDetail": "Password in the cloud",
+         "succeeded": false,
+         "authenticationStepResultDetail": "Invalid username or password or Invalid on-premise username or password.",
+         "authenticationStepRequirement": "Primary authentication",
+         "StatusSequence": 0,
+         "RequestSequence": 1
+        }
+       ],
+       "authenticationRequirementPolicies": [],
+       "sessionLifetimePolicies": [],
+       "authenticationRequirement": "singleFactorAuthentication",
+       "alternateSignInName": "Elizabeth.Walker@splunkresearch.com",
+       "signInIdentifier": "Elizabeth.Walker@splunkresearch.com",
+       "servicePrincipalId": "",
+       "userType": "Member",
+       "flaggedForReview": false,
+       "isTenantRestricted": false,
+       "autonomousSystemNumber": 12271,
+       "crossTenantAccessType": "none",
+       "privateLinkDetails": {},
+       "ssoExtensionVersion": "",
+       "uniqueTokenIdentifier": "gRqMDp1mjUySznm_A8glAA",
+       "authenticationStrengths": [],
+       "incomingTokenType": "none",
+       "authenticationProtocol": "none",
+       "appServicePrincipalId": null,
+       "resourceServicePrincipalId": "4d6bd7de-c9bc-45cc-b8ec-ae315f66bf77",
+       "rngcStatus": 0,
+       "managedIdentityType": "none"
+      }
+     },
+     {
+      "time": "2023-06-16T18:12:59.4866648Z",
+      "resourceId": "/tenants/fc69e276-e9e8-4af9-9002-1e410d77244e/providers/Microsoft.aadiam",
+      "operationName": "Sign-in activity",
+      "operationVersion": "1.0",
+      "category": "SignInLogs",
+      "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+      "resultType": "50126",
+      "resultSignature": "None",
+      "resultDescription": "Invalid username or password or Invalid on-premise username or password.",
+      "durationMs": 0,
+      "callerIpAddress": "82.1.1.35",
+      "correlationId": "bf91bac8-3857-47ad-bc91-f7a0e8099ae3",
+      "identity": "Evelyn.Martinez",
+      "Level": 4,
+      "location": "US",
+      "properties": {
+       "id": "6c2f66eb-4602-4cdf-9aa6-47f0644f7f00",
+       "createdDateTime": "2023-06-16T18:10:05.233401+00:00",
+       "userDisplayName": "Evelyn.Martinez",
+       "userPrincipalName": "evelyn.martinez@splunkresearch.com",
+       "userId": "13981ca6-1fd3-4701-9ba7-dc96ad5f273e",
+       "appId": "1b730954-1685-4b74-9bfd-dac224a7b894",
+       "appDisplayName": "Azure Active Directory PowerShell",
+       "ipAddress": "82.1.1.35",
+       "status": {
+        "errorCode": 50126,
+        "failureReason": "Invalid username or password or Invalid on-premise username or password."
+       },
+       "clientAppUsed": "Mobile Apps and Desktop clients",
+       "userAgent": "Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1.22621.963",
+       "deviceDetail": {
+        "deviceId": "",
+        "operatingSystem": "Windows 10"
+       },
+       "location": {
+        "city": "New York",
+        "state": "New York",
+        "countryOrRegion": "US",
+        "geoCoordinates": {
+         "latitude": 30.76034164428711,
+         "longitude": -73.99822235107422
+        }
+       },
+       "correlationId": "bf91bac8-3857-47ad-bc91-f7a0e8099ae3",
+       "conditionalAccessStatus": "notApplied",
+       "appliedConditionalAccessPolicies": [],
+       "authenticationContextClassReferences": [],
+       "originalRequestId": "6c2f66eb-4602-4cdf-9aa6-47f0644f7f00",
+       "isInteractive": true,
+       "tokenIssuerName": "",
+       "tokenIssuerType": "AzureAD",
+       "authenticationProcessingDetails": [
+        {
+         "key": "Legacy TLS (TLS 1.0, 1.1, 3DES)",
+         "value": "False"
+        },
+        {
+         "key": "Is CAE Token",
+         "value": "False"
+        }
+       ],
+       "networkLocationDetails": [],
+       "clientCredentialType": "none",
+       "processingTimeInMilliseconds": 64,
+       "riskDetail": "none",
+       "riskLevelAggregated": "none",
+       "riskLevelDuringSignIn": "none",
+       "riskState": "none",
+       "riskEventTypes": [],
+       "riskEventTypes_v2": [],
+       "resourceDisplayName": "Windows Azure Active Directory",
+       "resourceId": "00000002-0000-0000-c000-000000000000",
+       "resourceTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "homeTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "authenticationDetails": [
+        {
+         "authenticationStepDateTime": "2023-06-16T18:10:05.233401+00:00",
+         "authenticationMethod": "Password",
+         "authenticationMethodDetail": "Password in the cloud",
+         "succeeded": false,
+         "authenticationStepResultDetail": "Invalid username or password or Invalid on-premise username or password.",
+         "authenticationStepRequirement": "Primary authentication",
+         "StatusSequence": 0,
+         "RequestSequence": 1
+        }
+       ],
+       "authenticationRequirementPolicies": [],
+       "sessionLifetimePolicies": [],
+       "authenticationRequirement": "singleFactorAuthentication",
+       "alternateSignInName": "Evelyn.Martinez@splunkresearch.com",
+       "signInIdentifier": "Evelyn.Martinez@splunkresearch.com",
+       "servicePrincipalId": "",
+       "userType": "Member",
+       "flaggedForReview": false,
+       "isTenantRestricted": false,
+       "autonomousSystemNumber": 12271,
+       "crossTenantAccessType": "none",
+       "privateLinkDetails": {},
+       "ssoExtensionVersion": "",
+       "uniqueTokenIdentifier": "62YvbAJG30yapkfwZE9_AA",
+       "authenticationStrengths": [],
+       "incomingTokenType": "none",
+       "authenticationProtocol": "none",
+       "appServicePrincipalId": null,
+       "resourceServicePrincipalId": "4d6bd7de-c9bc-45cc-b8ec-ae315f66bf77",
+       "rngcStatus": 0,
+       "managedIdentityType": "none"
+      }
+     },
+     {
+      "time": "2023-06-16T18:12:58.0044761Z",
+      "resourceId": "/tenants/fc69e276-e9e8-4af9-9002-1e410d77244e/providers/Microsoft.aadiam",
+      "operationName": "Sign-in activity",
+      "operationVersion": "1.0",
+      "category": "SignInLogs",
+      "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+      "resultType": "50126",
+      "resultSignature": "None",
+      "resultDescription": "Invalid username or password or Invalid on-premise username or password.",
+      "durationMs": 0,
+      "callerIpAddress": "82.1.1.35",
+      "correlationId": "3d620c1e-6791-45bb-8b59-713b1b1f1e6b",
+      "identity": "Christopher.Collins",
+      "Level": 4,
+      "location": "US",
+      "properties": {
+       "id": "071eec23-ccef-42be-aae4-93a550156200",
+       "createdDateTime": "2023-06-16T18:10:03.1766598+00:00",
+       "userDisplayName": "Christopher.Collins",
+       "userPrincipalName": "christopher.collins@splunkresearch.com",
+       "userId": "79a7f219-29bf-460b-9368-6f6e1d89b002",
+       "appId": "1b730954-1685-4b74-9bfd-dac224a7b894",
+       "appDisplayName": "Azure Active Directory PowerShell",
+       "ipAddress": "82.1.1.35",
+       "status": {
+        "errorCode": 50126,
+        "failureReason": "Invalid username or password or Invalid on-premise username or password."
+       },
+       "clientAppUsed": "Mobile Apps and Desktop clients",
+       "userAgent": "Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1.22621.963",
+       "deviceDetail": {
+        "deviceId": "",
+        "operatingSystem": "Windows 10"
+       },
+       "location": {
+        "city": "New York",
+        "state": "New York",
+        "countryOrRegion": "US",
+        "geoCoordinates": {
+         "latitude": 30.76034164428711,
+         "longitude": -73.99822235107422
+        }
+       },
+       "correlationId": "3d620c1e-6791-45bb-8b59-713b1b1f1e6b",
+       "conditionalAccessStatus": "notApplied",
+       "appliedConditionalAccessPolicies": [],
+       "authenticationContextClassReferences": [],
+       "originalRequestId": "071eec23-ccef-42be-aae4-93a550156200",
+       "isInteractive": true,
+       "tokenIssuerName": "",
+       "tokenIssuerType": "AzureAD",
+       "authenticationProcessingDetails": [
+        {
+         "key": "Legacy TLS (TLS 1.0, 1.1, 3DES)",
+         "value": "False"
+        },
+        {
+         "key": "Is CAE Token",
+         "value": "False"
+        }
+       ],
+       "networkLocationDetails": [],
+       "clientCredentialType": "none",
+       "processingTimeInMilliseconds": 92,
+       "riskDetail": "none",
+       "riskLevelAggregated": "none",
+       "riskLevelDuringSignIn": "none",
+       "riskState": "none",
+       "riskEventTypes": [],
+       "riskEventTypes_v2": [],
+       "resourceDisplayName": "Windows Azure Active Directory",
+       "resourceId": "00000002-0000-0000-c000-000000000000",
+       "resourceTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "homeTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "authenticationDetails": [
+        {
+         "authenticationStepDateTime": "2023-06-16T18:10:03.1766598+00:00",
+         "authenticationMethod": "Password",
+         "authenticationMethodDetail": "Password in the cloud",
+         "succeeded": false,
+         "authenticationStepResultDetail": "Invalid username or password or Invalid on-premise username or password.",
+         "authenticationStepRequirement": "Primary authentication",
+         "StatusSequence": 0,
+         "RequestSequence": 1
+        }
+       ],
+       "authenticationRequirementPolicies": [],
+       "sessionLifetimePolicies": [],
+       "authenticationRequirement": "singleFactorAuthentication",
+       "alternateSignInName": "Christopher.Collins@splunkresearch.com",
+       "signInIdentifier": "Christopher.Collins@splunkresearch.com",
+       "servicePrincipalId": "",
+       "userType": "Member",
+       "flaggedForReview": false,
+       "isTenantRestricted": false,
+       "autonomousSystemNumber": 12271,
+       "crossTenantAccessType": "none",
+       "privateLinkDetails": {},
+       "ssoExtensionVersion": "",
+       "uniqueTokenIdentifier": "I-weB-_MvkKq5JOlUBViAA",
+       "authenticationStrengths": [],
+       "incomingTokenType": "none",
+       "authenticationProtocol": "none",
+       "appServicePrincipalId": null,
+       "resourceServicePrincipalId": "4d6bd7de-c9bc-45cc-b8ec-ae315f66bf77",
+       "rngcStatus": 0,
+       "managedIdentityType": "none"
+      }
+     },
+     {
+      "time": "2023-06-16T18:12:53.3846330Z",
+      "resourceId": "/tenants/fc69e276-e9e8-4af9-9002-1e410d77244e/providers/Microsoft.aadiam",
+      "operationName": "Sign-in activity",
+      "operationVersion": "1.0",
+      "category": "SignInLogs",
+      "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+      "resultType": "50126",
+      "resultSignature": "None",
+      "resultDescription": "Invalid username or password or Invalid on-premise username or password.",
+      "durationMs": 0,
+      "callerIpAddress": "82.1.1.35",
+      "correlationId": "0bbb3438-0d4d-4b03-8fc3-64c99db9dc0b",
+      "identity": "Ava.Brown",
+      "Level": 4,
+      "location": "US",
+      "properties": {
+       "id": "49eabca3-01b9-4754-a1b0-4fadceef7800",
+       "createdDateTime": "2023-06-16T18:10:02.0571298+00:00",
+       "userDisplayName": "Ava.Brown",
+       "userPrincipalName": "ava.brown@splunkresearch.com",
+       "userId": "e64306e1-7b28-4931-b0d2-11e1d5bea6c6",
+       "appId": "1b730954-1685-4b74-9bfd-dac224a7b894",
+       "appDisplayName": "Azure Active Directory PowerShell",
+       "ipAddress": "82.1.1.35",
+       "status": {
+        "errorCode": 50126,
+        "failureReason": "Invalid username or password or Invalid on-premise username or password."
+       },
+       "clientAppUsed": "Mobile Apps and Desktop clients",
+       "userAgent": "Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1.22621.963",
+       "deviceDetail": {
+        "deviceId": "",
+        "operatingSystem": "Windows 10"
+       },
+       "location": {
+        "city": "New York",
+        "state": "New York",
+        "countryOrRegion": "US",
+        "geoCoordinates": {
+         "latitude": 30.76034164428711,
+         "longitude": -73.99822235107422
+        }
+       },
+       "correlationId": "0bbb3438-0d4d-4b03-8fc3-64c99db9dc0b",
+       "conditionalAccessStatus": "notApplied",
+       "appliedConditionalAccessPolicies": [],
+       "authenticationContextClassReferences": [],
+       "originalRequestId": "49eabca3-01b9-4754-a1b0-4fadceef7800",
+       "isInteractive": true,
+       "tokenIssuerName": "",
+       "tokenIssuerType": "AzureAD",
+       "authenticationProcessingDetails": [
+        {
+         "key": "Legacy TLS (TLS 1.0, 1.1, 3DES)",
+         "value": "False"
+        },
+        {
+         "key": "Is CAE Token",
+         "value": "False"
+        }
+       ],
+       "networkLocationDetails": [],
+       "clientCredentialType": "none",
+       "processingTimeInMilliseconds": 73,
+       "riskDetail": "none",
+       "riskLevelAggregated": "none",
+       "riskLevelDuringSignIn": "none",
+       "riskState": "none",
+       "riskEventTypes": [],
+       "riskEventTypes_v2": [],
+       "resourceDisplayName": "Windows Azure Active Directory",
+       "resourceId": "00000002-0000-0000-c000-000000000000",
+       "resourceTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "homeTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "authenticationDetails": [
+        {
+         "authenticationStepDateTime": "2023-06-16T18:10:02.0571298+00:00",
+         "authenticationMethod": "Password",
+         "authenticationMethodDetail": "Password in the cloud",
+         "succeeded": false,
+         "authenticationStepResultDetail": "Invalid username or password or Invalid on-premise username or password.",
+         "authenticationStepRequirement": "Primary authentication",
+         "StatusSequence": 0,
+         "RequestSequence": 1
+        }
+       ],
+       "authenticationRequirementPolicies": [],
+       "sessionLifetimePolicies": [],
+       "authenticationRequirement": "singleFactorAuthentication",
+       "alternateSignInName": "Ava.Brown@splunkresearch.com",
+       "signInIdentifier": "Ava.Brown@splunkresearch.com",
+       "servicePrincipalId": "",
+       "userType": "Member",
+       "flaggedForReview": false,
+       "isTenantRestricted": false,
+       "autonomousSystemNumber": 12271,
+       "crossTenantAccessType": "none",
+       "privateLinkDetails": {},
+       "ssoExtensionVersion": "",
+       "uniqueTokenIdentifier": "o7zqSbkBVEehsE-tzu94AA",
+       "authenticationStrengths": [],
+       "incomingTokenType": "none",
+       "authenticationProtocol": "none",
+       "appServicePrincipalId": null,
+       "resourceServicePrincipalId": "4d6bd7de-c9bc-45cc-b8ec-ae315f66bf77",
+       "rngcStatus": 0,
+       "managedIdentityType": "none"
+      }
+     },
+     {
+      "time": "2023-06-16T18:12:53.2421443Z",
+      "resourceId": "/tenants/fc69e276-e9e8-4af9-9002-1e410d77244e/providers/Microsoft.aadiam",
+      "operationName": "Sign-in activity",
+      "operationVersion": "1.0",
+      "category": "SignInLogs",
+      "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+      "resultType": "50126",
+      "resultSignature": "None",
+      "resultDescription": "Invalid username or password or Invalid on-premise username or password.",
+      "durationMs": 0,
+      "callerIpAddress": "82.1.1.35",
+      "correlationId": "4ca4230e-737c-4df7-b59a-f1c4104292df",
+      "identity": "Sophia.Miller",
+      "Level": 4,
+      "location": "US",
+      "properties": {
+       "id": "485fd299-4f1d-45e1-8837-7a8b62918d00",
+       "createdDateTime": "2023-06-16T18:10:11.3320889+00:00",
+       "userDisplayName": "Sophia.Miller",
+       "userPrincipalName": "sophia.miller@splunkresearch.com",
+       "userId": "aa1f96c2-df36-4330-9e46-6d73aa1ff4d3",
+       "appId": "1b730954-1685-4b74-9bfd-dac224a7b894",
+       "appDisplayName": "Azure Active Directory PowerShell",
+       "ipAddress": "82.1.1.35",
+       "status": {
+        "errorCode": 50126,
+        "failureReason": "Invalid username or password or Invalid on-premise username or password."
+       },
+       "clientAppUsed": "Mobile Apps and Desktop clients",
+       "userAgent": "Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1.22621.963",
+       "deviceDetail": {
+        "deviceId": "",
+        "operatingSystem": "Windows 10"
+       },
+       "location": {
+        "city": "New York",
+        "state": "New York",
+        "countryOrRegion": "US",
+        "geoCoordinates": {
+         "latitude": 30.76034164428711,
+         "longitude": -73.99822235107422
+        }
+       },
+       "correlationId": "4ca4230e-737c-4df7-b59a-f1c4104292df",
+       "conditionalAccessStatus": "notApplied",
+       "appliedConditionalAccessPolicies": [],
+       "authenticationContextClassReferences": [],
+       "originalRequestId": "485fd299-4f1d-45e1-8837-7a8b62918d00",
+       "isInteractive": true,
+       "tokenIssuerName": "",
+       "tokenIssuerType": "AzureAD",
+       "authenticationProcessingDetails": [
+        {
+         "key": "Legacy TLS (TLS 1.0, 1.1, 3DES)",
+         "value": "False"
+        },
+        {
+         "key": "Is CAE Token",
+         "value": "False"
+        }
+       ],
+       "networkLocationDetails": [],
+       "clientCredentialType": "none",
+       "processingTimeInMilliseconds": 37,
+       "riskDetail": "none",
+       "riskLevelAggregated": "none",
+       "riskLevelDuringSignIn": "none",
+       "riskState": "none",
+       "riskEventTypes": [],
+       "riskEventTypes_v2": [],
+       "resourceDisplayName": "Windows Azure Active Directory",
+       "resourceId": "00000002-0000-0000-c000-000000000000",
+       "resourceTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "homeTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "authenticationDetails": [
+        {
+         "authenticationStepDateTime": "2023-06-16T18:10:11.3320889+00:00",
+         "authenticationMethod": "Password",
+         "authenticationMethodDetail": "Password in the cloud",
+         "succeeded": false,
+         "authenticationStepResultDetail": "Invalid username or password or Invalid on-premise username or password.",
+         "authenticationStepRequirement": "Primary authentication",
+         "StatusSequence": 0,
+         "RequestSequence": 1
+        }
+       ],
+       "authenticationRequirementPolicies": [],
+       "sessionLifetimePolicies": [],
+       "authenticationRequirement": "singleFactorAuthentication",
+       "alternateSignInName": "Sophia.Miller@splunkresearch.com",
+       "signInIdentifier": "Sophia.Miller@splunkresearch.com",
+       "servicePrincipalId": "",
+       "userType": "Member",
+       "flaggedForReview": false,
+       "isTenantRestricted": false,
+       "autonomousSystemNumber": 12271,
+       "crossTenantAccessType": "none",
+       "privateLinkDetails": {},
+       "ssoExtensionVersion": "",
+       "uniqueTokenIdentifier": "mdJfSB1P4UWIN3qLYpGNAA",
+       "authenticationStrengths": [],
+       "incomingTokenType": "none",
+       "authenticationProtocol": "none",
+       "appServicePrincipalId": null,
+       "resourceServicePrincipalId": "4d6bd7de-c9bc-45cc-b8ec-ae315f66bf77",
+       "rngcStatus": 0,
+       "managedIdentityType": "none"
+      }
+     },
+     {
+      "time": "2023-06-16T18:12:53.2421443Z",
+      "resourceId": "/tenants/fc69e276-e9e8-4af9-9002-1e410d77244e/providers/Microsoft.aadiam",
+      "operationName": "Sign-in activity",
+      "operationVersion": "1.0",
+      "category": "SignInLogs",
+      "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+      "resultType": "50126",
+      "resultSignature": "None",
+      "resultDescription": "Invalid username or password or Invalid on-premise username or password.",
+      "durationMs": 0,
+      "callerIpAddress": "82.1.1.35",
+      "correlationId": "6bccdf4b-a0b8-4a12-9a25-c1a6a801dc87",
+      "identity": "Noah.Jones",
+      "Level": 4,
+      "location": "US",
+      "properties": {
+       "id": "485fd299-4f1d-45e1-8837-7a8be9908d00",
+       "createdDateTime": "2023-06-16T18:10:09.372994+00:00",
+       "userDisplayName": "Noah.Jones",
+       "userPrincipalName": "noah.jones@splunkresearch.com",
+       "userId": "fcad70d7-e561-4c18-846c-96296c0fcf08",
+       "appId": "1b730954-1685-4b74-9bfd-dac224a7b894",
+       "appDisplayName": "Azure Active Directory PowerShell",
+       "ipAddress": "82.1.1.35",
+       "status": {
+        "errorCode": 50126,
+        "failureReason": "Invalid username or password or Invalid on-premise username or password."
+       },
+       "clientAppUsed": "Mobile Apps and Desktop clients",
+       "userAgent": "Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1.22621.963",
+       "deviceDetail": {
+        "deviceId": "",
+        "operatingSystem": "Windows 10"
+       },
+       "location": {
+        "city": "New York",
+        "state": "New York",
+        "countryOrRegion": "US",
+        "geoCoordinates": {
+         "latitude": 30.76034164428711,
+         "longitude": -73.99822235107422
+        }
+       },
+       "correlationId": "6bccdf4b-a0b8-4a12-9a25-c1a6a801dc87",
+       "conditionalAccessStatus": "notApplied",
+       "appliedConditionalAccessPolicies": [],
+       "authenticationContextClassReferences": [],
+       "originalRequestId": "485fd299-4f1d-45e1-8837-7a8be9908d00",
+       "isInteractive": true,
+       "tokenIssuerName": "",
+       "tokenIssuerType": "AzureAD",
+       "authenticationProcessingDetails": [
+        {
+         "key": "Legacy TLS (TLS 1.0, 1.1, 3DES)",
+         "value": "False"
+        },
+        {
+         "key": "Is CAE Token",
+         "value": "False"
+        }
+       ],
+       "networkLocationDetails": [],
+       "clientCredentialType": "none",
+       "processingTimeInMilliseconds": 50,
+       "riskDetail": "none",
+       "riskLevelAggregated": "none",
+       "riskLevelDuringSignIn": "none",
+       "riskState": "none",
+       "riskEventTypes": [],
+       "riskEventTypes_v2": [],
+       "resourceDisplayName": "Windows Azure Active Directory",
+       "resourceId": "00000002-0000-0000-c000-000000000000",
+       "resourceTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "homeTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "authenticationDetails": [
+        {
+         "authenticationStepDateTime": "2023-06-16T18:10:09.372994+00:00",
+         "authenticationMethod": "Password",
+         "authenticationMethodDetail": "Password in the cloud",
+         "succeeded": false,
+         "authenticationStepResultDetail": "Invalid username or password or Invalid on-premise username or password.",
+         "authenticationStepRequirement": "Primary authentication",
+         "StatusSequence": 0,
+         "RequestSequence": 1
+        }
+       ],
+       "authenticationRequirementPolicies": [],
+       "sessionLifetimePolicies": [],
+       "authenticationRequirement": "singleFactorAuthentication",
+       "alternateSignInName": "Noah.Jones@splunkresearch.com",
+       "signInIdentifier": "Noah.Jones@splunkresearch.com",
+       "servicePrincipalId": "",
+       "userType": "Member",
+       "flaggedForReview": false,
+       "isTenantRestricted": false,
+       "autonomousSystemNumber": 12271,
+       "crossTenantAccessType": "none",
+       "privateLinkDetails": {},
+       "ssoExtensionVersion": "",
+       "uniqueTokenIdentifier": "mdJfSB1P4UWIN3qL6ZCNAA",
+       "authenticationStrengths": [],
+       "incomingTokenType": "none",
+       "authenticationProtocol": "none",
+       "appServicePrincipalId": null,
+       "resourceServicePrincipalId": "4d6bd7de-c9bc-45cc-b8ec-ae315f66bf77",
+       "rngcStatus": 0,
+       "managedIdentityType": "none"
+      }
+     },
+     {
+      "time": "2023-06-16T18:12:53.2421443Z",
+      "resourceId": "/tenants/fc69e276-e9e8-4af9-9002-1e410d77244e/providers/Microsoft.aadiam",
+      "operationName": "Sign-in activity",
+      "operationVersion": "1.0",
+      "category": "SignInLogs",
+      "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+      "resultType": "50126",
+      "resultSignature": "None",
+      "resultDescription": "Invalid username or password or Invalid on-premise username or password.",
+      "durationMs": 0,
+      "callerIpAddress": "82.1.1.35",
+      "correlationId": "948df06c-f794-46dc-a712-84a17e52340b",
+      "identity": "Isabella.Moore",
+      "Level": 4,
+      "location": "US",
+      "properties": {
+       "id": "485fd299-4f1d-45e1-8837-7a8b09908d00",
+       "createdDateTime": "2023-06-16T18:10:05.9006904+00:00",
+       "userDisplayName": "Isabella.Moore",
+       "userPrincipalName": "isabella.moore@splunkresearch.com",
+       "userId": "b7e2717d-3b71-43a5-9656-7e70b0b735d0",
+       "appId": "1b730954-1685-4b74-9bfd-dac224a7b894",
+       "appDisplayName": "Azure Active Directory PowerShell",
+       "ipAddress": "82.1.1.35",
+       "status": {
+        "errorCode": 50126,
+        "failureReason": "Invalid username or password or Invalid on-premise username or password."
+       },
+       "clientAppUsed": "Mobile Apps and Desktop clients",
+       "userAgent": "Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1.22621.963",
+       "deviceDetail": {
+        "deviceId": "",
+        "operatingSystem": "Windows 10"
+       },
+       "location": {
+        "city": "New York",
+        "state": "New York",
+        "countryOrRegion": "US",
+        "geoCoordinates": {
+         "latitude": 30.76034164428711,
+         "longitude": -73.99822235107422
+        }
+       },
+       "correlationId": "948df06c-f794-46dc-a712-84a17e52340b",
+       "conditionalAccessStatus": "notApplied",
+       "appliedConditionalAccessPolicies": [],
+       "authenticationContextClassReferences": [],
+       "originalRequestId": "485fd299-4f1d-45e1-8837-7a8b09908d00",
+       "isInteractive": true,
+       "tokenIssuerName": "",
+       "tokenIssuerType": "AzureAD",
+       "authenticationProcessingDetails": [
+        {
+         "key": "Legacy TLS (TLS 1.0, 1.1, 3DES)",
+         "value": "False"
+        },
+        {
+         "key": "Is CAE Token",
+         "value": "False"
+        }
+       ],
+       "networkLocationDetails": [],
+       "clientCredentialType": "none",
+       "processingTimeInMilliseconds": 37,
+       "riskDetail": "none",
+       "riskLevelAggregated": "none",
+       "riskLevelDuringSignIn": "none",
+       "riskState": "none",
+       "riskEventTypes": [],
+       "riskEventTypes_v2": [],
+       "resourceDisplayName": "Windows Azure Active Directory",
+       "resourceId": "00000002-0000-0000-c000-000000000000",
+       "resourceTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "homeTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "authenticationDetails": [
+        {
+         "authenticationStepDateTime": "2023-06-16T18:10:05.9006904+00:00",
+         "authenticationMethod": "Password",
+         "authenticationMethodDetail": "Password in the cloud",
+         "succeeded": false,
+         "authenticationStepResultDetail": "Invalid username or password or Invalid on-premise username or password.",
+         "authenticationStepRequirement": "Primary authentication",
+         "StatusSequence": 0,
+         "RequestSequence": 1
+        }
+       ],
+       "authenticationRequirementPolicies": [],
+       "sessionLifetimePolicies": [],
+       "authenticationRequirement": "singleFactorAuthentication",
+       "alternateSignInName": "Isabella.Moore@splunkresearch.com",
+       "signInIdentifier": "Isabella.Moore@splunkresearch.com",
+       "servicePrincipalId": "",
+       "userType": "Member",
+       "flaggedForReview": false,
+       "isTenantRestricted": false,
+       "autonomousSystemNumber": 12271,
+       "crossTenantAccessType": "none",
+       "privateLinkDetails": {},
+       "ssoExtensionVersion": "",
+       "uniqueTokenIdentifier": "mdJfSB1P4UWIN3qLCZCNAA",
+       "authenticationStrengths": [],
+       "incomingTokenType": "none",
+       "authenticationProtocol": "none",
+       "appServicePrincipalId": null,
+       "resourceServicePrincipalId": "4d6bd7de-c9bc-45cc-b8ec-ae315f66bf77",
+       "rngcStatus": 0,
+       "managedIdentityType": "none"
+      }
+     },
+     {
+      "time": "2023-06-16T18:12:53.2421443Z",
+      "resourceId": "/tenants/fc69e276-e9e8-4af9-9002-1e410d77244e/providers/Microsoft.aadiam",
+      "operationName": "Sign-in activity",
+      "operationVersion": "1.0",
+      "category": "SignInLogs",
+      "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+      "resultType": "50126",
+      "resultSignature": "None",
+      "resultDescription": "Invalid username or password or Invalid on-premise username or password.",
+      "durationMs": 0,
+      "callerIpAddress": "82.1.1.35",
+      "correlationId": "7958a0d5-378b-4951-aef4-b0fcf596cfe4",
+      "identity": "Charlotte.Jackson",
+      "Level": 4,
+      "location": "US",
+      "properties": {
+       "id": "485fd299-4f1d-45e1-8837-7a8b398f8d00",
+       "createdDateTime": "2023-06-16T18:10:02.7819912+00:00",
+       "userDisplayName": "Charlotte.Jackson",
+       "userPrincipalName": "charlotte.jackson@splunkresearch.com",
+       "userId": "bfa047bc-572f-4f00-b73c-877db0a77983",
+       "appId": "1b730954-1685-4b74-9bfd-dac224a7b894",
+       "appDisplayName": "Azure Active Directory PowerShell",
+       "ipAddress": "82.1.1.35",
+       "status": {
+        "errorCode": 50126,
+        "failureReason": "Invalid username or password or Invalid on-premise username or password."
+       },
+       "clientAppUsed": "Mobile Apps and Desktop clients",
+       "userAgent": "Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1.22621.963",
+       "deviceDetail": {
+        "deviceId": "",
+        "operatingSystem": "Windows 10"
+       },
+       "location": {
+        "city": "New York",
+        "state": "New York",
+        "countryOrRegion": "US",
+        "geoCoordinates": {
+         "latitude": 30.76034164428711,
+         "longitude": -73.99822235107422
+        }
+       },
+       "correlationId": "7958a0d5-378b-4951-aef4-b0fcf596cfe4",
+       "conditionalAccessStatus": "notApplied",
+       "appliedConditionalAccessPolicies": [],
+       "authenticationContextClassReferences": [],
+       "originalRequestId": "485fd299-4f1d-45e1-8837-7a8b398f8d00",
+       "isInteractive": true,
+       "tokenIssuerName": "",
+       "tokenIssuerType": "AzureAD",
+       "authenticationProcessingDetails": [
+        {
+         "key": "Legacy TLS (TLS 1.0, 1.1, 3DES)",
+         "value": "False"
+        },
+        {
+         "key": "Is CAE Token",
+         "value": "False"
+        }
+       ],
+       "networkLocationDetails": [],
+       "clientCredentialType": "none",
+       "processingTimeInMilliseconds": 59,
+       "riskDetail": "none",
+       "riskLevelAggregated": "none",
+       "riskLevelDuringSignIn": "none",
+       "riskState": "none",
+       "riskEventTypes": [],
+       "riskEventTypes_v2": [],
+       "resourceDisplayName": "Windows Azure Active Directory",
+       "resourceId": "00000002-0000-0000-c000-000000000000",
+       "resourceTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "homeTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "authenticationDetails": [
+        {
+         "authenticationStepDateTime": "2023-06-16T18:10:02.7819912+00:00",
+         "authenticationMethod": "Password",
+         "authenticationMethodDetail": "Password in the cloud",
+         "succeeded": false,
+         "authenticationStepResultDetail": "Invalid username or password or Invalid on-premise username or password.",
+         "authenticationStepRequirement": "Primary authentication",
+         "StatusSequence": 0,
+         "RequestSequence": 1
+        }
+       ],
+       "authenticationRequirementPolicies": [],
+       "sessionLifetimePolicies": [],
+       "authenticationRequirement": "singleFactorAuthentication",
+       "alternateSignInName": "Charlotte.Jackson@splunkresearch.com",
+       "signInIdentifier": "Charlotte.Jackson@splunkresearch.com",
+       "servicePrincipalId": "",
+       "userType": "Member",
+       "flaggedForReview": false,
+       "isTenantRestricted": false,
+       "autonomousSystemNumber": 12271,
+       "crossTenantAccessType": "none",
+       "privateLinkDetails": {},
+       "ssoExtensionVersion": "",
+       "uniqueTokenIdentifier": "mdJfSB1P4UWIN3qLOY-NAA",
+       "authenticationStrengths": [],
+       "incomingTokenType": "none",
+       "authenticationProtocol": "none",
+       "appServicePrincipalId": null,
+       "resourceServicePrincipalId": "4d6bd7de-c9bc-45cc-b8ec-ae315f66bf77",
+       "rngcStatus": 0,
+       "managedIdentityType": "none"
+      }
+     },
+     {
+      "time": "2023-06-16T18:12:33.3719874Z",
+      "resourceId": "/tenants/fc69e276-e9e8-4af9-9002-1e410d77244e/providers/Microsoft.aadiam",
+      "operationName": "Sign-in activity",
+      "operationVersion": "1.0",
+      "category": "SignInLogs",
+      "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+      "resultType": "50126",
+      "resultSignature": "None",
+      "resultDescription": "Invalid username or password or Invalid on-premise username or password.",
+      "durationMs": 0,
+      "callerIpAddress": "82.1.1.35",
+      "correlationId": "d4cf7693-6304-44db-ae30-16a2c4591bd9",
+      "identity": "Oliver.Taylor",
+      "Level": 4,
+      "location": "US",
+      "properties": {
+       "id": "cc6787b7-c2ac-44d8-a352-03ae4cf97500",
+       "createdDateTime": "2023-06-16T18:10:09.6651504+00:00",
+       "userDisplayName": "Oliver.Taylor",
+       "userPrincipalName": "oliver.taylor@splunkresearch.com",
+       "userId": "e29dc10d-8e08-4eb8-b7a3-a4ad7f18a4d3",
+       "appId": "1b730954-1685-4b74-9bfd-dac224a7b894",
+       "appDisplayName": "Azure Active Directory PowerShell",
+       "ipAddress": "82.1.1.35",
+       "status": {
+        "errorCode": 50126,
+        "failureReason": "Invalid username or password or Invalid on-premise username or password."
+       },
+       "clientAppUsed": "Mobile Apps and Desktop clients",
+       "userAgent": "Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1.22621.963",
+       "deviceDetail": {
+        "deviceId": "",
+        "operatingSystem": "Windows 10"
+       },
+       "location": {
+        "city": "New York",
+        "state": "New York",
+        "countryOrRegion": "US",
+        "geoCoordinates": {
+         "latitude": 30.76034164428711,
+         "longitude": -73.99822235107422
+        }
+       },
+       "correlationId": "d4cf7693-6304-44db-ae30-16a2c4591bd9",
+       "conditionalAccessStatus": "notApplied",
+       "appliedConditionalAccessPolicies": [],
+       "authenticationContextClassReferences": [],
+       "originalRequestId": "cc6787b7-c2ac-44d8-a352-03ae4cf97500",
+       "isInteractive": true,
+       "tokenIssuerName": "",
+       "tokenIssuerType": "AzureAD",
+       "authenticationProcessingDetails": [
+        {
+         "key": "Legacy TLS (TLS 1.0, 1.1, 3DES)",
+         "value": "False"
+        },
+        {
+         "key": "Is CAE Token",
+         "value": "False"
+        }
+       ],
+       "networkLocationDetails": [],
+       "clientCredentialType": "none",
+       "processingTimeInMilliseconds": 47,
+       "riskDetail": "none",
+       "riskLevelAggregated": "none",
+       "riskLevelDuringSignIn": "none",
+       "riskState": "none",
+       "riskEventTypes": [],
+       "riskEventTypes_v2": [],
+       "resourceDisplayName": "Windows Azure Active Directory",
+       "resourceId": "00000002-0000-0000-c000-000000000000",
+       "resourceTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "homeTenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "tenantId": "fc69e276-e9e8-4af9-9002-1e410d77244e",
+       "authenticationDetails": [
+        {
+         "authenticationStepDateTime": "2023-06-16T18:10:09.6651504+00:00",
+         "authenticationMethod": "Password",
+         "authenticationMethodDetail": "Password in the cloud",
+         "succeeded": false,
+         "authenticationStepResultDetail": "Invalid username or password or Invalid on-premise username or password.",
+         "authenticationStepRequirement": "Primary authentication",
+         "StatusSequence": 0,
+         "RequestSequence": 1
+        }
+       ],
+       "authenticationRequirementPolicies": [],
+       "sessionLifetimePolicies": [],
+       "authenticationRequirement": "singleFactorAuthentication",
+       "alternateSignInName": "Oliver.Taylor@splunkresearch.com",
+       "signInIdentifier": "Oliver.Taylor@splunkresearch.com",
+       "servicePrincipalId": "",
+       "userType": "Member",
+       "flaggedForReview": false,
+       "isTenantRestricted": false,
+       "autonomousSystemNumber": 12271,
+       "crossTenantAccessType": "none",
+       "privateLinkDetails": {},
+       "ssoExtensionVersion": "",
+       "uniqueTokenIdentifier": "t4dnzKzC2ESjUgOuTPl1AA",
+       "authenticationStrengths": [],
+       "incomingTokenType": "none",
+       "authenticationProtocol": "none",
+       "appServicePrincipalId": null,
+       "resourceServicePrincipalId": "4d6bd7de-c9bc-45cc-b8ec-ae315f66bf77",
+       "rngcStatus": 0,
+       "managedIdentityType": "none"
+      }
+     }
+    ],
+    "expect": [
+     "SIG-IDN-004",
+     "Authentication Failure Spike",
+     "SIG-IDN-001"
+    ]
+   }
+  ],
+  "okta": [
+   {
+    "from": "splunk/attack_data/datasets/attack_techniques/T1110.003/okta_multiple_users_from_ip/okta_multiple_users_from_ip.log",
+    "records": [
+     {
+      "actor": {
+       "id": "00ufb5gta21oowKfZ5d7",
+       "type": "User",
+       "alternateId": "user1@mail.com",
+       "displayName": "user1",
+       "detailEntry": null
+      },
+      "client": {
+       "userAgent": {
+        "rawUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        "os": "Mac OS 14.3.1 (Sonoma)",
+        "browser": "CHROME"
+       },
+       "zone": "null",
+       "device": "Computer",
+       "id": null,
+       "ipAddress": "120.1.121.43",
+       "geographicalContext": {
+        "city": "New York",
+        "state": "New York",
+        "country": "United States",
+        "postalCode": "20036",
+        "geolocation": {
+         "lat": 20.267,
+         "lon": -73.9926
+        }
+       }
+      },
+      "device": null,
+      "authenticationContext": {
+       "authenticationProvider": null,
+       "credentialProvider": null,
+       "credentialType": null,
+       "issuer": null,
+       "interface": null,
+       "authenticationStep": 0,
+       "externalSessionId": "idxmBLvUluVT5iiP1-HQ_x03Q"
+      },
+      "displayMessage": "User login to Okta",
+      "eventType": "user.session.start",
+      "outcome": {
+       "result": "FAILURE",
+       "reason": "INVALID_CREDENTIALS"
+      },
+      "published": "2024-02-28T19:10:32.404Z",
+      "securityContext": {
+       "asNumber": 12271,
+       "asOrg": "twc internal spectrum",
+       "isp": "charter communications inc",
+       "domain": "rr.com",
+       "isProxy": false
+      },
+      "severity": "WARN",
+      "debugContext": {
+       "debugData": {
+        "authnRequestId": "b1113cdef2f01c2d0d383701d205fae8",
+        "deviceFingerprint": "d69911333df33e59ee5b527168ebce3c",
+        "oktaUserAgentExtended": "okta-auth-js/7.0.1 okta-signin-widget-7.15.1",
+        "requestId": "13193928a76d7740be7904dfcedae816",
+        "dtHash": "839a8c5887555851775648c816148214fe54b681e48e2c576d5b2aae233123da",
+        "requestUri": "/idp/idx/identify",
+        "threatSuspected": "false",
+        "url": "/idp/idx/identify?"
+       }
+      },
+      "legacyEventType": "core.user_auth.login_failed",
+      "transaction": {
+       "type": "WEB",
+       "id": "13193928a76d7740be7904dfcedae816",
+       "detail": {}
+      },
+      "uuid": "0b46e9a0-d66d-11ee-9b09-397b8f897d74",
+      "version": "0",
+      "request": {
+       "ipChain": [
+        {
+         "ip": "120.1.121.43",
+         "geographicalContext": {
+          "city": "New York",
+          "state": "New York",
+          "country": "United States",
+          "postalCode": "20036",
+          "geolocation": {
+           "lat": 20.267,
+           "lon": -73.9926
+          }
+         },
+         "version": "V4",
+         "source": null
+        }
+       ]
+      },
+      "target": [
+       {
+        "id": "lae1pmckx4y3eePoI5d7",
+        "type": "AuthenticatorEnrollment",
+        "alternateId": "unknown",
+        "displayName": "Password",
+        "detailEntry": null
+       },
+       {
+        "id": "0oadu2s402mMhVgMC5d7",
+        "type": "AppInstance",
+        "alternateId": "Okta Dashboard",
+        "displayName": "Okta Dashboard",
+        "detailEntry": null
+       }
+      ]
+     },
+     {
+      "actor": {
+       "id": "00ufb5gta21oowKfZ5d7",
+       "type": "User",
+       "alternateId": "user1@mail.com",
+       "displayName": "user1",
+       "detailEntry": null
+      },
+      "client": {
+       "userAgent": {
+        "rawUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        "os": "Mac OS 14.3.1 (Sonoma)",
+        "browser": "CHROME"
+       },
+       "zone": "null",
+       "device": "Computer",
+       "id": null,
+       "ipAddress": "120.1.121.43",
+       "geographicalContext": {
+        "city": "New York",
+        "state": "New York",
+        "country": "United States",
+        "postalCode": "20036",
+        "geolocation": {
+         "lat": 20.267,
+         "lon": -73.9926
+        }
+       }
+      },
+      "device": null,
+      "authenticationContext": {
+       "authenticationProvider": "FACTOR_PROVIDER",
+       "credentialProvider": "OKTA_CREDENTIAL_PROVIDER",
+       "credentialType": null,
+       "issuer": null,
+       "interface": null,
+       "authenticationStep": 0,
+       "externalSessionId": "idxmBLvUluVT5iiP1-HQ_x03Q"
+      },
+      "displayMessage": "Authentication of user via MFA",
+      "eventType": "user.authentication.auth_via_mfa",
+      "outcome": {
+       "result": "FAILURE",
+       "reason": "INVALID_CREDENTIALS"
+      },
+      "published": "2024-02-28T19:10:32.402Z",
+      "securityContext": {
+       "asNumber": 12271,
+       "asOrg": "twc internal spectrum",
+       "isp": "charter communications inc",
+       "domain": "rr.com",
+       "isProxy": false
+      },
+      "severity": "INFO",
+      "debugContext": {
+       "debugData": {
+        "authnRequestId": "b1113cdef2f01c2d0d383701d205fae8",
+        "deviceFingerprint": "d69911333df33e59ee5b527168ebce3c",
+        "requestId": "13193928a76d7740be7904dfcedae816",
+        "authenticatorMethodChallengeTime": "2024-02-28T19:08:58.434Z",
+        "dtHash": "839a8c5887555851775648c816148214fe54b681e48e2c576d5b2aae233123da",
+        "requestUri": "/idp/idx/identify",
+        "threatSuspected": "false",
+        "factor": "PASSWORD_AS_FACTOR",
+        "factorIntent": "AUTHENTICATION",
+        "url": "/idp/idx/identify?"
+       }
+      },
+      "legacyEventType": "core.user.factor.attempt_fail",
+      "transaction": {
+       "type": "WEB",
+       "id": "13193928a76d7740be7904dfcedae816",
+       "detail": {}
+      },
+      "uuid": "0b469b7f-d66d-11ee-9b09-397b8f897d74",
+      "version": "0",
+      "request": {
+       "ipChain": [
+        {
+         "ip": "120.1.121.43",
+         "geographicalContext": {
+          "city": "New York",
+          "state": "New York",
+          "country": "United States",
+          "postalCode": "20036",
+          "geolocation": {
+           "lat": 20.267,
+           "lon": -73.9926
+          }
+         },
+         "version": "V4",
+         "source": null
+        }
+       ]
+      },
+      "target": [
+       {
+        "id": "00ufb5gta21oowKfZ5d7",
+        "type": "User",
+        "alternateId": "mvelazco@mail.com",
+        "displayName": "user1",
+        "detailEntry": null
+       },
+       {
+        "id": "lae1pmckx4y3eePoI5d7",
+        "type": "AuthenticatorEnrollment",
+        "alternateId": "unknown",
+        "displayName": "Password",
+        "detailEntry": {
+         "methodTypeUsed": "Password"
+        }
+       }
+      ]
+     },
+     {
+      "actor": {
+       "id": "00ufb5hl37Mmglvuo5d7",
+       "type": "User",
+       "alternateId": "user2@mail.com",
+       "displayName": "user2",
+       "detailEntry": null
+      },
+      "client": {
+       "userAgent": {
+        "rawUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        "os": "Mac OS 14.3.1 (Sonoma)",
+        "browser": "CHROME"
+       },
+       "zone": "null",
+       "device": "Computer",
+       "id": null,
+       "ipAddress": "120.1.121.43",
+       "geographicalContext": {
+        "city": "New York",
+        "state": "New York",
+        "country": "United States",
+        "postalCode": "20036",
+        "geolocation": {
+         "lat": 20.267,
+         "lon": -73.9926
+        }
+       }
+      },
+      "device": null,
+      "authenticationContext": {
+       "authenticationProvider": null,
+       "credentialProvider": null,
+       "credentialType": null,
+       "issuer": null,
+       "interface": null,
+       "authenticationStep": 0,
+       "externalSessionId": "idxmBLvUluVT5iiP1-HQ_x03Q"
+      },
+      "displayMessage": "User login to Okta",
+      "eventType": "user.session.start",
+      "outcome": {
+       "result": "FAILURE",
+       "reason": "INVALID_CREDENTIALS"
+      },
+      "published": "2024-02-28T19:10:24.161Z",
+      "securityContext": {
+       "asNumber": 12271,
+       "asOrg": "twc internal spectrum",
+       "isp": "charter communications inc",
+       "domain": "rr.com",
+       "isProxy": false
+      },
+      "severity": "WARN",
+      "debugContext": {
+       "debugData": {
+        "authnRequestId": "b1113cdef2f01c2d0d383701d205fae8",
+        "deviceFingerprint": "d69911333df33e59ee5b527168ebce3c",
+        "oktaUserAgentExtended": "okta-auth-js/7.0.1 okta-signin-widget-7.15.1",
+        "requestId": "b47fec88cb6e3490633d4d0bce1f709a",
+        "dtHash": "839a8c5887555851775648c816148214fe54b681e48e2c576d5b2aae233123da",
+        "requestUri": "/idp/idx/identify",
+        "threatSuspected": "false",
+        "url": "/idp/idx/identify?"
+       }
+      },
+      "legacyEventType": "core.user_auth.login_failed",
+      "transaction": {
+       "type": "WEB",
+       "id": "b47fec88cb6e3490633d4d0bce1f709a",
+       "detail": {}
+      },
+      "uuid": "065d21b8-d66d-11ee-b24b-6d537ebcc61a",
+      "version": "0",
+      "request": {
+       "ipChain": [
+        {
+         "ip": "120.1.121.43",
+         "geographicalContext": {
+          "city": "New York",
+          "state": "New York",
+          "country": "United States",
+          "postalCode": "20036",
+          "geolocation": {
+           "lat": 20.267,
+           "lon": -73.9926
+          }
+         },
+         "version": "V4",
+         "source": null
+        }
+       ]
+      },
+      "target": [
+       {
+        "id": "lae1pmc2v4swjbHpI5d7",
+        "type": "AuthenticatorEnrollment",
+        "alternateId": "unknown",
+        "displayName": "Password",
+        "detailEntry": null
+       },
+       {
+        "id": "0oadu2s402mMhVgMC5d7",
+        "type": "AppInstance",
+        "alternateId": "Okta Dashboard",
+        "displayName": "Okta Dashboard",
+        "detailEntry": null
+       }
+      ]
+     },
+     {
+      "actor": {
+       "id": "00ufb5hl37Mmglvuo5d7",
+       "type": "User",
+       "alternateId": "user2@mail.com",
+       "displayName": "user2",
+       "detailEntry": null
+      },
+      "client": {
+       "userAgent": {
+        "rawUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        "os": "Mac OS 14.3.1 (Sonoma)",
+        "browser": "CHROME"
+       },
+       "zone": "null",
+       "device": "Computer",
+       "id": null,
+       "ipAddress": "120.1.121.43",
+       "geographicalContext": {
+        "city": "New York",
+        "state": "New York",
+        "country": "United States",
+        "postalCode": "20036",
+        "geolocation": {
+         "lat": 20.267,
+         "lon": -73.9926
+        }
+       }
+      },
+      "device": null,
+      "authenticationContext": {
+       "authenticationProvider": "FACTOR_PROVIDER",
+       "credentialProvider": "OKTA_CREDENTIAL_PROVIDER",
+       "credentialType": null,
+       "issuer": null,
+       "interface": null,
+       "authenticationStep": 0,
+       "externalSessionId": "idxmBLvUluVT5iiP1-HQ_x03Q"
+      },
+      "displayMessage": "Authentication of user via MFA",
+      "eventType": "user.authentication.auth_via_mfa",
+      "outcome": {
+       "result": "FAILURE",
+       "reason": "INVALID_CREDENTIALS"
+      },
+      "published": "2024-02-28T19:10:24.159Z",
+      "securityContext": {
+       "asNumber": 12271,
+       "asOrg": "twc internal spectrum",
+       "isp": "charter communications inc",
+       "domain": "rr.com",
+       "isProxy": false
+      },
+      "severity": "INFO",
+      "debugContext": {
+       "debugData": {
+        "authnRequestId": "b1113cdef2f01c2d0d383701d205fae8",
+        "deviceFingerprint": "d69911333df33e59ee5b527168ebce3c",
+        "requestId": "b47fec88cb6e3490633d4d0bce1f709a",
+        "authenticatorMethodChallengeTime": "2024-02-28T19:08:58.434Z",
+        "dtHash": "839a8c5887555851775648c816148214fe54b681e48e2c576d5b2aae233123da",
+        "requestUri": "/idp/idx/identify",
+        "threatSuspected": "false",
+        "factor": "PASSWORD_AS_FACTOR",
+        "factorIntent": "AUTHENTICATION",
+        "url": "/idp/idx/identify?"
+       }
+      },
+      "legacyEventType": "core.user.factor.attempt_fail",
+      "transaction": {
+       "type": "WEB",
+       "id": "b47fec88cb6e3490633d4d0bce1f709a",
+       "detail": {}
+      },
+      "uuid": "065cd397-d66d-11ee-b24b-6d537ebcc61a",
+      "version": "0",
+      "request": {
+       "ipChain": [
+        {
+         "ip": "120.1.121.43",
+         "geographicalContext": {
+          "city": "New York",
+          "state": "New York",
+          "country": "United States",
+          "postalCode": "20036",
+          "geolocation": {
+           "lat": 20.267,
+           "lon": -73.9926
+          }
+         },
+         "version": "V4",
+         "source": null
+        }
+       ]
+      },
+      "target": [
+       {
+        "id": "00ufb5hl37Mmglvuo5d7",
+        "type": "User",
+        "alternateId": "mhaag@mail.com",
+        "displayName": "user2",
+        "detailEntry": null
+       },
+       {
+        "id": "lae1pmc2v4swjbHpI5d7",
+        "type": "AuthenticatorEnrollment",
+        "alternateId": "unknown",
+        "displayName": "Password",
+        "detailEntry": {
+         "methodTypeUsed": "Password"
+        }
+       }
+      ]
+     },
+     {
+      "actor": {
+       "id": "00udumbe8xQoWoPtg5d7",
+       "type": "User",
+       "alternateId": "user3@mail.com",
+       "displayName": "user3",
+       "detailEntry": null
+      },
+      "client": {
+       "userAgent": {
+        "rawUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        "os": "Mac OS 14.3.1 (Sonoma)",
+        "browser": "CHROME"
+       },
+       "zone": "null",
+       "device": "Computer",
+       "id": null,
+       "ipAddress": "120.1.121.43",
+       "geographicalContext": {
+        "city": "New York",
+        "state": "New York",
+        "country": "United States",
+        "postalCode": "20036",
+        "geolocation": {
+         "lat": 20.267,
+         "lon": -73.9926
+        }
+       }
+      },
+      "device": null,
+      "authenticationContext": {
+       "authenticationProvider": null,
+       "credentialProvider": null,
+       "credentialType": null,
+       "issuer": null,
+       "interface": null,
+       "authenticationStep": 0,
+       "externalSessionId": "idxmBLvUluVT5iiP1-HQ_x03Q"
+      },
+      "displayMessage": "User login to Okta",
+      "eventType": "user.session.start",
+      "outcome": {
+       "result": "FAILURE",
+       "reason": "INVALID_CREDENTIALS"
+      },
+      "published": "2024-02-28T19:10:15.754Z",
+      "securityContext": {
+       "asNumber": 12271,
+       "asOrg": "twc internal spectrum",
+       "isp": "charter communications inc",
+       "domain": "rr.com",
+       "isProxy": false
+      },
+      "severity": "WARN",
+      "debugContext": {
+       "debugData": {
+        "authnRequestId": "b1113cdef2f01c2d0d383701d205fae8",
+        "deviceFingerprint": "d69911333df33e59ee5b527168ebce3c",
+        "oktaUserAgentExtended": "okta-auth-js/7.0.1 okta-signin-widget-7.15.1",
+        "requestId": "5cff9aec46432a6b43ee143a5d0cd193",
+        "dtHash": "839a8c5887555851775648c816148214fe54b681e48e2c576d5b2aae233123da",
+        "requestUri": "/idp/idx/identify",
+        "threatSuspected": "false",
+        "url": "/idp/idx/identify?"
+       }
+      },
+      "legacyEventType": "core.user_auth.login_failed",
+      "transaction": {
+       "type": "WEB",
+       "id": "5cff9aec46432a6b43ee143a5d0cd193",
+       "detail": {}
+      },
+      "uuid": "015a52fe-d66d-11ee-ba0c-83340c10c07e",
+      "version": "0",
+      "request": {
+       "ipChain": [
+        {
+         "ip": "120.1.121.43",
+         "geographicalContext": {
+          "city": "New York",
+          "state": "New York",
+          "country": "United States",
+          "postalCode": "20036",
+          "geolocation": {
+           "lat": 20.267,
+           "lon": -73.9926
+          }
+         },
+         "version": "V4",
+         "source": null
+        }
+       ]
+      },
+      "target": [
+       {
+        "id": "lae1j1aqanEFQ3q0J5d7",
+        "type": "AuthenticatorEnrollment",
+        "alternateId": "unknown",
+        "displayName": "Password",
+        "detailEntry": null
+       },
+       {
+        "id": "0oadu2s402mMhVgMC5d7",
+        "type": "AppInstance",
+        "alternateId": "Okta Dashboard",
+        "displayName": "Okta Dashboard",
+        "detailEntry": null
+       }
+      ]
+     },
+     {
+      "actor": {
+       "id": "00udumbe8xQoWoPtg5d7",
+       "type": "User",
+       "alternateId": "user3@mail.com",
+       "displayName": "user3",
+       "detailEntry": null
+      },
+      "client": {
+       "userAgent": {
+        "rawUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        "os": "Mac OS 14.3.1 (Sonoma)",
+        "browser": "CHROME"
+       },
+       "zone": "null",
+       "device": "Computer",
+       "id": null,
+       "ipAddress": "120.1.121.43",
+       "geographicalContext": {
+        "city": "New York",
+        "state": "New York",
+        "country": "United States",
+        "postalCode": "20036",
+        "geolocation": {
+         "lat": 20.267,
+         "lon": -73.9926
+        }
+       }
+      },
+      "device": null,
+      "authenticationContext": {
+       "authenticationProvider": "FACTOR_PROVIDER",
+       "credentialProvider": "OKTA_CREDENTIAL_PROVIDER",
+       "credentialType": null,
+       "issuer": null,
+       "interface": null,
+       "authenticationStep": 0,
+       "externalSessionId": "idxmBLvUluVT5iiP1-HQ_x03Q"
+      },
+      "displayMessage": "Authentication of user via MFA",
+      "eventType": "user.authentication.auth_via_mfa",
+      "outcome": {
+       "result": "FAILURE",
+       "reason": "INVALID_CREDENTIALS"
+      },
+      "published": "2024-02-28T19:10:15.752Z",
+      "securityContext": {
+       "asNumber": 12271,
+       "asOrg": "twc internal spectrum",
+       "isp": "charter communications inc",
+       "domain": "rr.com",
+       "isProxy": false
+      },
+      "severity": "INFO",
+      "debugContext": {
+       "debugData": {
+        "authnRequestId": "b1113cdef2f01c2d0d383701d205fae8",
+        "deviceFingerprint": "d69911333df33e59ee5b527168ebce3c",
+        "requestId": "5cff9aec46432a6b43ee143a5d0cd193",
+        "authenticatorMethodChallengeTime": "2024-02-28T19:08:58.434Z",
+        "dtHash": "839a8c5887555851775648c816148214fe54b681e48e2c576d5b2aae233123da",
+        "requestUri": "/idp/idx/identify",
+        "threatSuspected": "false",
+        "factor": "PASSWORD_AS_FACTOR",
+        "factorIntent": "AUTHENTICATION",
+        "url": "/idp/idx/identify?"
+       }
+      },
+      "legacyEventType": "core.user.factor.attempt_fail",
+      "transaction": {
+       "type": "WEB",
+       "id": "5cff9aec46432a6b43ee143a5d0cd193",
+       "detail": {}
+      },
+      "uuid": "015a04dd-d66d-11ee-ba0c-83340c10c07e",
+      "version": "0",
+      "request": {
+       "ipChain": [
+        {
+         "ip": "120.1.121.43",
+         "geographicalContext": {
+          "city": "New York",
+          "state": "New York",
+          "country": "United States",
+          "postalCode": "20036",
+          "geolocation": {
+           "lat": 20.267,
+           "lon": -73.9926
+          }
+         },
+         "version": "V4",
+         "source": null
+        }
+       ]
+      },
+      "target": [
+       {
+        "id": "00udumbe8xQoWoPtg5d7",
+        "type": "User",
+        "alternateId": "bpatel@mail.com",
+        "displayName": "daft punk",
+        "detailEntry": null
+       },
+       {
+        "id": "lae1j1aqanEFQ3q0J5d7",
+        "type": "AuthenticatorEnrollment",
+        "alternateId": "unknown",
+        "displayName": "Password",
+        "detailEntry": {
+         "methodTypeUsed": "Password"
+        }
+       }
+      ]
+     },
+     {
+      "actor": {
+       "id": "00udumbe8xQoWoPtg5d7",
+       "type": "User",
+       "alternateId": "user4@mail.com",
+       "displayName": "user4",
+       "detailEntry": null
+      },
+      "client": {
+       "userAgent": {
+        "rawUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        "os": "Mac OS 14.3.1 (Sonoma)",
+        "browser": "CHROME"
+       },
+       "zone": "null",
+       "device": "Computer",
+       "id": null,
+       "ipAddress": "120.1.121.43",
+       "geographicalContext": {
+        "city": "New York",
+        "state": "New York",
+        "country": "United States",
+        "postalCode": "20036",
+        "geolocation": {
+         "lat": 20.267,
+         "lon": -73.9926
+        }
+       }
+      },
+      "device": null,
+      "authenticationContext": {
+       "authenticationProvider": null,
+       "credentialProvider": null,
+       "credentialType": null,
+       "issuer": null,
+       "interface": null,
+       "authenticationStep": 0,
+       "externalSessionId": "idxmBLvUluVT5iiP1-HQ_x03Q"
+      },
+      "displayMessage": "User login to Okta",
+      "eventType": "user.session.start",
+      "outcome": {
+       "result": "FAILURE",
+       "reason": "INVALID_CREDENTIALS"
+      },
+      "published": "2024-02-28T19:10:15.754Z",
+      "securityContext": {
+       "asNumber": 12271,
+       "asOrg": "twc internal spectrum",
+       "isp": "charter communications inc",
+       "domain": "rr.com",
+       "isProxy": false
+      },
+      "severity": "WARN",
+      "debugContext": {
+       "debugData": {
+        "authnRequestId": "b1113cdef2f01c2d0d383701d205fae8",
+        "deviceFingerprint": "d69911333df33e59ee5b527168ebce3c",
+        "oktaUserAgentExtended": "okta-auth-js/7.0.1 okta-signin-widget-7.15.1",
+        "requestId": "5cff9aec46432a6b43ee143a5d0cd193",
+        "dtHash": "839a8c5887555851775648c816148214fe54b681e48e2c576d5b2aae233123da",
+        "requestUri": "/idp/idx/identify",
+        "threatSuspected": "false",
+        "url": "/idp/idx/identify?"
+       }
+      },
+      "legacyEventType": "core.user_auth.login_failed",
+      "transaction": {
+       "type": "WEB",
+       "id": "5cff9aec46432a6b43ee143a5d0cd193",
+       "detail": {}
+      },
+      "uuid": "015a52fe-d66d-11ee-ba0c-83340c10c07e",
+      "version": "0",
+      "request": {
+       "ipChain": [
+        {
+         "ip": "120.1.121.43",
+         "geographicalContext": {
+          "city": "New York",
+          "state": "New York",
+          "country": "United States",
+          "postalCode": "20036",
+          "geolocation": {
+           "lat": 20.267,
+           "lon": -73.9926
+          }
+         },
+         "version": "V4",
+         "source": null
+        }
+       ]
+      },
+      "target": [
+       {
+        "id": "lae1j1aqanEFQ3q0J5d7",
+        "type": "AuthenticatorEnrollment",
+        "alternateId": "unknown",
+        "displayName": "Password",
+        "detailEntry": null
+       },
+       {
+        "id": "0oadu2s402mMhVgMC5d7",
+        "type": "AppInstance",
+        "alternateId": "Okta Dashboard",
+        "displayName": "Okta Dashboard",
+        "detailEntry": null
+       }
+      ]
+     },
+     {
+      "actor": {
+       "id": "00udumbe8xQoWoPtg5d7",
+       "type": "User",
+       "alternateId": "user5@mail.com",
+       "displayName": "user5",
+       "detailEntry": null
+      },
+      "client": {
+       "userAgent": {
+        "rawUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        "os": "Mac OS 14.3.1 (Sonoma)",
+        "browser": "CHROME"
+       },
+       "zone": "null",
+       "device": "Computer",
+       "id": null,
+       "ipAddress": "120.1.121.43",
+       "geographicalContext": {
+        "city": "New York",
+        "state": "New York",
+        "country": "United States",
+        "postalCode": "20036",
+        "geolocation": {
+         "lat": 20.267,
+         "lon": -73.9926
+        }
+       }
+      },
+      "device": null,
+      "authenticationContext": {
+       "authenticationProvider": null,
+       "credentialProvider": null,
+       "credentialType": null,
+       "issuer": null,
+       "interface": null,
+       "authenticationStep": 0,
+       "externalSessionId": "idxmBLvUluVT5iiP1-HQ_x03Q"
+      },
+      "displayMessage": "User login to Okta",
+      "eventType": "user.session.start",
+      "outcome": {
+       "result": "FAILURE",
+       "reason": "INVALID_CREDENTIALS"
+      },
+      "published": "2024-02-28T19:10:15.754Z",
+      "securityContext": {
+       "asNumber": 12271,
+       "asOrg": "twc internal spectrum",
+       "isp": "charter communications inc",
+       "domain": "rr.com",
+       "isProxy": false
+      },
+      "severity": "WARN",
+      "debugContext": {
+       "debugData": {
+        "authnRequestId": "b1113cdef2f01c2d0d383701d205fae8",
+        "deviceFingerprint": "d69911333df33e59ee5b527168ebce3c",
+        "oktaUserAgentExtended": "okta-auth-js/7.0.1 okta-signin-widget-7.15.1",
+        "requestId": "5cff9aec46432a6b43ee143a5d0cd193",
+        "dtHash": "839a8c5887555851775648c816148214fe54b681e48e2c576d5b2aae233123da",
+        "requestUri": "/idp/idx/identify",
+        "threatSuspected": "false",
+        "url": "/idp/idx/identify?"
+       }
+      },
+      "legacyEventType": "core.user_auth.login_failed",
+      "transaction": {
+       "type": "WEB",
+       "id": "5cff9aec46432a6b43ee143a5d0cd193",
+       "detail": {}
+      },
+      "uuid": "015a52fe-d66d-11ee-ba0c-83340c10c07e",
+      "version": "0",
+      "request": {
+       "ipChain": [
+        {
+         "ip": "120.1.121.43",
+         "geographicalContext": {
+          "city": "New York",
+          "state": "New York",
+          "country": "United States",
+          "postalCode": "20036",
+          "geolocation": {
+           "lat": 20.267,
+           "lon": -73.9926
+          }
+         },
+         "version": "V4",
+         "source": null
+        }
+       ]
+      },
+      "target": [
+       {
+        "id": "lae1j1aqanEFQ3q0J5d7",
+        "type": "AuthenticatorEnrollment",
+        "alternateId": "unknown",
+        "displayName": "Password",
+        "detailEntry": null
+       },
+       {
+        "id": "0oadu2s402mMhVgMC5d7",
+        "type": "AppInstance",
+        "alternateId": "Okta Dashboard",
+        "displayName": "Okta Dashboard",
+        "detailEntry": null
+       }
+      ]
+     },
+     {
+      "actor": {
+       "id": "00udumbe8xQoWoPtg5d7",
+       "type": "User",
+       "alternateId": "user6@mail.com",
+       "displayName": "user6",
+       "detailEntry": null
+      },
+      "client": {
+       "userAgent": {
+        "rawUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        "os": "Mac OS 14.3.1 (Sonoma)",
+        "browser": "CHROME"
+       },
+       "zone": "null",
+       "device": "Computer",
+       "id": null,
+       "ipAddress": "120.1.121.43",
+       "geographicalContext": {
+        "city": "New York",
+        "state": "New York",
+        "country": "United States",
+        "postalCode": "20036",
+        "geolocation": {
+         "lat": 20.267,
+         "lon": -73.9926
+        }
+       }
+      },
+      "device": null,
+      "authenticationContext": {
+       "authenticationProvider": null,
+       "credentialProvider": null,
+       "credentialType": null,
+       "issuer": null,
+       "interface": null,
+       "authenticationStep": 0,
+       "externalSessionId": "idxmBLvUluVT5iiP1-HQ_x03Q"
+      },
+      "displayMessage": "User login to Okta",
+      "eventType": "user.session.start",
+      "outcome": {
+       "result": "FAILURE",
+       "reason": "INVALID_CREDENTIALS"
+      },
+      "published": "2024-02-28T19:10:15.754Z",
+      "securityContext": {
+       "asNumber": 12271,
+       "asOrg": "twc internal spectrum",
+       "isp": "charter communications inc",
+       "domain": "rr.com",
+       "isProxy": false
+      },
+      "severity": "WARN",
+      "debugContext": {
+       "debugData": {
+        "authnRequestId": "b1113cdef2f01c2d0d383701d205fae8",
+        "deviceFingerprint": "d69911333df33e59ee5b527168ebce3c",
+        "oktaUserAgentExtended": "okta-auth-js/7.0.1 okta-signin-widget-7.15.1",
+        "requestId": "5cff9aec46432a6b43ee143a5d0cd193",
+        "dtHash": "839a8c5887555851775648c816148214fe54b681e48e2c576d5b2aae233123da",
+        "requestUri": "/idp/idx/identify",
+        "threatSuspected": "false",
+        "url": "/idp/idx/identify?"
+       }
+      },
+      "legacyEventType": "core.user_auth.login_failed",
+      "transaction": {
+       "type": "WEB",
+       "id": "5cff9aec46432a6b43ee143a5d0cd193",
+       "detail": {}
+      },
+      "uuid": "015a52fe-d66d-11ee-ba0c-83340c10c07e",
+      "version": "0",
+      "request": {
+       "ipChain": [
+        {
+         "ip": "120.1.121.43",
+         "geographicalContext": {
+          "city": "New York",
+          "state": "New York",
+          "country": "United States",
+          "postalCode": "20036",
+          "geolocation": {
+           "lat": 20.267,
+           "lon": -73.9926
+          }
+         },
+         "version": "V4",
+         "source": null
+        }
+       ]
+      },
+      "target": [
+       {
+        "id": "lae1j1aqanEFQ3q0J5d7",
+        "type": "AuthenticatorEnrollment",
+        "alternateId": "unknown",
+        "displayName": "Password",
+        "detailEntry": null
+       },
+       {
+        "id": "0oadu2s402mMhVgMC5d7",
+        "type": "AppInstance",
+        "alternateId": "Okta Dashboard",
+        "displayName": "Okta Dashboard",
+        "detailEntry": null
+       }
+      ]
+     },
+     {
+      "actor": {
+       "id": "00udumbe8xQoWoPtg5d7",
+       "type": "User",
+       "alternateId": "user7@mail.com",
+       "displayName": "user7",
+       "detailEntry": null
+      },
+      "client": {
+       "userAgent": {
+        "rawUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        "os": "Mac OS 14.3.1 (Sonoma)",
+        "browser": "CHROME"
+       },
+       "zone": "null",
+       "device": "Computer",
+       "id": null,
+       "ipAddress": "120.1.121.43",
+       "geographicalContext": {
+        "city": "New York",
+        "state": "New York",
+        "country": "United States",
+        "postalCode": "20036",
+        "geolocation": {
+         "lat": 20.267,
+         "lon": -73.9926
+        }
+       }
+      },
+      "device": null,
+      "authenticationContext": {
+       "authenticationProvider": null,
+       "credentialProvider": null,
+       "credentialType": null,
+       "issuer": null,
+       "interface": null,
+       "authenticationStep": 0,
+       "externalSessionId": "idxmBLvUluVT5iiP1-HQ_x03Q"
+      },
+      "displayMessage": "User login to Okta",
+      "eventType": "user.session.start",
+      "outcome": {
+       "result": "FAILURE",
+       "reason": "INVALID_CREDENTIALS"
+      },
+      "published": "2024-02-28T19:10:15.754Z",
+      "securityContext": {
+       "asNumber": 12271,
+       "asOrg": "twc internal spectrum",
+       "isp": "charter communications inc",
+       "domain": "rr.com",
+       "isProxy": false
+      },
+      "severity": "WARN",
+      "debugContext": {
+       "debugData": {
+        "authnRequestId": "b1113cdef2f01c2d0d383701d205fae8",
+        "deviceFingerprint": "d69911333df33e59ee5b527168ebce3c",
+        "oktaUserAgentExtended": "okta-auth-js/7.0.1 okta-signin-widget-7.15.1",
+        "requestId": "5cff9aec46432a6b43ee143a5d0cd193",
+        "dtHash": "839a8c5887555851775648c816148214fe54b681e48e2c576d5b2aae233123da",
+        "requestUri": "/idp/idx/identify",
+        "threatSuspected": "false",
+        "url": "/idp/idx/identify?"
+       }
+      },
+      "legacyEventType": "core.user_auth.login_failed",
+      "transaction": {
+       "type": "WEB",
+       "id": "5cff9aec46432a6b43ee143a5d0cd193",
+       "detail": {}
+      },
+      "uuid": "015a52fe-d66d-11ee-ba0c-83340c10c07e",
+      "version": "0",
+      "request": {
+       "ipChain": [
+        {
+         "ip": "120.1.121.43",
+         "geographicalContext": {
+          "city": "New York",
+          "state": "New York",
+          "country": "United States",
+          "postalCode": "20036",
+          "geolocation": {
+           "lat": 20.267,
+           "lon": -73.9926
+          }
+         },
+         "version": "V4",
+         "source": null
+        }
+       ]
+      },
+      "target": [
+       {
+        "id": "lae1j1aqanEFQ3q0J5d7",
+        "type": "AuthenticatorEnrollment",
+        "alternateId": "unknown",
+        "displayName": "Password",
+        "detailEntry": null
+       },
+       {
+        "id": "0oadu2s402mMhVgMC5d7",
+        "type": "AppInstance",
+        "alternateId": "Okta Dashboard",
+        "displayName": "Okta Dashboard",
+        "detailEntry": null
+       }
+      ]
+     },
+     {
+      "actor": {
+       "id": "00udumbe8xQoWoPtg5d7",
+       "type": "User",
+       "alternateId": "user8@mail.com",
+       "displayName": "user8",
+       "detailEntry": null
+      },
+      "client": {
+       "userAgent": {
+        "rawUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        "os": "Mac OS 14.3.1 (Sonoma)",
+        "browser": "CHROME"
+       },
+       "zone": "null",
+       "device": "Computer",
+       "id": null,
+       "ipAddress": "120.1.121.43",
+       "geographicalContext": {
+        "city": "New York",
+        "state": "New York",
+        "country": "United States",
+        "postalCode": "20036",
+        "geolocation": {
+         "lat": 20.267,
+         "lon": -73.9926
+        }
+       }
+      },
+      "device": null,
+      "authenticationContext": {
+       "authenticationProvider": null,
+       "credentialProvider": null,
+       "credentialType": null,
+       "issuer": null,
+       "interface": null,
+       "authenticationStep": 0,
+       "externalSessionId": "idxmBLvUluVT5iiP1-HQ_x03Q"
+      },
+      "displayMessage": "User login to Okta",
+      "eventType": "user.session.start",
+      "outcome": {
+       "result": "FAILURE",
+       "reason": "INVALID_CREDENTIALS"
+      },
+      "published": "2024-02-28T19:10:15.754Z",
+      "securityContext": {
+       "asNumber": 12271,
+       "asOrg": "twc internal spectrum",
+       "isp": "charter communications inc",
+       "domain": "rr.com",
+       "isProxy": false
+      },
+      "severity": "WARN",
+      "debugContext": {
+       "debugData": {
+        "authnRequestId": "b1113cdef2f01c2d0d383701d205fae8",
+        "deviceFingerprint": "d69911333df33e59ee5b527168ebce3c",
+        "oktaUserAgentExtended": "okta-auth-js/7.0.1 okta-signin-widget-7.15.1",
+        "requestId": "5cff9aec46432a6b43ee143a5d0cd193",
+        "dtHash": "839a8c5887555851775648c816148214fe54b681e48e2c576d5b2aae233123da",
+        "requestUri": "/idp/idx/identify",
+        "threatSuspected": "false",
+        "url": "/idp/idx/identify?"
+       }
+      },
+      "legacyEventType": "core.user_auth.login_failed",
+      "transaction": {
+       "type": "WEB",
+       "id": "5cff9aec46432a6b43ee143a5d0cd193",
+       "detail": {}
+      },
+      "uuid": "015a52fe-d66d-11ee-ba0c-83340c10c07e",
+      "version": "0",
+      "request": {
+       "ipChain": [
+        {
+         "ip": "120.1.121.43",
+         "geographicalContext": {
+          "city": "New York",
+          "state": "New York",
+          "country": "United States",
+          "postalCode": "20036",
+          "geolocation": {
+           "lat": 20.267,
+           "lon": -73.9926
+          }
+         },
+         "version": "V4",
+         "source": null
+        }
+       ]
+      },
+      "target": [
+       {
+        "id": "lae1j1aqanEFQ3q0J5d7",
+        "type": "AuthenticatorEnrollment",
+        "alternateId": "unknown",
+        "displayName": "Password",
+        "detailEntry": null
+       },
+       {
+        "id": "0oadu2s402mMhVgMC5d7",
+        "type": "AppInstance",
+        "alternateId": "Okta Dashboard",
+        "displayName": "Okta Dashboard",
+        "detailEntry": null
+       }
+      ]
+     },
+     {
+      "actor": {
+       "id": "00udumbe8xQoWoPtg5d7",
+       "type": "User",
+       "alternateId": "user9@mail.com",
+       "displayName": "user9",
+       "detailEntry": null
+      },
+      "client": {
+       "userAgent": {
+        "rawUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        "os": "Mac OS 14.3.1 (Sonoma)",
+        "browser": "CHROME"
+       },
+       "zone": "null",
+       "device": "Computer",
+       "id": null,
+       "ipAddress": "120.1.121.43",
+       "geographicalContext": {
+        "city": "New York",
+        "state": "New York",
+        "country": "United States",
+        "postalCode": "20036",
+        "geolocation": {
+         "lat": 20.267,
+         "lon": -73.9926
+        }
+       }
+      },
+      "device": null,
+      "authenticationContext": {
+       "authenticationProvider": null,
+       "credentialProvider": null,
+       "credentialType": null,
+       "issuer": null,
+       "interface": null,
+       "authenticationStep": 0,
+       "externalSessionId": "idxmBLvUluVT5iiP1-HQ_x03Q"
+      },
+      "displayMessage": "User login to Okta",
+      "eventType": "user.session.start",
+      "outcome": {
+       "result": "FAILURE",
+       "reason": "INVALID_CREDENTIALS"
+      },
+      "published": "2024-02-28T19:10:15.754Z",
+      "securityContext": {
+       "asNumber": 12271,
+       "asOrg": "twc internal spectrum",
+       "isp": "charter communications inc",
+       "domain": "rr.com",
+       "isProxy": false
+      },
+      "severity": "WARN",
+      "debugContext": {
+       "debugData": {
+        "authnRequestId": "b1113cdef2f01c2d0d383701d205fae8",
+        "deviceFingerprint": "d69911333df33e59ee5b527168ebce3c",
+        "oktaUserAgentExtended": "okta-auth-js/7.0.1 okta-signin-widget-7.15.1",
+        "requestId": "5cff9aec46432a6b43ee143a5d0cd193",
+        "dtHash": "839a8c5887555851775648c816148214fe54b681e48e2c576d5b2aae233123da",
+        "requestUri": "/idp/idx/identify",
+        "threatSuspected": "false",
+        "url": "/idp/idx/identify?"
+       }
+      },
+      "legacyEventType": "core.user_auth.login_failed",
+      "transaction": {
+       "type": "WEB",
+       "id": "5cff9aec46432a6b43ee143a5d0cd193",
+       "detail": {}
+      },
+      "uuid": "015a52fe-d66d-11ee-ba0c-83340c10c07e",
+      "version": "0",
+      "request": {
+       "ipChain": [
+        {
+         "ip": "120.1.121.43",
+         "geographicalContext": {
+          "city": "New York",
+          "state": "New York",
+          "country": "United States",
+          "postalCode": "20036",
+          "geolocation": {
+           "lat": 20.267,
+           "lon": -73.9926
+          }
+         },
+         "version": "V4",
+         "source": null
+        }
+       ]
+      },
+      "target": [
+       {
+        "id": "lae1j1aqanEFQ3q0J5d7",
+        "type": "AuthenticatorEnrollment",
+        "alternateId": "unknown",
+        "displayName": "Password",
+        "detailEntry": null
+       },
+       {
+        "id": "0oadu2s402mMhVgMC5d7",
+        "type": "AppInstance",
+        "alternateId": "Okta Dashboard",
+        "displayName": "Okta Dashboard",
+        "detailEntry": null
+       }
+      ]
+     },
+     {
+      "actor": {
+       "id": "00udumbe8xQoWoPtg5d7",
+       "type": "User",
+       "alternateId": "user10@mail.com",
+       "displayName": "user10",
+       "detailEntry": null
+      },
+      "client": {
+       "userAgent": {
+        "rawUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        "os": "Mac OS 14.3.1 (Sonoma)",
+        "browser": "CHROME"
+       },
+       "zone": "null",
+       "device": "Computer",
+       "id": null,
+       "ipAddress": "120.1.121.43",
+       "geographicalContext": {
+        "city": "New York",
+        "state": "New York",
+        "country": "United States",
+        "postalCode": "20036",
+        "geolocation": {
+         "lat": 20.267,
+         "lon": -73.9926
+        }
+       }
+      },
+      "device": null,
+      "authenticationContext": {
+       "authenticationProvider": null,
+       "credentialProvider": null,
+       "credentialType": null,
+       "issuer": null,
+       "interface": null,
+       "authenticationStep": 0,
+       "externalSessionId": "idxmBLvUluVT5iiP1-HQ_x03Q"
+      },
+      "displayMessage": "User login to Okta",
+      "eventType": "user.session.start",
+      "outcome": {
+       "result": "FAILURE",
+       "reason": "INVALID_CREDENTIALS"
+      },
+      "published": "2024-02-28T19:10:15.754Z",
+      "securityContext": {
+       "asNumber": 12271,
+       "asOrg": "twc internal spectrum",
+       "isp": "charter communications inc",
+       "domain": "rr.com",
+       "isProxy": false
+      },
+      "severity": "WARN",
+      "debugContext": {
+       "debugData": {
+        "authnRequestId": "b1113cdef2f01c2d0d383701d205fae8",
+        "deviceFingerprint": "d69911333df33e59ee5b527168ebce3c",
+        "oktaUserAgentExtended": "okta-auth-js/7.0.1 okta-signin-widget-7.15.1",
+        "requestId": "5cff9aec46432a6b43ee143a5d0cd193",
+        "dtHash": "839a8c5887555851775648c816148214fe54b681e48e2c576d5b2aae233123da",
+        "requestUri": "/idp/idx/identify",
+        "threatSuspected": "false",
+        "url": "/idp/idx/identify?"
+       }
+      },
+      "legacyEventType": "core.user_auth.login_failed",
+      "transaction": {
+       "type": "WEB",
+       "id": "5cff9aec46432a6b43ee143a5d0cd193",
+       "detail": {}
+      },
+      "uuid": "015a52fe-d66d-11ee-ba0c-83340c10c07e",
+      "version": "0",
+      "request": {
+       "ipChain": [
+        {
+         "ip": "120.1.121.43",
+         "geographicalContext": {
+          "city": "New York",
+          "state": "New York",
+          "country": "United States",
+          "postalCode": "20036",
+          "geolocation": {
+           "lat": 20.267,
+           "lon": -73.9926
+          }
+         },
+         "version": "V4",
+         "source": null
+        }
+       ]
+      },
+      "target": [
+       {
+        "id": "lae1j1aqanEFQ3q0J5d7",
+        "type": "AuthenticatorEnrollment",
+        "alternateId": "unknown",
+        "displayName": "Password",
+        "detailEntry": null
+       },
+       {
+        "id": "0oadu2s402mMhVgMC5d7",
+        "type": "AppInstance",
+        "alternateId": "Okta Dashboard",
+        "displayName": "Okta Dashboard",
+        "detailEntry": null
+       }
+      ]
+     }
+    ],
+    "expect": [
+     "SIG-IDN-004",
+     "Authentication Failure Spike"
+    ]
+   }
+  ],
+  "cloudtrail": [
+   {
+    "from": "DataDog/stratus-red-team/docs/detonation-logs/aws.defense-evasion.cloudtrail-stop.json",
+    "records": [
+     {
+      "awsRegion": "apiso-centralnorth-2r",
+      "eventCategory": "Management",
+      "eventID": "10163ed2-2253-469d-a5ee-cbc6651f8934",
+      "eventName": "StopLogging",
+      "eventSource": "cloudtrail.amazonaws.com",
+      "eventTime": "2024-07-31T13:06:24Z",
+      "eventType": "AwsApiCall",
+      "eventVersion": "1.10",
+      "managementEvent": true,
+      "readOnly": false,
+      "recipientAccountId": "143434273843",
+      "requestID": "14c891b6-11b5-4787-ae97-64a974977078",
+      "requestParameters": {
+       "name": "stratus-red-team-ct-stop-trail-buykxbqejv"
+      },
+      "responseElements": null,
+      "sourceIPAddress": "86.245.153.234",
+      "tlsDetails": {
+       "cipherSuite": "TLS_AES_128_GCM_SHA256",
+       "clientProvidedHostHeader": "cloudtrail.apiso-centralnorth-2r.amazonaws.com",
+       "tlsVersion": "TLSv1.3"
+      },
+      "userAgent": "stratus-red-team_c97089f1-1ae3-4ecc-b006-f5e8fd0f2571",
+      "userIdentity": {
+       "accessKeyId": "REDACTED-KEY-ID",
+       "accountId": "143434273843",
+       "arn": "arn:aws:iam::143434273843:user/christophe",
+       "principalId": "AIDAOC1SYDVN0AF0FMMR",
+       "type": "IAMUser",
+       "userName": "christophe"
+      }
+     }
+    ],
+    "expect": [
+     "SIG-CLD-001"
+    ]
+   }
+  ]
+ }
+}

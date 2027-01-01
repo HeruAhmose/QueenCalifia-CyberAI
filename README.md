@@ -274,10 +274,21 @@ Also: **`scripts/qc_perpetual_learner.py`** (live load, `QC_API_KEY`), **`script
 | `linux_auth` | syslog line | sshd password and key sign-ins |
 | `windows` | JSON event with `Channel` | Security 4624, 4625, 4688, 4697, 4728, 4732, 4756, 1102; System 7045, 104; Sysmon 1, 10, 22 |
 | `cloudtrail` | CloudTrail record | Console sign-ins, trail shutdown, admin policy, SSH/RDP opened to the internet |
-| `entra_signin` | Entra sign-in | Success, failure, MFA denial, risk, location |
+| `entra_signin` | Entra sign-in, plain or in the Azure Monitor envelope | Success, failure, MFA denial, risk, location. Background and app sign-ins are ignored |
 | `okta` | System Log event | Sign-ins, denied push prompts |
+| `m365_audit` | Microsoft 365 unified audit record | Sign-ins, mail forwarding and hiding rules, mailbox sharing, admin roles, app permissions and credentials, federation, auditing or MFA turned off |
+| `gcp_audit` | Google Cloud audit log entry | Logging turned off, public access, admin roles, long-lived keys, SSH/RDP opened to the internet |
+| `suricata` | EVE JSON event | Alerts of severity 1 and 2, flows, DNS, HTTP, TLS, files |
+| `zeek` | JSON record | Connections, DNS, HTTP, TLS, SSH, SMB, files, and selected notices |
+| `cisco_asa` | ASA or FTD syslog line | Allowed and denied traffic, sign-ins, admin commands, new accounts |
 
 The response counts ignored and rejected records, so a parsing problem is visible. QC does not collect logs itself: a shipper must send them. Counting windows are held in memory per worker process, so with several workers a slow attack can be split between them and missed. Syslog lines without a time zone are read as UTC.
+
+- A request may be up to 1 MB, which can be fewer than 1,000 large records. A bigger one gets `413`.
+- Add `"include_ocsf": true` to also get each event in [OCSF](https://schema.ocsf.io) 1.10.0 form, as `ocsf_events`.
+- Entra and Microsoft 365 log the same sign-in under one ID. It is counted once, and the repeat appears under `duplicates`.
+- Addresses, domains and file hashes in every source are checked against the loaded threat indicators.
+- Speed figures and how to repeat them are in [loadtest/README.md](loadtest/README.md#log-intake-speed).
 
 ### SigmaHQ detection rules
 

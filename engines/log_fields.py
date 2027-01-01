@@ -9,6 +9,8 @@ from typing import Any, Optional
 from core.tamerian_mesh import SecurityEvent
 
 MAX_TEXT = 8192
+# rsyslog folds identical lines into one.
+REPEATED = re.compile(r"^message repeated (\d{1,4}) times: \[ (.*)\]$")
 
 
 class LogRecordError(ValueError):

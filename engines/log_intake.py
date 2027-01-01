@@ -25,7 +25,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.tamerian_mesh import SecurityEvent, ThreatCategory, ThreatSeverity
 from engines.log_fields import (
-    MAX_TEXT, LogRecordError, _basename, _event, _get, _number, _text, _time,
+    MAX_TEXT, REPEATED, LogRecordError, _basename, _event, _get, _number, _text, _time,
 )
 from engines.log_sources import CHANGE_RULES, SOURCE_PARSERS
 from engines.ocsf import to_ocsf
@@ -43,7 +43,6 @@ _SYSLOG = re.compile(
     r"^(?P<when>\d{4}-\d\d-\d\dT\S+|[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d) (?P<host>\S+) "
     r"(?P<app>[\w./-]+?)(?:\[\d+\])?: (?P<body>.*)$"
 )
-_REPEATED = re.compile(r"^message repeated (\d{1,4}) times: \[ (.*)\]$")
 # The user name is chosen by the remote side, so the address is read from the end.
 _SSH_FAILED = re.compile(r"^Failed \S+ for (?:invalid user )?(?P<user>.*) from (?P<ip>\S+) port \d+(?: ssh2)?$")
 _SSH_ACCEPTED = re.compile(r"^Accepted \S+ for (?P<user>.*) from (?P<ip>\S+) port \d+(?: ssh2)?(?:: .*)?$")
@@ -70,7 +69,7 @@ def _linux_auth(record: Any, now: datetime) -> List[SecurityEvent]:
     if not re.fullmatch(r"sshd(?:-session)?", _basename(line["app"])):
         return []
     body, count = line["body"], 1
-    repeated = _REPEATED.match(body)
+    repeated = REPEATED.match(body)
     if repeated:
         count, body = min(int(repeated[1]), 100), repeated[2]
     for pattern, kind in ((_SSH_FAILED, "auth_failure"), (_SSH_ACCEPTED, "auth_success")):

@@ -119,8 +119,10 @@ def _classify(event: SecurityEvent, raw: Dict[str, Any], src: Dict[str, Any], ds
 
 def to_ocsf(event: SecurityEvent) -> Dict[str, Any]:
     raw = event.raw_data
-    src = _clean({"ip": event.source_ip, "port": event.source_port}) if event.source_ip else {}
-    dst = _clean({"ip": event.dest_ip, "port": event.dest_port}) if event.dest_ip else {}
+    src = _clean({"ip": event.source_ip, "hostname": raw.get("source_name"), "port": event.source_port})
+    dst = _clean({"ip": event.dest_ip, "hostname": raw.get("dest_name"), "port": event.dest_port})
+    # A port alone names no computer, so OCSF does not accept it.
+    src, dst = (end if "ip" in end or "hostname" in end else {} for end in (src, dst))
     number, activity, fields = _classify(event, raw, src, dst)
     service = raw.get("service") or ("windows" if event.event_type in (
         "process_start", "process_access", "dns_query", "group_member_added", "service_created", "log_cleared") else "")
