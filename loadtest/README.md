@@ -131,3 +131,37 @@ export QC_K6_REPORT_DIR="."
 
 k6 run ./loadtest/k6_qc.js
 ```
+
+## Log intake speed
+
+`loadtest/k6_log_intake.js` measures how many raw log records per second `POST /api/events/ingest/logs` accepts. It sends the real sample records from `tests/fixtures/log_sources/`, with fresh times, IDs and sign-in addresses. Linux and Windows records are generated. It fails if any record is refused, unreadable or dropped as a repeat.
+
+Measured on 1 January 2027, one server process with API keys on, all traffic on the same computer:
+
+| Formats | Clients | Records per request | OCSF output | Records per second |
+|---|---|---|---|---|
+| All ten, in turn | 1 | 200 | no | 448 |
+| All ten, in turn | 4 | 200 | no | 701 |
+| All ten, in turn | 4 | 200 | yes | 712 |
+| `zeek`, `suricata`, `cisco_asa`, `linux_auth` | 4 | 1,000 | no | 1,658 |
+
+Conditions: Intel Core i7-1365U laptop with 16 GB memory, Windows 11, Python 3.12, Werkzeug's threaded server, k6 2.4.0 on the same laptop, 20 to 30 seconds per row. The rate limit and request budget were lifted for the test. These are short laptop runs, not a capacity promise for another server, and the difference between the two OCSF rows is within normal variation.
+
+- Each request spends about a quarter of a second checking the API key, so large batches are much faster than small ones.
+- `windows` is the slowest format, because every record is checked against the SigmaHQ rules.
+- With the default limit of 120 requests a minute per key, one key can send at most 120,000 records a minute.
+
+Run it only against a server you own:
+
+```bash
+export QC_API_BASE="http://127.0.0.1:5000"
+export QC_API_KEY="<your_api_key>"
+k6 run ./loadtest/k6_log_intake.js
+```
+
+| Variable | Meaning |
+|----------|---------|
+| `QC_K6_VUS` / `QC_K6_DURATION` | Clients and length (default `4`, `30s`) |
+| `QC_K6_BATCH` | Records per request (default `200`, at most 1,000 and 1 MB) |
+| `QC_K6_FORMATS` | Comma-separated formats (default all ten) |
+| `QC_K6_OCSF` | `1` = also ask for OCSF output |

@@ -8,7 +8,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from core.tamerian_mesh import SecurityEvent, TamerianSecurityMesh, ThreatCategory as C
+from core.tamerian_mesh import (
+    MAX_ACTIVE_CHAINS, MAX_CORRELATED_SOURCES, MAX_EVENTS_PER_PHASE, SecurityEvent, TamerianSecurityMesh, ThreatCategory as C,
+)
 from engines.log_intake import INTAKE_SIGNATURES, LogIntake
 
 NOW = datetime.now(timezone.utc).replace(microsecond=0)
@@ -77,6 +79,42 @@ def push(seconds):
             "actor": {"alternateId": "a@example.com"}, "client": {"ipAddress": "198.51.100.8"}}
 
 
+def m365(action, given=None, changed=None, result="Succeeded", **extra):
+    return {"Operation": action, "Workload": "Exchange", "CreationTime": at(), "UserId": "admin@example.com",
+            "ClientIP": "198.51.100.9:4431", "ResultStatus": result,
+            "Parameters": [{"Name": k, "Value": v} for k, v in (given or {}).items()],
+            "ModifiedProperties": [{"Name": k, "NewValue": v} for k, v in (changed or {}).items()], **extra}
+
+
+def role(name, **kw):
+    return m365("Add member to role.", changed={"Role.DisplayName": f'"{name}"'}, **kw)
+
+
+def gcp(method, request=None, delta=None, granted=True, **payload):
+    return {"timestamp": at(), "resource": {"labels": {"project_id": "p1"}}, "protoPayload": {
+        "methodName": method, "request": request or {}, "serviceData": {"policyDelta": delta} if delta else {},
+        "requestMetadata": {"callerIp": "198.51.100.9"}, "authenticationInfo": {"principalEmail": "a@example.com"},
+        "authorizationInfo": [{"permission": "x.y.z", "granted": granted}], **payload}}
+
+
+def grant(member, role_name, action="ADD"):
+    return gcp("SetIamPolicy", delta={"bindingDeltas": [{"action": action, "member": member, "role": role_name}]})
+
+
+def opened(port, source="0.0.0.0/0", **extra):
+    return gcp("v1.compute.firewalls.insert", {
+        "sourceRanges": [source], "alloweds": [{"IPProtocol": "tcp", "ports": [port]}], **extra})
+
+
+def asa(number, text, seconds=0):
+    stamp = (T0 + timedelta(seconds=seconds)).strftime("%b %d %Y %H:%M:%S")
+    return f"<166>{stamp} fw1 : %ASA-5-{number}: {text}"
+
+
+def asa_ran(command, number="111010"):
+    return asa(number, f"User 'admin', running 'CLI' from IP 198.51.100.9, executed '{command}'")
+
+
 ADMINS, USERS = {"TargetSid": "S-1-5-32-544"}, {"TargetSid": "S-1-5-32-545"}
 B64 = "QQ" * 12
 LSASS = r"C:\Windows\system32\lsass.exe"
@@ -108,6 +146,40 @@ CASES = [
     ("SIG-CLD-004", "cloudtrail", [ingress("0.0.0.0/0", 20, 25)], [ingress("0.0.0.0/0", 443, 443), ingress("10.0.0.0/8", 22, 22)]),
     ("SIG-CLD-005", "cloudtrail", [attach("AdministratorAccess")],
      [attach("ReadOnlyAccess"), attach("AdministratorAccess", errorCode="AccessDenied")]),
+    ("SIG-CLD-006", "m365_audit", [m365("Set-Mailbox", {"ForwardingSmtpAddress": "smtp:x@example.net"})],
+     [m365("Set-Mailbox", {"ForwardingSmtpAddress": ""}), m365("New-InboxRule", {"MoveToFolder": "Invoices"}),
+      m365("Set-Mailbox", {"ForwardingSmtpAddress": "smtp:x@example.net"}, result="Failed")]),
+    ("SIG-CLD-007", "m365_audit", [m365("New-InboxRule", {"MoveToFolder": "RSS Feeds"})],
+     [m365("New-InboxRule", {"MoveToFolder": "Projects"}), m365("New-InboxRule", {"DeleteMessage": "False"})]),
+    ("SIG-CLD-008", "m365_audit", [m365("Add-MailboxPermission", {"AccessRights": "FullAccess"})],
+     [m365("Add-MailboxPermission", {"AccessRights": "ReadPermission"}),
+      m365("Add-MailboxPermission", {"AccessRights": "FullAccess"}, UserId="NT AUTHORITY\\SYSTEM (x)"),
+      m365("Set-MailboxFolderPermission", {"User": "Default", "AccessRights": "AvailabilityOnly"})]),
+    ("SIG-CLD-009", "m365_audit", [role("Global Administrator")],
+     [role("Directory Readers"), role("Global Administrator", result="Failure")]),
+    ("SIG-CLD-010", "m365_audit", [m365("Consent to application.", changed={"ConsentAction.Permissions": "Scope: Mail.ReadWrite"})],
+     [m365("Consent to application.", changed={"ConsentAction.Permissions": "Scope: User.Read openid"})]),
+    ("SIG-CLD-011", "m365_audit", [m365("Add service principal credentials.")], [m365("Add service principal.")]),
+    ("SIG-CLD-012", "m365_audit", [m365("Set domain authentication.")], [m365("Verify domain.")]),
+    ("SIG-CLD-013", "m365_audit", [m365("Set-AdminAuditLogConfig", {"UnifiedAuditLogIngestionEnabled": "False"})],
+     [m365("Set-AdminAuditLogConfig", {"UnifiedAuditLogIngestionEnabled": "True"})]),
+    ("SIG-CLD-014", "m365_audit", [m365("Disable Strong Authentication.")], [m365("Enable Strong Authentication.")]),
+    ("SIG-CLD-015", "gcp_audit", [gcp("google.logging.v2.ConfigServiceV2.DeleteSink")],
+     [gcp("google.logging.v2.ConfigServiceV2.CreateSink"), gcp("google.logging.v2.ConfigServiceV2.DeleteSink", granted=False),
+      gcp("v1.compute.subnetworks.patch", {"enableFlowLogs": True})]),
+    ("SIG-CLD-016", "gcp_audit", [grant("allUsers", "roles/storage.objectViewer")],
+     [grant("user:b@example.com", "roles/storage.objectViewer"), grant("allUsers", "roles/storage.objectViewer", "REMOVE")]),
+    ("SIG-CLD-017", "gcp_audit", [grant("user:b@example.com", "roles/owner")], [grant("user:b@example.com", "roles/viewer")]),
+    ("SIG-CLD-018", "gcp_audit", [gcp("google.iam.admin.v1.CreateServiceAccountKey")],
+     [gcp("google.iam.admin.v1.ListServiceAccountKeys"), gcp("google.iam.admin.v1.CreateServiceAccountKey", status={"code": 7})]),
+    ("SIG-CLD-019", "gcp_audit", [opened("20-25")],
+     [opened("443"), opened("22", "10.0.0.0/8"), opened("22", direction="EGRESS"), opened("22", disabled=True)]),
+    ("SIG-NET-006", "cisco_asa", [asa_ran("no logging enable")],
+     [asa_ran("logging trap informational"), asa_ran("no logging enable", "111008")]),
+    ("SIG-NET-007", "cisco_asa", [asa_ran("copy running-config tftp://192.0.2.1/x")], [asa_ran("copy running-config startup-config")]),
+    ("SIG-NET-008", "cisco_asa", [asa_ran("capture c1 interface inside")], [asa_ran("show capture"), asa_ran("no capture c1")]),
+    ("SIG-NET-009", "cisco_asa", [asa("502101", "New user added to local dbase: Uname: bob Priv: 1 Encpass: x")],
+     [asa("502103", "User priv level changed: Uname: bob From: 1 To: 5")]),
 ]
 
 
@@ -245,3 +317,26 @@ def test_route_accepts_attack_text_and_rejects_bad_requests(app_factory):
 def test_route_requires_an_api_key(app_factory):
     client = app_factory(require_api_key=True, mesh=TamerianSecurityMesh()).test_client()
     assert client.post("/api/events/ingest/logs", json={"format": "okta", "records": [{}]}).status_code in (401, 403)
+
+
+def test_a_flood_of_alerts_keeps_the_chain_but_not_every_event():
+    mesh = TamerianSecurityMesh()
+    now = datetime.now(timezone.utc)
+
+    def seen(phase, seconds_ago, source="203.0.113.5"):
+        event = SecurityEvent(source_ip=source, event_type="test", category=phase, timestamp=now - timedelta(seconds=seconds_ago))
+        return [c["pattern"] for c in mesh._run_correlation_pipeline(event, [{"name": "test"}])]
+    seen(C.DEFENSE_EVASION, 3000)
+    for i in range(1500):
+        seen(C.RECONNAISSANCE, 2000 - i)
+    assert len(mesh.correlation_windows["203.0.113.5"]) == MAX_EVENTS_PER_PHASE + 1
+    assert min(e.timestamp for e in mesh.correlation_windows["203.0.113.5"] if e.category == C.RECONNAISSANCE) > now - timedelta(seconds=620)
+    for i in range(MAX_ACTIVE_CHAINS + 5):  # The quiet early phase still completes the chain.
+        assert "Ransomware Kill Chain" in seen(C.IMPACT, 1)
+    assert len(mesh.active_threats) == MAX_ACTIVE_CHAINS
+    mesh.correlation_windows.clear()
+    for i in range(MAX_CORRELATED_SOURCES + 3):
+        seen(C.IMPACT, 1, source=f"host-{i}")
+        seen(C.IMPACT, 1, source="host-0") if i == 5000 else None
+    assert len(mesh.correlation_windows) == MAX_CORRELATED_SOURCES and "host-0" in mesh.correlation_windows
+    mesh.executor.shutdown(wait=False)

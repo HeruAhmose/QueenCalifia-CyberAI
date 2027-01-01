@@ -15,11 +15,21 @@ Examples in current use include:
 - Render
 - Redis, Celery, Gunicorn, Flask, React, Vite, and related ecosystem tooling
 
-One set of third-party content is included in the repository:
+This third-party content is included in the repository:
 
 - SigmaHQ detection rules in `config/sigma/` and recorded events in
   `tests/fixtures/sigma/`, under the Detection Rule License (DRL) 1.1. See
   `config/sigma/README.md`. Rule authors are named in each rule.
+- Sample log records in `tests/fixtures/log_sources/real-samples.json`, under the
+  Apache License 2.0. Each sample names its source file, and the exact source
+  versions are at the top of the file. One access key ID was masked; the records are
+  otherwise unchanged. Sources: splunk/attack_data, DataDog/stratus-red-team and
+  panther-labs/panther-analysis.
+- `tests/fixtures/log_sources/ocsf-1.10.0-extract.json`, a shortened copy of the Open
+  Cybersecurity Schema Framework 1.10.0 definitions, under the Apache License 2.0.
+  The license text for both files is in the same folder.
+  Stratus Red Team: Copyright 2021-Present Datadog, Inc. This product includes software
+  developed at Datadog (https://www.datadoghq.com/).
 
 Each third-party dependency remains subject to its own license terms from its
 respective owner. This file does not modify or replace those licenses.
