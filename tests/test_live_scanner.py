@@ -11,7 +11,7 @@ import pytest
 from engines.live_scanner import (
     LiveScanner, LiveScanner as LS, Severity, ServiceInfo, Finding,
     HostResult, ScanReport, COMMON_PORTS, HTTP_SECURITY_HEADERS,
-    SERVICE_CVE_PATTERNS, QUANTUM_VULNERABLE_CIPHERS,
+    QUANTUM_VULNERABLE_CIPHERS,
 )
 from engines.auto_remediation import (
     AutoRemediation, RemediationAction, RemediationPlan,

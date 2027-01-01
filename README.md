@@ -275,6 +275,21 @@ Also: **`scripts/qc_perpetual_learner.py`** (live load, `QC_API_KEY`), **`script
 
 The response counts ignored and rejected records, so a parsing problem is visible. QC does not collect logs itself: a shipper must send them. Counting windows are held in memory per worker process, so with several workers a slow attack can be split between them and missed. Syslog lines without a time zone are read as UTC.
 
+### NVD version matching and EPSS
+
+Both scanners compare the software versions that services advertise with the affected ranges NVD publishes, using `config/nvd-snapshot.json`. Findings include the CVSS score, whether CISA lists the CVE as exploited, and the FIRST EPSS score. Supported products are listed in `engines/nvd_catalog.py`.
+
+Scans never contact NVD. Refresh the snapshot deliberately, then review the diff. `NVD_API_KEY` is optional and only speeds this up:
+
+```bash
+python scripts/update_nvd_snapshot.py
+python scripts/update_nvd_snapshot.py --check
+```
+
+A match is based on the advertised version only. Linux distributions often fix a CVE without changing that version, so check the package version before acting. Software that hides its version cannot be matched, and the scan says so.
+
+This product uses data from the NVD API but is not endorsed or certified by the NVD. EPSS scores are provided by [FIRST](https://www.first.org/epss).
+
 ### Known-exploited vulnerability catalog (CISA KEV)
 
 Both scanners read a reduced copy of the CISA KEV catalog from `config/cisa-kev-snapshot.json`. They never download it during a scan. Refresh it deliberately, then review the diff:
