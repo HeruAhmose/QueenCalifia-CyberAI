@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from engines.live_scanner import LiveScanner, ServiceInfo
+from engines.live_scanner import HostResult, LiveScanner, ServiceInfo
 from engines.nvd_catalog import (PRODUCTS, SNAPSHOT_PATH, NvdCatalog, NvdCatalogError, _affected, identify,
                                  load_snapshot, parse_snapshot, version_key)
 from engines.vulnerability_engine import VulnerabilityEngine
@@ -195,11 +195,11 @@ def test_live_scanner_reports_exploitation_evidence(tmp_path):
     assert "CISA lists" not in text(_http("Server: Apache/2.4.49 (Unix)"), "CVE-2023-25690")
 
 
-def test_live_scanner_says_what_it_could_not_determine(tmp_path, banner_server):  # noqa: F811
-    hidden, _ = banner_server(_http("Server: Caddy"))
-    known, _ = banner_server(_http("Server: lighttpd/1.4.53"))
-    report = _live(tmp_path).scan("127.0.0.1", ports=[hidden, known])
-    assert len(report.notes) == 1 and f":{hidden} " in report.notes[0] and "do not mean" in report.notes[0]
-    assert report.to_dict()["notes"] == report.notes
-    missing = _live(tmp_path, nvd_snapshot_file=str(tmp_path / "absent.json")).scan("127.0.0.1", ports=[known])
-    assert any("NVD matching unavailable" in note for note in missing.notes)
+def test_live_scanner_says_what_it_could_not_determine(tmp_path):
+    # A real scan that reports these notes is in test_live_scanner.py.
+    host = HostResult(ip="127.0.0.1", services={port: ServiceInfo(port=port, banner=banner) for port, banner in (
+        (80, _http("Server: Caddy")), (81, _http("Server: lighttpd/1.4.53")), (82, ""))})
+    notes = _live(tmp_path)._scope_notes([host])
+    assert len(notes) == 1 and "127.0.0.1:80 " in notes[0] and "do not mean" in notes[0]
+    missing = _live(tmp_path, nvd_snapshot_file=str(tmp_path / "absent.json"))
+    assert any("NVD matching unavailable" in note for note in missing._scope_notes([]))

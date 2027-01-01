@@ -146,6 +146,11 @@ class TestBannerGrabbing:
         assert len(svc.banner) > 0
         assert "HTTP" in svc.banner or svc.service == "http"
 
+    def test_report_says_when_no_version_could_be_matched(self, scanner, http_server):
+        report = scanner.scan("127.0.0.1", ports=[http_server.server_port])
+        assert any(f":{http_server.server_port} " in note and "do not mean" in note for note in report.notes)
+        assert report.to_dict()["notes"] == report.notes
+
     def test_closed_port_banner(self, scanner, closed_port):
         svc = scanner._grab_banner("127.0.0.1", closed_port)
         assert "connect failed" in svc.banner or svc.banner == ""
