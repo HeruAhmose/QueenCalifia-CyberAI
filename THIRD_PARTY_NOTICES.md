@@ -25,9 +25,12 @@ This third-party content is included in the repository:
   versions are at the top of the file. One access key ID was masked; the records are
   otherwise unchanged. Sources: splunk/attack_data, DataDog/stratus-red-team and
   panther-labs/panther-analysis.
+- Windows event records in `tests/fixtures/log_sources/windows-samples.json`, from
+  OTRF/Security-Datasets, under the MIT License in `LICENSE-MIT-OTRF.txt` in the same
+  folder. The records are unchanged, and each sample names its source file.
 - `tests/fixtures/log_sources/ocsf-1.10.0-extract.json`, a shortened copy of the Open
   Cybersecurity Schema Framework 1.10.0 definitions, under the Apache License 2.0.
-  The license text for both files is in the same folder.
+  The Apache license text is in the same folder.
   Stratus Red Team: Copyright 2021-Present Datadog, Inc. This product includes software
   developed at Datadog (https://www.datadoghq.com/).
 

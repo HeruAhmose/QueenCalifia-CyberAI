@@ -4,6 +4,7 @@ from __future__ import annotations
 import ipaddress
 import re
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from typing import Any, Dict, Iterator, Optional
 
 from core.tamerian_mesh import SecurityEvent
@@ -35,8 +36,13 @@ def dict_items(value: Any) -> Iterator[Dict[str, Any]]:
 
 
 def _ip(value: Any) -> Optional[str]:
+    return _read_ip(_text(value).strip())
+
+
+@lru_cache(maxsize=20_000)
+def _read_ip(text: str) -> Optional[str]:
     try:
-        address = ipaddress.ip_address(_text(value).strip())
+        address = ipaddress.ip_address(text)
     except ValueError:
         return None
     mapped = getattr(address, "ipv4_mapped", None)
