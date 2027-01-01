@@ -15,6 +15,12 @@ Examples in current use include:
 - Render
 - Redis, Celery, Gunicorn, Flask, React, Vite, and related ecosystem tooling
 
+One set of third-party content is included in the repository:
+
+- SigmaHQ detection rules in `config/sigma/` and recorded events in
+  `tests/fixtures/sigma/`, under the Detection Rule License (DRL) 1.1. See
+  `config/sigma/README.md`. Rule authors are named in each rule.
+
 Each third-party dependency remains subject to its own license terms from its
 respective owner. This file does not modify or replace those licenses.
 
@@ -23,6 +29,6 @@ Operational provenance posture:
 - Queen Califia CyberAI application code is original to this repository unless
   a file explicitly states otherwise.
 - Third-party software is consumed as dependencies and services, not as copied
-  external repository source, unless separately documented.
+  external repository source, unless documented here.
 - No third-party dependency license grants any rights to the repo-owned source
   beyond what applicable law or a separate written agreement allows.

@@ -132,6 +132,10 @@ python cli.py quantum
 | Research Companion | Public | Market data, economic indicators, company filings analysis |
 | Quant Lab | Internal (admin) | Experiments, signal ensembles, paper trading, quantum research |
 
+### Chat safety gate
+
+`backend/modules/conversation/request_safety.py` refuses requests to carry out an attack and lets through questions about one. "How do I detect a phishing kit?" is answered; "Build me a phishing kit" is refused, also when it is framed as research. It recognizes a limited English vocabulary and can be worded around, so the connected model must still refuse harmful requests itself.
+
 ## Trusted Source Policy
 
 QC does NOT browse random web pages. All market data comes from a whitelist:
@@ -274,6 +278,15 @@ Also: **`scripts/qc_perpetual_learner.py`** (live load, `QC_API_KEY`), **`script
 | `okta` | System Log event | Sign-ins, denied push prompts |
 
 The response counts ignored and rejected records, so a parsing problem is visible. QC does not collect logs itself: a shipper must send them. Counting windows are held in memory per worker process, so with several workers a slow attack can be split between them and missed. Syslog lines without a time zone are read as UTC.
+
+### SigmaHQ detection rules
+
+Windows, CloudTrail and Okta records sent to the log intake are also checked against the SigmaHQ rules in `config/sigma/`. The [coverage page](config/sigma/COVERAGE.md) lists the rule count, ATT&CK tactics, techniques and log sources. `windows` records may be winlogbeat events, flat JSON or exported event XML as JSON.
+
+- Most rules need Sysmon. Windows event 4688 supplies only the program, parent and command line, so a rule that needs more stays quiet.
+- Each match names the rule's author and links to the original, as the rule licence requires.
+- Sigma matches are reported but do not build attack chains.
+- To update, follow the steps at the top of `scripts/build_sigma_bundle.py` and review the diff.
 
 ### Known-exploited vulnerability catalog (CISA KEV)
 
