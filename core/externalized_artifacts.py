@@ -21,7 +21,7 @@ from core.api_key_crypto import (
     API_KEY_STORE_VERSION,
     api_key_fingerprint,
 )
-from core.database import database_backend, database_url
+from core.database import database_backend, connect_primary_postgres
 
 
 def _utcnow() -> str:
@@ -38,11 +38,10 @@ def _connect_pg():
     if database_backend() != "postgresql":
         raise RuntimeError("shared artifact authority requires PostgreSQL")
     try:
-        import psycopg
         from psycopg.rows import dict_row
     except ImportError as exc:  # pragma: no cover
         raise RuntimeError("PostgreSQL configured but psycopg is not installed") from exc
-    return psycopg.connect(database_url(), row_factory=dict_row)
+    return connect_primary_postgres(row_factory=dict_row)
 
 
 class PostgresAPIKeyStore:

@@ -6,6 +6,7 @@ import runpy
 from pathlib import Path
 
 from core.runtime_marker import AUTHORIZED, authorization_marker_status
+from core.restricted_database_authority import restricted_authority
 
 MARKER_PATH = "/var/lib/queen-califia/cutover/SOVEREIGN_EDGE_RUNTIME_AUTHORIZED"
 
@@ -42,6 +43,9 @@ def edge_api_only_profile() -> bool:
     if profile not in {"0", "1"} or gate not in {"0", "1"}:
         raise RuntimeError("invalid contained backend profile flag")
     if profile == "0" and gate == "0":
+        # Once a restricted connection authority is bound, flags must never
+        # downgrade this process to the ordinary startup path.
+        restricted_authority()
         return False
     for name, expected in REQUIRED.items():
         if os.environ.get(name) != expected:
