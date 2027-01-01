@@ -5,11 +5,13 @@ share their keywords, so this looks for an action aimed at a harmful object and 
 would be doing it. When the actor is unclear the request is refused.
 
 This is a first gate with limited vocabulary, not a complete safety system. Rewording can
-get past it, so the connected model must still apply its own refusals.
+get past it, so the connected model is also told to refuse (``SAFETY_INSTRUCTIONS`` in ``engine``).
 """
 from __future__ import annotations
 
 import re
+
+from .everyday_harm import asks_for_everyday_harm
 
 _WORDS = re.compile(r"[a-z0-9]+(?:'[a-z]+)?|[,.;:?!\n]")
 _BOUNDARY = frozenset(".;:?!\n")
@@ -184,4 +186,4 @@ def asks_for_harm(message: str) -> bool:
         if any(_targets_harm(words, i) and not _done_by_others(words, i, sentence, wants_recipe) for i in range(len(words))):
             return True
         words = []
-    return False
+    return asks_for_everyday_harm(text)
