@@ -114,6 +114,8 @@ class SecurityEvent:
     indicators: List[str] = field(default_factory=list)
     mitre_techniques: List[str] = field(default_factory=list)
     hash_fingerprint: str = ""
+    # Findings made before the mesh, by trusted code only. Never fill this from a request.
+    external_detections: List[Dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self):
         if not self.hash_fingerprint:
@@ -742,6 +744,11 @@ class TamerianSecurityMesh:
         # 1. Signature-based detection
         sig_results = self._signature_detection(event)
         detections.extend(sig_results)
+
+        detections.extend({
+            "detection_id": str(uuid.uuid4())[:8], "method": DetectionMethod.SIGNATURE, "confidence": 0.75,
+            "event_id": event.event_id, "timestamp": _utcnow_iso(), **found,
+        } for found in event.external_detections)
 
         # 2. Behavioral analysis
         beh_results = self._behavioral_detection(event)
