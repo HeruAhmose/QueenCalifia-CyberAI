@@ -81,6 +81,23 @@ def _via_proxy(method: Any, path: Any) -> Optional[bool]:
     return _text(method).upper() == "CONNECT" or bool(re.match(r"https?://", _text(path), re.I)) or None
 
 
+# Windows and Linux programs, and scripts that run when opened.
+_PROGRAM_TYPES = re.compile(r"application/(?:x-dosexec|x-msdownload|x-msdos-program|vnd\.microsoft\.portable-executable|x-executable"
+                            r"|x-sharedlib|x-elf|x-sh|hta)\b|text/x-(?:shellscript|msdos-batch)\b", re.I)
+_PROGRAM_PATH = re.compile(r"\.(?:exe|dll|scr|msi|hta|ps1|bat|vbs|elf)$", re.I)
+
+
+def _self_signed(subject: Any, issuer: Any) -> Optional[bool]:
+    return bool(_text(subject) and _text(subject) == _text(issuer)) or None
+
+
+def _is_program(types: Any, path: Any, status: Any) -> Optional[bool]:
+    """True when a web server delivered a program."""
+    kinds = ",".join(map(_text, types)) if isinstance(types, list) else _text(types)
+    asked = re.split(r"[?#]", _text(path), maxsplit=1)[0]
+    return bool(_PROGRAM_TYPES.search(kinds) or (_number(status) == 200 and _PROGRAM_PATH.search(asked))) or None
+
+
 def _web(host: Any, path: Any, port: Any) -> Dict[str, str]:
     """domain and url facts for one web request, in the form threat indicators use."""
     name, path = _text(host).strip().lower(), _text(path)
@@ -330,13 +347,15 @@ def _suricata(record: Any, now: datetime) -> List[SecurityEvent]:
                        domain=name.rstrip(".").lower(), query_name=name, query_type=_text(asked.get("rrtype")),
                        answer_code=_text(part.get("rcode")))]
     if kind == "http":
-        return [_event(when, "http_request", **facts, **common, received_bytes=_number(web.get("length")))]
+        return [_event(when, "http_request", **facts, **common,
+                       program=_is_program(web.get("http_content_type"), web.get("url"), web.get("status")), received_bytes=_number(web.get("length")))]
     if kind == "fileinfo":
         digest = _text(part.get("sha256")).lower()
         return [_event(when, "file_transfer", **facts, **common, file_name=_text(part.get("filename"))[:1024],
                        file_hash=digest if re.fullmatch(r"[0-9a-f]{64}", digest) else None, size=_number(part.get("size")))]
     if kind in ("tls", "quic"):
         return [_event(when, "tls_session", **facts, **common, domain=_text(part.get("sni")).rstrip(".").lower(),
+                       self_signed=_self_signed(part.get("subject"), part.get("issuerdn")),
                        tls_version=_text(part.get("version")), ja3=_text(_get(part, "ja3", "hash")))]
     state = _text(part.get("state"))
     # A closed port answers with a single reset packet.
@@ -344,7 +363,7 @@ def _suricata(record: Any, now: datetime) -> List[SecurityEvent]:
     return [_event(when, "network_flow", **facts, **common, sent_bytes=_number(part.get("bytes_toserver")),
                    received_bytes=_number(part.get("bytes_toclient")), state=state,
                    opened=_time(part.get("start") or record.get("timestamp"), now).timestamp() if kind == "flow" else None,
-                   failed=(state == "new" or refused) or None)]
+                   lasted=_number(part.get("age")), failed=(state == "new" or refused) or None)]
 
 
 # ─── Zeek, one JSON record per line ──────────────────────────────────────────
@@ -412,13 +431,16 @@ def _zeek(record: Any, now: datetime) -> List[SecurityEvent]:
     if log == "http":
         return [_event(when, "http_request", **{**common, "protocol": "tcp"}, app="http",
                        **_web(record.get("host"), record.get("uri"), end("resp_p")), method=_text(record.get("method")),
+                       program=_is_program(record.get("resp_mime_types"), record.get("uri"), record.get("status_code")),
                        via_proxy=_via_proxy(record.get("method"), record.get("uri")),
                        status=_number(record.get("status_code")), user_agent=_text(record.get("user_agent"))[:1024],
                        sent_bytes=_number(record.get("request_body_len")), received_bytes=_number(record.get("response_body_len")))]
     if log in ("ssl", "quic"):
         over = {"protocol": "tcp", "app": "tls"} if log == "ssl" else {"protocol": "udp", "app": "quic"}
         return [_event(when, "tls_session", **{**common, **over}, tls_version=_text(record.get("version")),
-                       domain=_text(record.get("server_name")).rstrip(".").lower(), ja3=_text(record.get("ja3")))]
+                       domain=_text(record.get("server_name")).rstrip(".").lower(),
+                       self_signed="self signed" in _text(record.get("validation_status")).replace("-", " ").lower()
+                       or _self_signed(record.get("subject"), record.get("issuer")), ja3=_text(record.get("ja3")))]
     if log == "files":
         digest = _text(record.get("sha256")).lower()
         return [_event(when, "file_transfer", **common, file_name=_text(record.get("filename"))[:1024],
@@ -429,7 +451,7 @@ def _zeek(record: Any, now: datetime) -> List[SecurityEvent]:
     # In state OTH, Zeek did not see the connection start, so its time says nothing.
     opened = when.timestamp() if log == "conn" and state != "OTH" else None
     return [_event(when, "network_flow", **common, app=_text(record.get("service")) or (log if log != "conn" else ""),
-                   state=state, opened=opened, failed=state in _ZEEK_FAILED or None,
+                   state=state, opened=opened, lasted=_number(record.get("duration")) if opened else None, failed=state in _ZEEK_FAILED or None,
                    local_source=record.get("local_orig") is True or None, local_target=record.get("local_resp") is True or None,
                    remote_action=remote_action(record, log), sent_bytes=_number(record.get("orig_bytes")),
                    received_bytes=_number(record.get("resp_bytes")), detail=detail[:1024])]

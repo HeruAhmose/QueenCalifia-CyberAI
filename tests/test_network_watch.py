@@ -10,7 +10,7 @@ from core.tamerian_mesh import TamerianSecurityMesh
 from engines import network_watch
 from engines.log_intake import LogIntake
 from engines.network_watch import NetworkWatch, base_domain
-from tests.test_log_intake import at, asa, calls, conn, lookups, rpc, zeek
+from tests.test_log_intake import at, asa, calls, conn, fetched, lookups, rpc, unproven, zeek
 
 BEACON, TUNNEL, SCAN, SWEEP, SPREAD = (f"SIG-NET-{n:03d}" for n in range(10, 15))
 
@@ -238,3 +238,50 @@ def test_memory_stays_bounded_and_a_flood_stays_fast(monkeypatch):
     watch: NetworkWatch = intake._network
     for table in (watch._calls, watch._minutes, watch._users, watch._names, watch._proxies, watch._dns, watch._ports, watch._hosts, watch._shares, watch._told):
         assert len(table) <= 200
+
+
+PROGRAM, FOLLOW_UP, UNPROVEN = "SIG-NET-018", "SIG-NET-019", "SIG-NET-020"
+
+
+def test_a_program_from_an_address_many_computers_use_is_ordinary():
+    others = [conn(0, src=f"10.0.0.{i}", port=80) for i in range(20, 23)]
+    assert PROGRAM in names([*others[:1], fetched(5)])
+    assert PROGRAM not in names([*others, fetched(5)])
+
+
+def test_an_address_that_has_shown_a_name_is_not_bare():
+    named = zeek("ssl", 0, port=443, server_name="cdn.example.com")
+    assert names([named, fetched(5)] + [unproven(10 + i) for i in range(20)]) == set()
+
+
+@pytest.mark.parametrize("fields,found", [
+    ({"resp_mime_types": None, "uri": "/tools/a.exe?x=1"}, True), ({"resp_mime_types": None, "uri": "/a.exe", "status_code": 404}, False),
+    ({"resp_mime_types": ["application/x-msdownload"]}, True), ({"resp_mime_types": ["text/plain"], "uri": "/a.exe.txt"}, False),
+])
+def test_what_counts_as_a_program(fields, found):
+    assert (PROGRAM in names([fetched(**fields)])) is found
+
+
+def test_a_program_by_address_through_a_proxy_names_the_address():
+    found, = alerts([fetched(dst="10.0.0.2", port=3128, uri="http://198.51.100.9/a", host="198.51.100.9")])
+    assert found["signature_id"] == PROGRAM and "from 198.51.100.9 through a web proxy" in found["description"]
+
+
+@pytest.mark.parametrize("subject,issuer,found", [("CN=a", "CN=a", True), ("CN=a", "CN=b", False), ("CN=a", None, False)])
+def test_a_certificate_signed_by_itself(subject, issuer, found):
+    records = [zeek("ssl", i, subject=subject, issuer=issuer) for i in range(10)]
+    assert (UNPROVEN in names(records)) is found
+    eve = [{"timestamp": at(i), "event_type": "tls", "src_ip": "10.0.0.5", "src_port": 5, "dest_ip": "198.51.100.20", "dest_port": 443,
+            "proto": "TCP", "tls": {"subject": subject, "issuerdn": issuer}} for i in range(10)]
+    assert (UNPROVEN in names(eve, fmt="suricata")) is found
+
+
+def test_suricata_shows_a_program_and_the_session_after_it():
+    common = {"src_ip": "10.0.0.5", "src_port": 5, "dest_ip": "198.51.100.20", "proto": "TCP"}
+    web = {"timestamp": at(), "event_type": "http", "dest_port": 80, **common,
+           "http": {"url": "/a", "http_method": "GET", "status": 200, "http_content_type": "application/x-msdownload"}}
+    flow = {"timestamp": at(200), "event_type": "flow", "dest_port": 4444, **common,
+            "flow": {"start": at(60), "age": 120, "state": "closed", "pkts_toclient": 9}}
+    assert names([web, flow], fmt="suricata") == {PROGRAM, FOLLOW_UP}
+    flow["flow"]["age"] = 5
+    assert names([web, flow], fmt="suricata") == {PROGRAM}

@@ -1735,7 +1735,8 @@ def create_security_api(
     log_intake = None
     if hasattr(security_mesh, "signature_rules"):
         from engines.log_intake import LogIntake
-        log_intake = LogIntake(security_mesh)
+        from engines.shared_intake import share
+        log_intake = share(LogIntake(security_mesh))
 
     @app.route("/api/events/ingest/logs", methods=["POST"])
     @require_permission("write")
