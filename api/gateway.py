@@ -1448,13 +1448,12 @@ def create_security_api(
 
     def _check_postgres_transport() -> dict:
         try:
-            from core.database import database_backend, database_url
-            import psycopg
+            from core.database import database_backend, connect_primary_postgres
             if database_backend() != "postgresql":
                 raise RuntimeError("PostgreSQL required")
             # Read-only session, bounded connection and execution. Don't
             # reveal connection string, endpoint, or exception details.
-            with psycopg.connect(database_url(), connect_timeout=3, autocommit=True) as conn:
+            with connect_primary_postgres(connect_timeout=3, autocommit=True) as conn:
                 with conn.cursor() as cursor:
                     # A transaction-local setting is compatible with pooling;
                     # do not transmit arbitrary startup options to the pooler.
