@@ -11,6 +11,7 @@ import { createConversationSession } from "./utils/conversationSession.mjs";
 import { presentProofReceipt } from "./utils/proofReceipt.mjs";
 import { getManualLearningClient } from "./utils/manualLearningRequest.mjs";
 import { complianceCoverageNote, describeComplianceCoverage } from "./utils/complianceCoverage.mjs";
+import TabScroller from "./components/TabScroller.jsx";
 import { overviewConnection, isLoopbackUrl, boundedPercent, currentDashboardRequest, evaluateOverviewEvidence, overviewHeadline, unknownOverviewEvidence } from "./utils/qcMetrics.js";
 
 /*
@@ -4505,12 +4506,7 @@ export default function QueenCalifiaCommandDashboard() {
       )}
 
       {/* Navigation */}
-      <nav
-        role="tablist"
-        aria-label="Dashboard sections"
-        className="qc-tabs"
-        onKeyDown={onTabKey}
-      >
+      <TabScroller aria-label="Dashboard sections" onKeyDown={onTabKey}>
         {visibleNav.map(item => (
           <button
             key={item.id}
@@ -4534,7 +4530,7 @@ export default function QueenCalifiaCommandDashboard() {
             )}
           </button>
         ))}
-      </nav>
+      </TabScroller>
 
       {/* Content */}
       <main style={{ padding: isNarrow ? 16 : 24, position: "relative", zIndex: 1 }}>
