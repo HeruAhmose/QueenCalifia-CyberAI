@@ -1986,7 +1986,7 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
               aria-label="API key"
-              placeholder="API key"
+              placeholder="API key (X-QC-API-Key)"
               style={{ flex: 1, minWidth: 220, padding: "8px 12px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 14, outline: "none" }}
               type="password"
               autoComplete="off"
