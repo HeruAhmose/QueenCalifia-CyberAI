@@ -128,3 +128,12 @@ export function overviewHeadline(evidence) {
   if (evidence?.available) return { text: "NO CRITICAL RECORDS", tone: "neutral" };
   return { text: "THREAT STATUS UNKNOWN", tone: "neutral" };
 }
+
+/** True when a URL points at the computer the browser is running on. */
+export function isLoopbackUrl(url) {
+  try {
+    return /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}

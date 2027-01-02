@@ -11,7 +11,7 @@ import { createConversationSession } from "./utils/conversationSession.mjs";
 import { presentProofReceipt } from "./utils/proofReceipt.mjs";
 import { getManualLearningClient } from "./utils/manualLearningRequest.mjs";
 import { complianceCoverageNote, describeComplianceCoverage } from "./utils/complianceCoverage.mjs";
-import { overviewConnection, boundedPercent, currentDashboardRequest, evaluateOverviewEvidence, overviewHeadline, unknownOverviewEvidence } from "./utils/qcMetrics.js";
+import { overviewConnection, isLoopbackUrl, boundedPercent, currentDashboardRequest, evaluateOverviewEvidence, overviewHeadline, unknownOverviewEvidence } from "./utils/qcMetrics.js";
 
 /*
  * QueenCalifia CyberAI — Unified Command Dashboard
@@ -642,7 +642,7 @@ function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape, ov
           <p>NOT EVALUATED: she needs events from your devices before she can judge your security, so this is not an all-clear.</p>
           <dl>{observed.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
           <div className="qc-actions">
-            <button type="button" className="qc-primary" onClick={onScan}>Scan this computer</button>
+            <button type="button" className="qc-primary" onClick={onScan}>{scansThisComputer() ? "Scan this computer" : "Open Quick Scan"}</button>
             <button type="button" onClick={onAsk}>Ask Queen Califia</button>
           </div>
         </div>
@@ -2302,6 +2302,9 @@ const DEVOPS_WORKFLOWS = [
 // ─── QC OS v4.2.1 — API Layer (shared by all QC tabs) ────────────────────
 
 const QC_API = getQcApiBase();
+// 127.0.0.1 is the machine running her backend, which is this computer only when the API is local.
+const scansThisComputer = () => isLoopbackUrl(QC_API || window.location.origin);
+
 let dashboardAuthMemory = { apiKey: "", adminKey: "" };
 const loadStoredDashboardAuth = () => ({ ...dashboardAuthMemory });
 const saveStoredDashboardAuth = ({ apiKey = "", adminKey = "" }) => {
@@ -3488,7 +3491,7 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
   }, [onAvatarStateChange, scanning, step, result]);
 
   const presets = [
-    { label: "This computer", value: "127.0.0.1" },
+    { label: scansThisComputer() ? "This computer" : "Her own server", value: "127.0.0.1" },
     { label: "Home network", value: "192.168.1.0/24" },
     { label: "Office range", value: "10.0.0.0/24" },
     { label: "Custom", value: "" },
@@ -4152,6 +4155,7 @@ export default function QueenCalifiaCommandDashboard() {
   const saveAuth = useCallback(async () => {
     ++overviewRequestRef.current;
     setOverviewEvidence(unknownOverviewEvidence());
+    setConnection("checking"); // The last key's status says nothing about this one.
     conversationRef.current.close();
     saveStoredDashboardAuth(authForm);
     rotateConversation();
