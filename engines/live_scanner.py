@@ -43,9 +43,10 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional, Tuple, Set
 from dataclasses import dataclass, field, asdict
 from enum import Enum, IntEnum
-from collections import defaultdict
+from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from core.bounded import BoundedDict
 from engines.kev_catalog import load_catalog
 from engines.nvd_catalog import epss_sentence, load_snapshot, unmatched_note
 
@@ -266,8 +267,8 @@ class LiveScanner:
 
         # State
         self._lock = threading.Lock()
-        self.active_scans: Dict[str, ScanReport] = {}
-        self.scan_history: List[ScanReport] = []
+        self.active_scans: Dict[str, ScanReport] = BoundedDict(500)  # Older ones are read from the database.
+        self.scan_history: deque = deque(maxlen=500)
         self._learning_baselines: Dict[str, Dict] = {}
 
         # Init database

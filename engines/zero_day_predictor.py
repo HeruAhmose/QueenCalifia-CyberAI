@@ -55,7 +55,9 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, List, Optional, Tuple, Set
 from dataclasses import dataclass, field
 from enum import Enum, IntEnum
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
+
+from core.bounded import BoundedDict
 
 # Optional operational telemetry (JSONL + optional OpenTelemetry).
 try:
@@ -64,6 +66,8 @@ except Exception:  # pragma: no cover
     _telemetry = None
 
 logger = logging.getLogger("queencalifia.zeroday")
+
+MAX_TRACKED = 10_000  # Computers, streams and open predictions. The least recently seen are forgotten.
 
 
 def _utcnow_dt() -> datetime:
@@ -185,7 +189,7 @@ class AttackSurfaceSnapshot:
 class BehavioralGenome:
     """Process execution DNA — normal behavior fingerprint for an asset"""
     asset_id: str = ""
-    process_chains: Dict[str, int] = field(default_factory=dict)
+    process_chains: Dict[str, int] = field(default_factory=lambda: BoundedDict(5_000))
     network_patterns: Dict[str, float] = field(default_factory=dict)
     file_access_patterns: Dict[str, int] = field(default_factory=dict)
     auth_patterns: Dict[str, int] = field(default_factory=dict)
@@ -228,8 +232,8 @@ class ZeroDayPredictor:
         self._lock = threading.RLock()
 
         # ── Layer 1: Anomaly Fusion ──
-        self.anomaly_streams: Dict[str, deque] = defaultdict(
-            lambda: deque(maxlen=10_000)
+        self.anomaly_streams: Dict[str, deque] = BoundedDict(
+            MAX_TRACKED, lambda: deque(maxlen=1_000)
         )
         self.anomaly_baselines: Dict[str, Dict[str, float]] = defaultdict(dict)
 
@@ -239,22 +243,23 @@ class ZeroDayPredictor:
 
         # ── Layer 3: Entropy Analysis ──
         self.entropy_profiles: Dict[str, EntropyProfile] = {}
-        self.entropy_history: Dict[str, deque] = defaultdict(
-            lambda: deque(maxlen=1_000)
+        self.entropy_history: Dict[str, deque] = BoundedDict(
+            MAX_TRACKED, lambda: deque(maxlen=1_000)
         )
 
         # ── Layer 4: Behavioral Genome ──
-        self.genomes: Dict[str, BehavioralGenome] = {}
+        self.genomes: Dict[str, BehavioralGenome] = BoundedDict(MAX_TRACKED)
         self.genome_deviations: deque = deque(maxlen=5_000)
 
         # ── Layer 5: Strategic Forecast ──
-        self.campaign_indicators: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+        self.campaign_indicators: Dict[str, deque] = defaultdict(lambda: deque(maxlen=10_000))
+        self._campaign_times: Dict[str, deque] = defaultdict(lambda: deque(maxlen=10_000))
         self.threat_landscape: Dict[str, Dict[str, Any]] = (
             self._init_threat_landscape()
         )
 
         # ── Predictions ──
-        self.active_predictions: Dict[str, ThreatPrediction] = {}
+        self.active_predictions: Dict[str, ThreatPrediction] = BoundedDict(MAX_TRACKED)
         self.prediction_history: deque = deque(maxlen=10_000)
         self.prediction_accuracy: Dict[str, int] = {
             "confirmed": 0,
@@ -506,8 +511,8 @@ class ZeroDayPredictor:
                     continue
 
                 vals = list(history)
-                mean = statistics.mean(vals)
-                stdev = statistics.stdev(vals) if len(vals) > 1 else 1.0
+                mean = math.fsum(vals) / len(vals)
+                stdev = math.sqrt(math.fsum((v - mean) ** 2 for v in vals) / (len(vals) - 1))
                 if stdev < 1e-9:
                     continue
 
@@ -674,7 +679,7 @@ class ZeroDayPredictor:
             history.append(entropy)
 
             if len(history) >= 10:
-                baseline = statistics.mean(list(history)[:-1])
+                baseline = math.fsum(list(history)[:-1]) / (len(history) - 1)
                 current_delta = abs(entropy - baseline)
 
                 # Detect entropy jump (sudden encryption / encoding change)
@@ -741,9 +746,7 @@ class ZeroDayPredictor:
         """Calculate Shannon entropy of a string (bits per character)."""
         if not data:
             return 0.0
-        freq: Dict[str, int] = {}
-        for ch in data:
-            freq[ch] = freq.get(ch, 0) + 1
+        freq = Counter(data)
         length = len(data)
         entropy = 0.0
         for count in freq.values():
@@ -911,25 +914,25 @@ class ZeroDayPredictor:
                     })
 
                     # Check for campaign-level threshold
-                    recent = [
-                        i for i in self.campaign_indicators[vector_name]
-                        if datetime.fromisoformat(i["timestamp"])
-                        > _utcnow_dt() - timedelta(hours=24)
-                    ]
+                    times = self._campaign_times[vector_name]
+                    times.append(_utcnow_dt())
+                    while times[0] <= times[-1] - timedelta(hours=24):
+                        times.popleft()
+                    recent = len(times)
 
-                if len(recent) >= 3:
+                if recent >= 3:
                     signal = {
                         "layer": "strategic_forecast",
                         "signal_type": "campaign_correlation",
                         "threat_vector": vector_name,
                         "matched_indicators": list(matched),
-                        "recent_signal_count": len(recent),
+                        "recent_signal_count": recent,
                         "trend": vector["trend"],
                         "risk_multiplier": vector["risk_multiplier"],
                         "predicted_techniques": vector["predicted_vectors"],
                         "confidence": min(
                             0.90,
-                            0.3 + len(recent) * 0.1
+                            0.3 + recent * 0.1
                             + vector["risk_multiplier"] * 0.1
                         ),
                         "severity": (
@@ -941,7 +944,7 @@ class ZeroDayPredictor:
                         "description": (
                             f"Strategic threat correlation: {vector_name} "
                             f"campaign indicators detected "
-                            f"({len(recent)} signals in 24h, "
+                            f"({recent} signals in 24h, "
                             f"trend={vector['trend']})"
                         ),
                     }

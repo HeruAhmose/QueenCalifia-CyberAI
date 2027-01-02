@@ -143,7 +143,7 @@ def test_mesh_constructor_and_concurrent_maintenance_requests_are_inert():
         "threading": fake_threading(), "uuid": uuid, "logger": log(),
         "startup_activation_allowed": policy(), "ThreadPoolExecutor": pool,
         "deque": collections.deque, "defaultdict": collections.defaultdict,
-        "_utcnow_dt": lambda: None,
+        "_utcnow_dt": lambda: None, "BoundedDict": lambda *args: {}, "MAX_CORRELATED_SOURCES": 10,
     }, parent="TamerianSecurityMesh")
     obj = types.SimpleNamespace(
         _build_mesh_topology=lambda: None, _load_default_signatures=list,

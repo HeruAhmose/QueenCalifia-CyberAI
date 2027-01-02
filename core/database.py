@@ -229,12 +229,15 @@ def get_db(db_path: Path | str) -> DatabaseConnection:
 SQLITE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'cyber', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS turns (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('user','assistant','system','tool')), content TEXT NOT NULL, tool_name TEXT, tokens_in INTEGER, tokens_out INTEGER, latency_ms INTEGER, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS turns_session_id ON turns (session_id, id);
 CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, confidence REAL NOT NULL DEFAULT 0.8, source TEXT DEFAULT 'conversation', created_at TEXT NOT NULL, expires_at TEXT, UNIQUE(user_id, key, value));
 CREATE TABLE IF NOT EXISTS conversation_memory_assertions (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, confidence REAL NOT NULL DEFAULT 0.8, source TEXT NOT NULL DEFAULT 'conversation', created_at TEXT NOT NULL, expires_at TEXT);
 CREATE INDEX IF NOT EXISTS conversation_memory_assertions_subject_key_id ON conversation_memory_assertions (user_id, key, id);
 CREATE TABLE IF NOT EXISTS trusted_sources (id TEXT PRIMARY KEY, name TEXT NOT NULL, base_url TEXT NOT NULL, source_type TEXT NOT NULL, confidence_score REAL NOT NULL DEFAULT 0.95, enabled INTEGER NOT NULL DEFAULT 1, last_fetched_at TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS source_cache (id INTEGER PRIMARY KEY AUTOINCREMENT, source_id TEXT NOT NULL, query_key TEXT NOT NULL, data_json TEXT NOT NULL, fetched_at TEXT NOT NULL, expires_at TEXT NOT NULL, hash_sha256 TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS source_cache_lookup ON source_cache (source_id, query_key, fetched_at, id);
 CREATE TABLE IF NOT EXISTS market_snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, asset_type TEXT NOT NULL, symbol TEXT NOT NULL, source TEXT NOT NULL, price REAL, quote_ccy TEXT, payload_json TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS market_snapshots_lookup ON market_snapshots (asset_type, symbol, created_at, id);
 CREATE TABLE IF NOT EXISTS features (id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT NOT NULL, feature_name TEXT NOT NULL, value REAL NOT NULL, confidence REAL NOT NULL DEFAULT 0.5, source_ids TEXT NOT NULL, computed_at TEXT NOT NULL, promoted INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS forecast_runs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, run_type TEXT NOT NULL, input_json TEXT NOT NULL, output_json TEXT, status TEXT NOT NULL DEFAULT 'pending', baseline_score REAL, new_score REAL, promoted INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, completed_at TEXT);
 CREATE TABLE IF NOT EXISTS portfolio_scenarios (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, holdings_json TEXT NOT NULL, strategy_json TEXT, performance_json TEXT, is_paper INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
