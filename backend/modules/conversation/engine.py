@@ -215,6 +215,31 @@ def _recent_vuln_education_context(recent_turns) -> bool:
     )
 
 
+# The whole message must ask who built or owns QC, so questions about other systems,
+# accounts or files, and requests that only open this way, keep their normal route.
+_QC_NAME = r"(?:you|qc|queen califia)"
+_MADE = r"(?:built|build|made|created|designed|developed|programmed|wrote|owns?|maintains?|is behind)"
+_MAKER = r"(?:owner|creator|maker|builder|designer|developer|author)s?"
+_OWNERSHIP_CLAUSE = (
+    rf"(?:who (?:(?:actually|really|originally|first) )?{_MADE}(?: {_QC_NAME})?(?: (?:and|or) {_MADE}(?: {_QC_NAME})?)*"
+    rf"|who(?: is| are| was|'s) (?:your|qc's|queen califia's) {_MAKER}(?: (?:and|or) (?:your )?{_MAKER})*"
+    rf"|who (?:are|were|is|was) {_QC_NAME} (?:built|made|created|designed|developed|owned)(?: (?:and|or) (?:built|owned))? by"
+    rf"|who (?:do|does) {_QC_NAME} belong to"
+    rf"|(?:are|were|is|was) {_QC_NAME} (?:built|made|created|designed|developed|owned) by(?: (?!and\b|or\b|then\b)[\w.&'-]+){{1,5}})"
+)
+_OWNERSHIP_QUESTION = re.compile(
+    rf"(?:(?:hello|hi|hey|ok|okay|so)(?: {_QC_NAME})? )?(?:(?:(?:can|could) you )?(?:please )?tell me )?"
+    rf"{_OWNERSHIP_CLAUSE}(?: and {_OWNERSHIP_CLAUSE})*(?: (?:please|exactly|now|today))?"
+)
+
+
+def _asks_who_owns_qc(low):
+    if len(low) > 200:
+        return False
+    text = " ".join(re.sub(r"[?!,;:]+|\.(?=\s|$)", " ", low.replace("\u2019", "'")).split())
+    return bool(_OWNERSHIP_QUESTION.fullmatch(text) and re.search(r"\b(?:you|your|qc|qc's|queen califia|queen califia's)\b", text))
+
+
 def _detect_intent(message, mode, recent_turns=None):
     recent_turns = recent_turns or []
     low = message.lower().strip()
@@ -241,6 +266,8 @@ def _detect_intent(message, mode, recent_turns=None):
     # introduce a substantive request. The latter keeps its normal route.
     if re.fullmatch(r"(?:hello|hi|hey|good morning|good evening)(?:[\s,]+(?:qc|queen califia|there))?[\s.!?,]*", low):
         return "greeting"
+    if _asks_who_owns_qc(low):
+        return "ownership"
     if any(p in low for p in ["no finances", "no finance", "not finance", "skip finance", "don't care about finance"]):
         return "financial_opt_out"
     # Before generic "capabilities" — phrases like "financial capabilities" contain the word "capabilities".
@@ -553,6 +580,13 @@ def _local_reply(message, mode, memories, recent_turns, *, external_ready=None):
             )
         return (
             "I am still tracking the thread. Restate the exact target or outcome you want and I will answer directly instead of abstractly."
+        )
+
+    if intent == "ownership":
+        return (
+            "I was designed and built by Jonathan Peoples, who owns me personally. "
+            "I am maintained for personal, non-commercial use. "
+            "My place in TRAI is a shared story and design, not ownership by another entity."
         )
 
     if intent == "identity":
@@ -977,6 +1011,7 @@ def process_message(db_path, message, user_id, session_id, mode="cyber", *, forc
         "vendor_comparison",
         "clarify",
         "identity",
+        "ownership",
         "memory_query",
         "authorization_confirmation",
         "context_recovery",
