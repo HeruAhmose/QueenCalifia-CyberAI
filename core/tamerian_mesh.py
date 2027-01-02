@@ -225,6 +225,7 @@ class TamerianSecurityMesh:
 
         # ── Threat state ──
         self.event_buffer: deque = deque(maxlen=50000)
+        self.event_types_seen: Dict[str, float] = {}  # event type -> when one last arrived
         self.active_threats: Dict[str, AttackChain] = {}
         self.ioc_database: Dict[str, ThreatIndicator] = {}
         self.blocked_ips: Dict[str, datetime] = {}
@@ -653,6 +654,8 @@ class TamerianSecurityMesh:
         event = self._validate_event(event)
         with self._lock:
             self.event_buffer.append(event)
+            if event.event_type in self.event_types_seen or len(self.event_types_seen) < 500:
+                self.event_types_seen[event.event_type] = time.time()
             # Update node heartbeats based on event domain
             self._route_to_domain_hub(event)
 

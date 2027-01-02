@@ -453,20 +453,32 @@ class SigmaRuleSet:
             self._index.setdefault(source_key(item["logsource"]), []).append(rule)
         self.count = len(rules)
 
+    def by_source(self) -> Dict[Tuple[str, str], List[SigmaRule]]:
+        return {key: list(rules) for key, rules in self._index.items()}
+
     def _run(self, key: Tuple[str, str], record: Record) -> List[SigmaRule]:
         return [rule for rule in self._index.get(key, ()) if rule.matches(record) is True]
+
+    @staticmethod
+    def windows_sources(channel: str, event_id: int) -> List[Tuple[str, str]]:
+        """Every rule source that this Windows event supplies."""
+        channel = channel.lower()
+        found = [("windows:category", name) for name, (channels, ids) in WINDOWS_CATEGORIES.items()
+                 if channel in channels and event_id in ids]
+        found += [("windows:service", name) for name, channels in WINDOWS_SERVICES.items() if channel in channels]
+        if channel == "security" and event_id == 4688:
+            found.append(("windows:category", "process_creation"))
+        return found
 
     def match_windows(self, channel: str, event_id: int, fields: Dict[str, Any]) -> Optional[List[SigmaRule]]:
         """Matching rules, or None when no rule covers this kind of event."""
         views: List[Tuple[Tuple[str, str], Record]] = []
         channel, full = channel.lower(), Record(fields)
-        for category, (channels, event_ids) in WINDOWS_CATEGORIES.items():
-            if channel in channels and event_id in event_ids:
-                views.append((("windows:category", category), full))
-        for service, channels in WINDOWS_SERVICES.items():
-            if channel in channels:
-                views.append((("windows:service", service), full))
-        if channel == "security" and event_id == 4688:
+        from_4688 = channel == "security" and event_id == 4688
+        for key in self.windows_sources(channel, event_id):
+            if not (from_4688 and key == ("windows:category", "process_creation")):
+                views.append((key, full))
+        if from_4688:
             renamed = {"Image": fields.get("NewProcessName"), "ParentImage": fields.get("ParentProcessName"),
                        "CommandLine": fields.get("CommandLine")}
             present = {k: v for k, v in renamed.items() if v}

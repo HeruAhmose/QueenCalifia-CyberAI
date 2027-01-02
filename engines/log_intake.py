@@ -20,6 +20,7 @@ from __future__ import annotations
 import math
 import re
 import threading
+import time
 from collections import OrderedDict, deque
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -34,7 +35,7 @@ from engines.network_watch import (
     BEACON, FOLLOW_UP, HOST_SWEEP, PORT_SCAN, PROGRAM, SPREAD, TUNNEL, UNPROVEN, NetworkWatch,
 )
 from engines.ocsf import to_ocsf
-from engines.sigma_rules import LICENSE_URL, SigmaRule, load_rules
+from engines.sigma_rules import LICENSE_URL, SigmaRule, SigmaRuleSet, load_rules
 
 MAX_RECORDS = 1000
 MAX_REPORTED = 200
@@ -475,6 +476,22 @@ class LogIntake:
         self._network = NetworkWatch(expected or ExpectedActivity())
         self._seen: "OrderedDict[Tuple[str, ...], Any]" = OrderedDict()
         self._signins: "OrderedDict[Tuple[str, str, int], None]" = OrderedDict()
+        self._sources: Dict[str, float] = {}
+
+    def _note_source(self, log_format: str, record: Any, now: datetime) -> None:
+        keys = [("format", log_format)]
+        if log_format == "windows":
+            channel, event_id, *_ = _read_windows(record, now)
+            keys += SigmaRuleSet.windows_sources(channel, event_id)
+        elif log_format in ("cloudtrail", "okta"):
+            keys.append(("aws", "cloudtrail") if log_format == "cloudtrail" else ("okta", "okta"))
+        for kind, name in keys:
+            self._sources[f"{kind}|{name}"] = time.time()
+
+    def sources_seen(self) -> Dict[str, float]:
+        """When each kind of log last arrived since this process started."""
+        events = {f"event|{kind}": when for kind, when in dict(self.mesh.event_types_seen).items()}
+        return {**dict(self._sources), **events}
 
     def _state(self, key: Tuple[str, ...], default: Callable[[], Any]) -> Any:
         if key not in self._seen:
@@ -566,6 +583,7 @@ class LogIntake:
             except LogRecordError as exc:
                 rejected.append({"index": index, "reason": str(exc)})
                 continue
+            self._note_source(log_format, record, now)
             if sigma and sigma[1]:
                 parsed = parsed or [sigma[0]]
                 parsed[0].external_detections = sigma[1]

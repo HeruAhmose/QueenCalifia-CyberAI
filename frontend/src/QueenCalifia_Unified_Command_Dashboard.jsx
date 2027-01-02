@@ -13,6 +13,7 @@ import { getManualLearningClient } from "./utils/manualLearningRequest.mjs";
 import { complianceCoverageNote, describeComplianceCoverage } from "./utils/complianceCoverage.mjs";
 import { patientFetch } from "./utils/patientFetch.js";
 import TabScroller from "./components/TabScroller.jsx";
+import { CoverageMap } from "./components/CoverageMap.jsx";
 import { overviewConnection, isLoopbackUrl, boundedPercent, currentDashboardRequest, evaluateOverviewEvidence, overviewHeadline, unknownOverviewEvidence } from "./utils/qcMetrics.js";
 
 /*
@@ -4217,6 +4218,12 @@ export default function QueenCalifiaCommandDashboard() {
   };
 
   const renderActiveTab = () => {
+    // Her rules can be read before any log arrives, and the map says which logs are missing.
+    if (activeTab === "mesh" && expertMode) return <div style={{ display: "grid", gap: 16 }}><CoverageMap get={qcGet} C={C} Panel={Panel} />{renderLiveTab()}</div>;
+    return renderLiveTab();
+  };
+
+  const renderLiveTab = () => {
     const livePanelNames = {
       predictor: "Zero-Day Predictor", telemetry: "Advanced Telemetry",
       mesh: "Security Mesh", incidents: "Incidents",
