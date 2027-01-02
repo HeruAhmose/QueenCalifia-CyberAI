@@ -1,0 +1,46 @@
+name: Platform in-place migration review
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/platform-inplace-migration-review.yml"
+      - "scripts/ci/test_platform_inplace_migration.sh"
+      - "scripts/bootstrap/versions.env"
+      - "scripts/bootstrap/bootstrap_cluster.sh"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  disposable-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310
+        with:
+          version: v3.14.4
+      - uses: helm/kind-action@92086f6be054225fa813e0a4b13787fc9088faab
+        with:
+          cluster_name: qc-migration-review
+          kubectl_version: v1.30.0
+      - name: Baseline install and in-place upgrade review
+        env:
+          QC_GIT_ORG: dummy
+          QC_GIT_REPO: QueenCalifia-CyberAI
+          QC_API_IMAGE: ghcr.io/dummy/queencalifia-api
+          QC_FRONTEND_IMAGE: ghcr.io/dummy/queencalifia-frontend
+          QC_STAGING_HOST: staging.local
+          QC_PROD_HOST: prod.local
+          QC_EMAIL: devnull@example.com
+          QC_INSTALL_CLUSTER_ISSUERS: "0"
+        run: bash scripts/ci/test_platform_inplace_migration.sh
+      - name: Retain non-secret migration evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qc-platform-inplace-migration-review
+          path: ${{ runner.temp }}/qc-platform-migration-evidence/
+          if-no-files-found: error
+          retention-days: 14
