@@ -2,8 +2,9 @@
 
 Detection compares records with each other, so one process must see them all. The first worker
 that receives logs becomes the counter. The others hand their batches to it over a local
-connection. When the counter stops, the operating system releases its lock and the next worker
-takes over, starting with empty counts, as after a restart.
+connection: a private socket file, or a loopback port on Windows. When the counter stops, the
+operating system releases its lock and the next worker takes over, starting with empty counts,
+as after a restart.
 
 This is used only under Gunicorn with more than one worker. Nothing starts before the first batch.
 """
@@ -14,6 +15,7 @@ import json
 import logging
 import os
 import secrets
+import socket
 import stat
 import sys
 import tempfile
@@ -113,11 +115,16 @@ class SharedIntake:
 
     def _open_door(self) -> None:
         key = secrets.token_bytes(32)
-        self._listener = connection.Listener(("127.0.0.1", 0), backlog=64)
+        place: Any = ("127.0.0.1", 0)
+        if hasattr(socket, "AF_UNIX") and os.name == "posix":
+            # A socket file in the private folder is faster, and no network can reach it.
+            place = str(self._folder / "socket")
+            Path(place).unlink(missing_ok=True)
+        self._listener = connection.Listener(place, backlog=64)
         note = self._folder / f"address.{os.getpid()}"
         note.unlink(missing_ok=True)
         with os.fdopen(os.open(note, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as out:
-            json.dump({"port": self._listener.address[1], "key": key.hex()}, out)
+            json.dump({"place": self._listener.address, "key": key.hex()}, out)
         os.replace(note, self._folder / "address")
         threading.Thread(target=self._welcome, args=(key,), name="qc-shared-intake", daemon=True).start()
 
@@ -163,7 +170,8 @@ class SharedIntake:
 
     def _hand_over(self, batch: bytes) -> Dict[str, Any]:
         found = json.loads((self._folder / "address").read_text())
-        with connection.Client(("127.0.0.1", found["port"]), authkey=bytes.fromhex(found["key"])) as counter:
+        place = tuple(found["place"]) if isinstance(found["place"], list) else found["place"]
+        with connection.Client(place, authkey=bytes.fromhex(found["key"])) as counter:
             counter.send_bytes(batch)
             if not counter.poll(_ANSWER_SECONDS):
                 raise _Unanswered("the counting worker did not answer in time")

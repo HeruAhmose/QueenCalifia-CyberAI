@@ -112,14 +112,14 @@ def test_many_batches_at_once(pair):
 
 
 def test_a_wrong_key_is_turned_away(pair):
-    port = pair[0]._listener.address[1]
+    place = pair[0]._listener.address
     with pytest.raises((connection.AuthenticationError, EOFError, OSError)):
-        connection.Client(("127.0.0.1", port), authkey=b"wrong")
+        connection.Client(place, authkey=b"wrong")
     assert pair[1].ingest("zeek", [1]) == {"ok": 1} and len(pair[0]._intake.seen) == 2
 
 
 def test_a_silent_visitor_does_not_block_the_others(pair):
-    with connection.Client(("127.0.0.1", pair[0]._listener.address[1])):
+    with connection.Client(pair[0]._listener.address):
         began = time.monotonic()
         assert pair[1].ingest("zeek", [1]) == {"ok": 1}
         assert time.monotonic() - began < 2
