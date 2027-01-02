@@ -27,7 +27,7 @@ export function CoverageMap({ get, C, Panel }) {
 
   if (!data) {
     return <Panel title="Attack coverage" accent={C.amber}>
-      <div className="qc-coverage-note" role={error ? "alert" : "status"}>{error ? `Coverage is not available: ${error}` : "Loading…"}</div>
+      <div className="qc-coverage-note" role={error ? "alert" : "status"}>{error ? `Her coverage can't be shown right now. ${error}` : "Loading…"}</div>
     </Panel>;
   }
   const arriving = data.sources.filter((s) => s.arriving);

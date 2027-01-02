@@ -12,6 +12,7 @@ import { presentProofReceipt } from "./utils/proofReceipt.mjs";
 import { getManualLearningClient } from "./utils/manualLearningRequest.mjs";
 import { complianceCoverageNote, describeComplianceCoverage } from "./utils/complianceCoverage.mjs";
 import { patientFetch } from "./utils/patientFetch.js";
+import { plainRequestError } from "./utils/plainRequestError.js";
 import TabScroller from "./components/TabScroller.jsx";
 import { CoverageMap } from "./components/CoverageMap.jsx";
 import { overviewConnection, isLoopbackUrl, boundedPercent, currentDashboardRequest, evaluateOverviewEvidence, overviewHeadline, unknownOverviewEvidence } from "./utils/qcMetrics.js";
@@ -2327,24 +2328,7 @@ const qcH = (ak,apiKey) => {
   if (resolvedAdminKey) h["X-QC-Admin-Key"]=resolvedAdminKey;
   return h;
 };
-const qcRequestError = (err) => {
-  const msg = String(err?.message || err || "");
-  if (/failed to fetch/i.test(msg)) {
-    let originHint = "";
-    try {
-      if (typeof window !== "undefined" && window.location?.origin) {
-        originHint = ` Your dashboard Origin is ${window.location.origin} — add that exact value (comma-separated) to QC_CORS_ORIGINS on the API if the console shows a CORS error.`;
-      }
-    } catch {
-      originHint = "";
-    }
-    return new Error(
-      "Failed to fetch live backend data. Open DevTools → Network (pending = cold start / blocked) and Console (CORS errors = wrong Origin on API). " +
-        `This build calls ${QC_API || "(same origin)"} (set VITE_API_URL / VITE_QC_API_URL for Firebase/GCS → API, or VITE_SAME_ORIGIN_API=1 when nginx proxies /api).${originHint} Custom domains must be listed in QC_CORS_ORIGINS on the API. Re-save API keys after reload.`,
-    );
-  }
-  return err instanceof Error ? err : new Error(msg || "Backend request failed.");
-};
+const qcRequestError = (err) => plainRequestError(err, { api: QC_API, origin: globalThis.location?.origin });
 
 /** Render cold start / transient proxy errors — retry a few times with backoff */
 const QC_FETCH_RETRIES = Math.max(1, Math.min(8, Number(import.meta.env?.VITE_QC_FETCH_RETRIES || 4)));
