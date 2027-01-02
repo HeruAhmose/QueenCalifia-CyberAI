@@ -2,10 +2,9 @@ apiVersion: argocd-image-updater.argoproj.io/v1alpha1
 kind: ImageUpdater
 metadata:
   name: queen-califia-staging
-  namespace: argocd-image-updater
+  namespace: argocd
 spec:
   # Argo CD Applications live here
-  namespace: argocd
 
   # Git write-back (creates a new branch from staging; your CI opens a PR for review)
   writeBackConfig:
