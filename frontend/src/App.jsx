@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import SovereignAwakening from "./components/SovereignAwakening.jsx";
 import SovereignCommandFrame from "./components/SovereignCommandFrame.jsx";
+import SovereignFilm from "./components/SovereignFilm.jsx";
 import { SoundProvider } from "./contexts/SoundContext.jsx";
 
 const PolicyClassroom = lazy(() => import("./components/PolicyClassroom.jsx"));
@@ -124,6 +125,18 @@ export default function App() {
     () => typeof window !== "undefined" &&
       new URLSearchParams(window.location.search).get("command") === "1",
   );
+  // ?intro=1 plays the opening film once; reloading or reduced motion goes straight to the opening.
+  const [film, setFilm] = useState(
+    () => !reduce && new URLSearchParams(window.location.search).get("intro") === "1",
+  );
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("intro")) return;
+    url.searchParams.delete("intro");
+    try { window.history.replaceState(window.history.state, "", url); } catch { /* The film still plays. */ }
+  }, []);
+  const playFilm = useCallback(() => setFilm(true), []);
+  const endFilm = useCallback(() => setFilm(false), []);
   const primeDashboard = useCallback(() => {
     void loadDashboard();
   }, []);
@@ -176,6 +189,7 @@ export default function App() {
             >
               <SovereignAwakening
                 onAwaken={primeDashboard}
+                onPlayFilm={playFilm}
                 onComplete={() => setIntroComplete(true)}
               />
             </motion.div>
@@ -194,7 +208,7 @@ export default function App() {
                 ease: [0.16, 1, 0.3, 1],
               }}
             >
-              <SovereignCommandFrame>
+              <SovereignCommandFrame onPlayFilm={playFilm}>
                 <Suspense
                   fallback={
                     <ShellLoading label="Materializing command field..." />
@@ -207,6 +221,7 @@ export default function App() {
           )}
         </AnimatePresence>
       </div>
+      {film && <SovereignFilm onDone={endFilm} />}
     </SoundProvider>
   );
 }

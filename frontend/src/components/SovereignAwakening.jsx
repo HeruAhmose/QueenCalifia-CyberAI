@@ -148,7 +148,7 @@ const AVATAR_STATE_BY_PHASE = {
   entering: "ascended",
 };
 
-export default function SovereignAwakening({ onComplete, onAwaken }) {
+export default function SovereignAwakening({ onComplete, onAwaken, onPlayFilm }) {
   const reduce = !!useReducedMotion();
   const [phase, setPhase] = useState("sealed");
   const [replaying, setReplaying] = useState(replayMode);
@@ -337,6 +337,7 @@ export default function SovereignAwakening({ onComplete, onAwaken }) {
           >
             {enabled ? "SOUND /// ON" : "SOUND /// OFF · ENABLE"}
           </button>
+          {onPlayFilm && phase === "sealed" && <button type="button" className="qc-play-film" onClick={onPlayFilm}>Play intro</button>}
           </div>);
 
   return (

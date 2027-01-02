@@ -1,0 +1,36 @@
+.qc-film{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;
+ overflow:hidden;background:#02060b;color:#f7ecd7}
+.qc-film::backdrop{background:#02060b}
+.qc-film-frame{position:absolute;inset:0;opacity:0;transition:opacity 1.1s ease}
+.qc-film-frame[data-active]{opacity:1}
+.qc-film-frame img{width:100%;height:100%;object-fit:cover;object-position:60% center;transform:scale(1.02)}
+.qc-film-frame[data-active] img{animation:qc-film-push 7s cubic-bezier(.2,.5,.3,1) both}
+.qc-film:before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+ background:linear-gradient(90deg,#02060be0 0%,#02060b70 42%,transparent 72%),linear-gradient(0deg,#02060bf2,transparent 42%)}
+.qc-film-words{position:absolute;z-index:2;left:6vw;right:6vw;bottom:clamp(7.5rem,20vh,15rem);
+ animation:qc-film-rise 1.2s .25s cubic-bezier(.16,1,.3,1) both}
+.qc-film-words :is(h1,.qc-film-line){font:400 clamp(2.3rem,5vw,6rem)/1.04 "Archive Serif",Georgia,serif;letter-spacing:-.03em;margin:0;max-width:min(13em,88vw);text-wrap:balance}
+.qc-film-words h1{font-size:clamp(3.2rem,8.4vw,10rem);line-height:.92}
+.qc-film-words h1+p{font:400 clamp(1rem,1.35vw,1.8rem)/1.45 "Relay Sans",system-ui,sans-serif;color:#f5d390;margin-top:1em;max-width:none}
+.qc-film-controls{position:absolute;z-index:3;left:6vw;right:6vw;bottom:clamp(1.6rem,5vh,3.5rem);display:flex;align-items:center;gap:.75rem}
+.qc-film-progress{display:flex;gap:.4rem;flex:1;min-width:0;max-width:22rem;margin-right:auto}
+.qc-film-progress i{flex:1;height:2px;background:#f7ecd733;overflow:hidden}
+.qc-film-progress i:before{content:"";display:block;height:100%;background:#f5d390;transform:scaleX(0);transform-origin:left}
+.qc-film-progress i[data-state=done]:before{transform:none}
+.qc-film-progress i[data-state=now]:before{animation:qc-film-fill var(--hold) linear both}
+.qc-film-controls button{min-height:44px;padding:.6rem 1.15rem;border:1px solid #f5d39066;background:#050b12b8;color:#f7ecd7;
+ font:600 .95rem/1.2 "Relay Sans",system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.qc-film-controls button:hover{background:#f5d390;color:#0a1119}
+.qc-film-controls button:focus-visible{outline:2px solid #ffe0a2;outline-offset:3px}
+.qc-film-controls button:last-child{border-color:#f5d390}
+.qc-film-credit{position:absolute;z-index:2;right:6vw;top:1.5rem;font:400 .8rem/1.4 "Relay Sans",system-ui,sans-serif;color:#f7ecd7;text-shadow:0 1px 6px #000,0 0 2px #000}
+@keyframes qc-film-push{from{transform:scale(1.02)}to{transform:scale(1.1)}}
+@keyframes qc-film-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes qc-film-fill{to{transform:none}}
+@media(max-width:760px){
+ .qc-film:before{background:linear-gradient(0deg,#02060bf5 8%,#02060b99 42%,transparent 74%)}
+ .qc-film-progress{position:absolute;left:0;right:0;top:-1.3rem;max-width:none}
+ .qc-film-controls button{flex:1}
+}
+.qc-film[data-still] :is(.qc-film-frame,.qc-film-frame img,.qc-film-words,.qc-film-progress i:before){animation:none!important;transition:none!important}
+.qc-film[data-still] .qc-film-progress i[data-state=now]:before{transform:none}
