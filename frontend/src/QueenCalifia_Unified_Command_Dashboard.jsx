@@ -11,6 +11,7 @@ import { createConversationSession } from "./utils/conversationSession.mjs";
 import { presentProofReceipt } from "./utils/proofReceipt.mjs";
 import { getManualLearningClient } from "./utils/manualLearningRequest.mjs";
 import { complianceCoverageNote, describeComplianceCoverage } from "./utils/complianceCoverage.mjs";
+import { patientFetch } from "./utils/patientFetch.js";
 import TabScroller from "./components/TabScroller.jsx";
 import { overviewConnection, isLoopbackUrl, boundedPercent, currentDashboardRequest, evaluateOverviewEvidence, overviewHeadline, unknownOverviewEvidence } from "./utils/qcMetrics.js";
 
@@ -1485,6 +1486,7 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
   const [error, setError] = useState("");
 
   // ── One-Click Remediate State
+  const [waiting, setWaiting] = useState(false);
   const [oneClickRunning, setOneClickRunning] = useState(false);
   const [oneClickPhase, setOneClickPhase] = useState("");
   const [oneClickLog, setOneClickLog] = useState([]);
@@ -1500,7 +1502,7 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
 
   const apiFetch = useCallback(async (path, init = {}) => {
     try {
-      const res = await qcFetchWithRetry(`${QC_API}${path}`, { ...init, headers: { ...(init.headers || {}), ...headers } });
+      const res = await patientFetch(() => qcFetchWithRetry(`${QC_API}${path}`, { ...init, headers: { ...(init.headers || {}), ...headers } }), { onWait: setWaiting });
       const text = await res.text();
       let json = null;
       try { json = text ? JSON.parse(text) : null; } catch { json = null; }
@@ -1751,7 +1753,7 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
       }
 
       ocLog(`Launching live scan (${scanType})...`, "#60a5fa");
-      const workflowResp = await qcFetchWithRetry(`${QC_API}/api/v1/one-click/scan-and-fix`, {
+      const workflowResp = await patientFetch(() => qcFetchWithRetry(`${QC_API}/api/v1/one-click/scan-and-fix`, {
         method: "POST",
         headers,
         body: JSON.stringify({
@@ -1760,7 +1762,7 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
           auto_approve: true,
           acknowledge_authorized: true,
         }),
-      });
+      }), { onWait: setWaiting });
       const workflowText = await workflowResp.text();
       let workflowJson = null;
       try { workflowJson = workflowText ? JSON.parse(workflowText) : null; } catch {
@@ -2049,6 +2051,8 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
             Guardrails: backend denies public targets by default; allowlist is set server-side via <span style={{ fontFamily: MONO }}>QC_SCAN_ALLOWLIST</span>. Async scans need either <span style={{ fontFamily: MONO }}>QC_USE_CELERY=0</span> (in-process queue) or a Celery worker on the <span style={{ fontFamily: MONO }}>scans</span> queue — Redis alone does not run scans. Scanning networks you don&apos;t own or aren&apos;t explicitly authorized to test is not supported.
           </div>
 
+          {waiting && <div role="status" style={{ color: C.amber, fontSize: 14 }}>{WAITING_NOTE}</div>}
+
           {!!error && (
             <div style={{ padding: "8px 10px", background: C.surface, border: `1px solid ${C.red}`, borderRadius: 6, color: C.red, fontSize: 13 }}>
               {error}
@@ -2303,6 +2307,8 @@ const DEVOPS_WORKFLOWS = [
 // ─── QC OS v4.2.1 — API Layer (shared by all QC tabs) ────────────────────
 
 const QC_API = getQcApiBase();
+const WAITING_NOTE = "She is at her request limit for this minute. This continues by itself when there is room.";
+
 // 127.0.0.1 is the machine running her backend, which is this computer only when the API is local.
 const scansThisComputer = () => isLoopbackUrl(QC_API || window.location.origin);
 
@@ -3471,6 +3477,7 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
   const [ack, setAck] = useState(false);
   const [scanning, setScanning] = useState(false);
   const targetRef = useRef(null);
+  const [waiting, setWaiting] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [result, setResult] = useState(null);
   const [remediationPlan, setRemediationPlan] = useState(null);
@@ -3512,7 +3519,7 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
       const key = apiKey.trim() || savedKey;
       if (key) headers["X-QC-API-Key"] = key;
 
-      const res = await qcFetchWithRetry(`${QC_API}/api/v1/one-click/scan-and-fix`, {
+      const res = await patientFetch(() => qcFetchWithRetry(`${QC_API}/api/v1/one-click/scan-and-fix`, {
         method: "POST",
         headers,
         body: JSON.stringify({
@@ -3521,7 +3528,7 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
           auto_approve: false,
           acknowledge_authorized: true,
         }),
-      });
+      }), { onWait: setWaiting });
       const text = await res.text();
       let data = null;
       try { data = text ? JSON.parse(text) : null; } catch {
@@ -3535,7 +3542,7 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
         setRemediationPlan(workflowPlan);
       } else {
         try {
-          const planResp = await qcFetchWithRetry(`${QC_API}/api/vulns/remediation`, { headers });
+          const planResp = await patientFetch(() => qcFetchWithRetry(`${QC_API}/api/vulns/remediation`, { headers }));
           const planJson = await planResp.json().catch(() => ({}));
           if (planResp.ok) setRemediationPlan(normalizeRemediationPlan(planJson?.data || null, data?.target || target));
         } catch {}
@@ -3779,9 +3786,9 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
         {/* Step 2: Scanning */}
         {step === 2 && (
           <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 12, padding: 32, textAlign: "center" }}>
-                        <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>Scanning {target}</div>
+                        <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>{waiting ? "Waiting for her request limit" : `Scanning ${target}`}</div>
             <div style={{ fontSize: 14, color: C.textDim, marginBottom: 24 }}>
-              Queen Califia is scanning → learning → predicting → planning fixes → evolving
+              {waiting ? WAITING_NOTE : "Queen Califia is scanning → learning → predicting → planning fixes → evolving"}
             </div>
             <div className="qc-working" role="progressbar" aria-label="Scan in progress" />
             <div role="timer" style={{ fontSize: 13, color: C.textDim }}>{elapsed} seconds so far</div>
@@ -3973,12 +3980,12 @@ export default function QueenCalifiaCommandDashboard() {
     if (!next && ["predictor","telemetry","mesh","research","identity","devops"].includes(activeTab)) setActiveTab("overview");
   };
 
-  // Refresh data every 15s
+  // A refresh is 12 requests. Every 30 seconds leaves room for scans and other tabs in her per-minute limit.
   useEffect(() => {
     const interval = setInterval(() => {
       // Hidden tabs do not poll, and a rate-limited dashboard waits out its minute.
       if (!document.hidden && Date.now() >= pausedUntilRef.current) setTick(t => t + 1);
-    }, 15000);
+    }, 30000);
     const onShow = () => { if (!document.hidden && Date.now() >= pausedUntilRef.current) setTick(t => t + 1); };
     document.addEventListener("visibilitychange", onShow);
     return () => { clearInterval(interval); document.removeEventListener("visibilitychange", onShow); };
@@ -4008,7 +4015,7 @@ export default function QueenCalifiaCommandDashboard() {
     const requestId = ++overviewRequestRef.current;
     const requestedAuth = loadStoredDashboardAuth();
     if (!requestedAuth.apiKey) setConnection("signed_out");
-    // Keep the last valid view while a refresh runs, so open work is not wiped every 15 seconds.
+    // Keep the last valid view while a refresh runs, so open work is not wiped by each one.
     // It is withdrawn before it reaches the 60-second limit for current data.
     if (Date.now() - evidenceAtRef.current > 40000) setOverviewEvidence(unknownOverviewEvidence());
     const results = await Promise.allSettled([
