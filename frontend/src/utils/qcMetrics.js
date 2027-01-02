@@ -101,9 +101,39 @@ export function evaluateOverviewEvidence({
   };
 }
 
+/**
+ * Why the overview has no score, in the order a person can act on it.
+ * "no_events" requires a complete, current, valid reply that reports zero ingested events.
+ */
+export function overviewConnection({ authorized, results = [], evidence, meshResponse, now = Date.now() }) {
+  if (!authorized) return "signed_out";
+  if (evidence?.available) return "ready";
+  if (!results.length) return "checking";
+  const failures = results.filter((item) => item.status === "rejected")
+    .map((item) => String(item.reason?.message || item.reason || ""));
+  if (failures.some((message) => /rate_limited|HTTP 429/.test(message))) return "limited";
+  if (failures.some((message) => /unauthori[sz]ed|forbidden|HTTP 40[13]|invalid.*key|api key/i.test(message))) return "refused";
+  if (failures.length === results.length) return "unreachable";
+  const mesh = meshResponse?.data;
+  const age = now - Date.parse(mesh?.timestamp);
+  if (!failures.length && meshResponse?.success === true && age >= -5000 && age <= 60000 &&
+      count(mesh?.topology?.total_nodes) && mesh.topology.total_nodes > 0 &&
+      mesh?.statistics?.events_ingested === 0) return "no_events";
+  return "incomplete";
+}
+
 export function overviewHeadline(evidence) {
   if (count(evidence?.criticalCount) && evidence.criticalCount > 0)
     return { text: `${evidence.criticalCount} CRITICAL RECORDS${evidence.available ? "" : " (PARTIAL)"}`, tone: "red" };
   if (evidence?.available) return { text: "NO CRITICAL RECORDS", tone: "neutral" };
   return { text: "THREAT STATUS UNKNOWN", tone: "neutral" };
+}
+
+/** True when a URL points at the computer the browser is running on. */
+export function isLoopbackUrl(url) {
+  try {
+    return /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
 }

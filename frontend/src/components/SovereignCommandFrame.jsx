@@ -2,7 +2,7 @@ import React from "react";
 import SovereignTwelve from "./SovereignTwelve.jsx";
 import { motion, useReducedMotion } from "framer-motion";
 
-export default function SovereignCommandFrame({ children }) {
+export default function SovereignCommandFrame({ children, onPlayFilm }) {
   const reduce = !!useReducedMotion();
   return (
     <div
@@ -11,24 +11,22 @@ export default function SovereignCommandFrame({ children }) {
         background: "#010307",
         color: "#dce5f3",
         position: "relative",
-        overflow: "hidden",
+        overflow: "clip",
       }}
       data-qc-command-frame="prestige-v1"
     >
       <style>{`
         .qc-command-frame-grid{position:fixed;inset:0;pointer-events:none;z-index:0;background:linear-gradient(rgba(125,211,252,.018) 1px,transparent 1px),linear-gradient(90deg,rgba(125,211,252,.018) 1px,transparent 1px);background-size:52px 52px;mask-image:linear-gradient(to bottom,#000,transparent 82%)}
-        .qc-command-surface{position:relative;z-index:1;padding:44px 10px 10px}
-        @media(max-width:760px){.qc-command-surface{padding:38px 0 0}.qc-command-meta{display:none!important}}
+        .qc-command-surface{position:relative;padding:0}
+        @media(max-width:1180px){.qc-command-meta{display:none!important}}
       `}</style>
       <div className="qc-command-frame-grid" />
       <header
+        className="qc-command-bar"
         style={{
-          position: "fixed",
           zIndex: 20,
-          left: 0,
-          right: 0,
           top: 0,
-          height: 36,
+          minHeight: 48,
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
@@ -39,7 +37,7 @@ export default function SovereignCommandFrame({ children }) {
           backdropFilter: "blur(18px)",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+        <div className="qc-command-title" style={{ display: "flex", alignItems: "center", gap: 9 }}>
           <motion.i
             style={{
               width: 6,
@@ -75,8 +73,9 @@ export default function SovereignCommandFrame({ children }) {
           <span>DECISION MODE: ASSISTIVE</span>
           <span>PROVENANCE: REQUIRED</span>
         </div>
+        <aside className="qc-twelve-command-access" aria-label="Intro film and governance exhibition">{onPlayFilm && <button type="button" className="qc-twelve-trigger qc-twelve-trigger-command" onClick={onPlayFilm}>Play intro</button>}<SovereignTwelve placement="command" /></aside>
       </header>
-      <div className="qc-command-surface"><aside className="qc-twelve-command-access" aria-label="Governance exhibition"><SovereignTwelve placement="command" /></aside>{children}</div>
+      <div className="qc-command-surface">{children}</div>
     </div>
   );
 }

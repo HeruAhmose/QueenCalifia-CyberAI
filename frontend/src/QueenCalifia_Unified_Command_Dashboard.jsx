@@ -11,7 +11,7 @@ import { createConversationSession } from "./utils/conversationSession.mjs";
 import { presentProofReceipt } from "./utils/proofReceipt.mjs";
 import { getManualLearningClient } from "./utils/manualLearningRequest.mjs";
 import { complianceCoverageNote, describeComplianceCoverage } from "./utils/complianceCoverage.mjs";
-import { boundedPercent, currentDashboardRequest, evaluateOverviewEvidence, overviewHeadline, unknownOverviewEvidence } from "./utils/qcMetrics.js";
+import { overviewConnection, isLoopbackUrl, boundedPercent, currentDashboardRequest, evaluateOverviewEvidence, overviewHeadline, unknownOverviewEvidence } from "./utils/qcMetrics.js";
 
 /*
  * QueenCalifia CyberAI — Unified Command Dashboard
@@ -72,12 +72,39 @@ const C = {
 const FONT = "'DM Sans', 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif";
 const MONO = "'JetBrains Mono', 'SF Mono', 'Fira Code', Consolas, monospace";
 
+// Columns that fold on narrow screens instead of squeezing.
+const fit = (min) => `repeat(auto-fit, minmax(min(100%, ${min}px), 1fr))`;
+
+const ICON_PATHS = {
+  overview: "M3 12h4l3-8 4 16 3-8h4",
+  qc: "M4 5h16v11H9l-5 4z",
+  incidents: "M12 4 2.5 20h19zM12 10v5M12 17.5v.5",
+  vulns: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 21 21",
+  predictor: "M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
+  telemetry: "M5 20v-6M10 20V9M15 20v-9M20 20V4",
+  mesh: "M12 4v6M12 10l-7 7M12 10l7 7M5 17h14M12 2.5v3M3.5 17h3M17.5 17h3",
+  research: "M3 20h18M5 16l5-6 4 3 6-8",
+  identity: "M4 18h16M4 18 3 7l5 4 4-6 4 6 5-4-1 11",
+  devops: "M4 5h16v6H4zM4 13h16v6H4zM7.5 8h.5M7.5 16h.5",
+};
+const NavIcon = ({ id }) => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={ICON_PATHS[id]} /></svg>
+);
+
+// Keeps its own time so the clock ticks without redrawing the dashboard.
+function Clock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const timer = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(timer); }, []);
+  return <time style={{ fontSize: 13, color: C.textDim, fontVariantNumeric: "tabular-nums" }}>{now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>;
+}
+
 // ─── Micro Components ─────────────────────────────────────────────────────
 
 const Badge = ({ children, color = C.accent, bg, style }) => (
   <span style={{
     display: "inline-flex", alignItems: "center", gap: 4,
-    padding: "2px 8px", borderRadius: 4, fontSize: 10, fontWeight: 600,
+    padding: "2px 8px", borderRadius: 4, fontSize: 12, fontWeight: 600,
     fontFamily: MONO, letterSpacing: 0.5, textTransform: "uppercase",
     color, background: bg || `${color}18`, border: `1px solid ${color}30`,
     whiteSpace: "nowrap", ...style,
@@ -128,9 +155,9 @@ const Stat = ({ label, value, sub, color = C.text, trend, small }) => (
     <div style={{ fontSize: small ? 22 : 28, fontWeight: 700, fontFamily: MONO, color, lineHeight: 1.1 }}>
       {typeof value === "number" ? value.toLocaleString() : value}
     </div>
-    {sub && <div style={{ fontSize: 10, color: C.textDim, fontFamily: MONO, marginTop: 2 }}>{sub}</div>}
-    <div style={{ fontSize: 10, color: C.textSoft, marginTop: 2, letterSpacing: 0.3, textTransform: "uppercase" }}>{label}</div>
-    {trend && <div style={{ fontSize: 9, color: trend === "up" ? C.green : trend === "down" ? C.red : C.textDim, marginTop: 1 }}>{trend === "up" ? "▲" : trend === "down" ? "▼" : "─"}</div>}
+    {sub && <div style={{ fontSize: 12, color: C.textDim, fontFamily: MONO, marginTop: 2 }}>{sub}</div>}
+    <div style={{ fontSize: 12, color: C.textSoft, marginTop: 2, letterSpacing: 0.3, textTransform: "uppercase" }}>{label}</div>
+    {trend && <div style={{ fontSize: 11, color: trend === "up" ? C.green : trend === "down" ? C.red : C.textDim, marginTop: 1 }}>{trend === "up" ? "▲" : trend === "down" ? "▼" : "─"}</div>}
   </div>
 );
 
@@ -148,8 +175,7 @@ const Panel = ({ children, title, icon, accent = C.accent, style, headerRight, g
         background: `linear-gradient(135deg, ${accent}06 0%, transparent 60%)`,
       }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          {icon && <span style={{ fontSize: 14 }}>{icon}</span>}
-          <span style={{ fontSize: 11, fontWeight: 600, color: C.textSoft, letterSpacing: 0.8, textTransform: "uppercase", fontFamily: FONT }}>{title}</span>
+          <h3 className="qc-panel-title">{title}</h3>
         </div>
         {headerRight}
       </div>
@@ -191,29 +217,42 @@ const ProgressBar = ({ value, max = 100, color = C.accent, height = 4, bg }) => 
 // ─── Navigation Tabs ──────────────────────────────────────────────────────
 
 const NAV_ITEMS = [
-  { id: "overview", label: "Strategic Overview", icon: "◈" },
-  { id: "predictor", label: "Zero-Day Predictor", icon: "🔮" },
-  { id: "telemetry", label: "Advanced Telemetry", icon: "📡" },
-  { id: "mesh", label: "Security Mesh", icon: "🕸" },
-  { id: "incidents", label: "Incidents", icon: "🚨" },
-  { id: "vulns", label: "Vulnerability Scanner", icon: "🔍" },
-  { id: "qc", label: "QC Console", icon: "💬" },
-  { id: "research", label: "Research & Quant", icon: "📊" },
-  { id: "identity", label: "Identity Core", icon: "♛" },
-  { id: "devops", label: "DevOps Ops", icon: "⎈" },
+  { id: "overview", label: "Strategic Overview" },
+  { id: "qc", label: "QC Console" },
+  { id: "incidents", label: "Incidents" },
+  { id: "vulns", label: "Vulnerability Scanner" },
+  { id: "predictor", label: "Zero-Day Predictor" },
+  { id: "telemetry", label: "Advanced Telemetry" },
+  { id: "mesh", label: "Security Mesh" },
+  { id: "research", label: "Research & Quant" },
+  { id: "identity", label: "Identity Core" },
+  { id: "devops", label: "DevOps" },
 ];
+
+const TAB_NOTES = {
+  overview: "What she can see right now, and what needs you.",
+  qc: "Ask a question, or give her one clear goal.",
+  incidents: "Open cases, and the responses waiting for your approval.",
+  vulns: "Check systems you own or are authorized to test.",
+  predictor: "Early warning signals, with their confidence.",
+  telemetry: "Network, timing and process signals in detail.",
+  mesh: "The health of her sensor and analysis nodes.",
+  research: "Research-only market data and forecasts. Not advice.",
+  identity: "Her persona, reviewed context, models and learning.",
+  devops: "Open the project's GitHub workflows.",
+};
 
 // ─── TELEMETRY TAB ────────────────────────────────────────────────────────
 
 function TelemetryTab({ telemetry: t }) {
   const [subTab, setSubTab] = useState("network");
   const subTabs = [
-    { id: "network", label: "Network Flow Intel", icon: "🌐" },
+    { id: "network", label: "Network Flow Intel", icon: "" },
     { id: "temporal", label: "Temporal Patterns", icon: "⏱" },
-    { id: "kernel", label: "Kernel / Endpoint", icon: "🧬" },
-    { id: "graph", label: "Asset Correlation", icon: "🔗" },
-    { id: "feedback", label: "Adaptive Feedback", icon: "🧠" },
-    { id: "health", label: "Collection Health", icon: "💊" },
+    { id: "kernel", label: "Kernel / Endpoint", icon: "" },
+    { id: "graph", label: "Asset Correlation", icon: "" },
+    { id: "feedback", label: "Adaptive Feedback", icon: "" },
+    { id: "health", label: "Collection Health", icon: "" },
   ];
 
   return (
@@ -231,16 +270,16 @@ function TelemetryTab({ telemetry: t }) {
             style={{
               padding: "6px 12px", borderRadius: 6, border: `1px solid ${subTab === st.id ? C.cyan : C.border}`,
               background: subTab === st.id ? C.cyanDim : C.panel, color: subTab === st.id ? C.cyan : C.textSoft,
-              fontSize: 10, fontWeight: 600, cursor: "pointer", fontFamily: FONT,
+              fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: FONT,
               display: "flex", alignItems: "center", gap: 5, transition: "all 0.2s",
             }}>
-            <span aria-hidden="true">{st.icon}</span> {st.label}
+            {st.label}
           </button>
         ))}
       </div>
 
       {/* Telemetry KPI Banner */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 8, marginBottom: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: fit(140), gap: 8, marginBottom: 16 }}>
         <Stat label="Events Processed" value={t.events_processed.toLocaleString()} />
         <Stat label="Signals Generated" value={t.signals_generated} color={C.cyan} />
         <Stat label="TLS Fingerprints" value={t.fingerprints.total} />
@@ -264,65 +303,65 @@ function TelemetryTab({ telemetry: t }) {
 
 function TelemetryNetworkPanel({ t }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+    <div style={{ display: "grid", gridTemplateColumns: fit(340), gap: 12 }}>
       {/* TLS Fingerprint Intelligence */}
-      <Panel title="🔐 TLS Fingerprint Intelligence">
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 12 }}>
+      <Panel title="TLS Fingerprint Intelligence">
+        <div style={{ display: "grid", gridTemplateColumns: fit(110), gap: 8, marginBottom: 12 }}>
           <Stat label="Catalogued" value={t.fingerprints.total} />
           <Stat label="Known Bad Matches" value={t.fingerprints.known_bad} color={t.fingerprints.known_bad > 0 ? C.red : C.green} />
           <Stat label="New (1h)" value={t.fingerprints.new_last_hour} color={C.cyan} />
         </div>
         {Array.isArray(t.fingerprints.recent_matches) && t.fingerprints.recent_matches.length > 0 ? (
           <div>
-            <div style={{ fontSize: 10, color: C.textDim, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>Active Threat Matches</div>
+            <div style={{ fontSize: 12, color: C.textDim, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>Active Threat Matches</div>
             {t.fingerprints.recent_matches.map((m, i) => (
               <div key={i} style={{ padding: "8px 10px", background: C.redDim, borderRadius: 6, border: `1px solid ${C.red}33`, marginBottom: 6 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
                   <SeverityBadge severity="critical">{m.family}</SeverityBadge>
                   <ConfidenceBadge tier={m.confidence >= 0.95 ? "near_certain" : m.confidence >= 0.8 ? "high" : m.confidence >= 0.6 ? "probable" : "emerging"} confidence={m.confidence} />
                 </div>
-                <div style={{ fontSize: 10, color: C.textSoft, fontFamily: MONO }}>
+                <div style={{ fontSize: 12, color: C.textSoft, fontFamily: MONO }}>
                   {m.source} → {m.dest}
                 </div>
-                <div style={{ fontSize: 9, color: C.textDim, fontFamily: MONO, marginTop: 2 }}>
+                <div style={{ fontSize: 11, color: C.textDim, fontFamily: MONO, marginTop: 2 }}>
                   JA3: {m.ja3.slice(0, 24)}…
                 </div>
               </div>
             ))}
           </div>
         ) : t.fingerprints.recent_matches === null ? (
-          <div style={{ textAlign: "center", padding: 20, color: C.textDim, fontSize: 11 }}>
+          <div style={{ textAlign: "center", padding: 20, color: C.textDim, fontSize: 13 }}>
             Detailed fingerprint match history is not yet exposed by the active telemetry collector.
           </div>
         ) : (
-          <div style={{ textAlign: "center", padding: 20, color: C.green, fontSize: 11 }}>
+          <div style={{ textAlign: "center", padding: 20, color: C.green, fontSize: 13 }}>
             ✓ No malicious fingerprints detected
           </div>
         )}
       </Panel>
 
       {/* DNS Intelligence */}
-      <Panel title="🌐 DNS Transaction Intelligence">
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
+      <Panel title="DNS Transaction Intelligence">
+        <div style={{ display: "grid", gridTemplateColumns: fit(150), gap: 8, marginBottom: 12 }}>
           <Stat label="Sources Profiled" value={t.dns.sources_profiled} />
           <Stat label="Queries/min" value={t.dns.queries_per_min == null ? "N/A" : t.dns.queries_per_min.toLocaleString()} />
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
+        <div style={{ display: "grid", gridTemplateColumns: fit(110), gap: 6 }}>
           <div style={{ padding: "10px", background: (t.dns.dga_detected || 0) > 0 ? C.redDim : C.greenDim, borderRadius: 6, textAlign: "center" }}>
             <div style={{ fontSize: 18, fontWeight: 700, color: (t.dns.dga_detected || 0) > 0 ? C.red : C.green, fontFamily: MONO }}>{t.dns.dga_detected == null ? "N/A" : t.dns.dga_detected}</div>
-            <div style={{ fontSize: 9, color: C.textSoft }}>DGA Domains</div>
+            <div style={{ fontSize: 11, color: C.textSoft }}>DGA Domains</div>
           </div>
           <div style={{ padding: "10px", background: (t.dns.tunneling_alerts || 0) > 0 ? C.amberDim : C.greenDim, borderRadius: 6, textAlign: "center" }}>
             <div style={{ fontSize: 18, fontWeight: 700, color: (t.dns.tunneling_alerts || 0) > 0 ? C.amber : C.green, fontFamily: MONO }}>{t.dns.tunneling_alerts == null ? "N/A" : t.dns.tunneling_alerts}</div>
-            <div style={{ fontSize: 9, color: C.textSoft }}>Tunneling</div>
+            <div style={{ fontSize: 11, color: C.textSoft }}>Tunneling</div>
           </div>
           <div style={{ padding: "10px", background: (t.dns.exfil_indicators || 0) > 0 ? C.redDim : C.greenDim, borderRadius: 6, textAlign: "center" }}>
             <div style={{ fontSize: 18, fontWeight: 700, color: (t.dns.exfil_indicators || 0) > 0 ? C.red : C.green, fontFamily: MONO }}>{t.dns.exfil_indicators == null ? "N/A" : t.dns.exfil_indicators}</div>
-            <div style={{ fontSize: 9, color: C.textSoft }}>Exfil Indicators</div>
+            <div style={{ fontSize: 11, color: C.textSoft }}>Exfil Indicators</div>
           </div>
         </div>
         {t.dns.queries_per_min == null && (
-          <div style={{ marginTop: 10, fontSize: 10, color: C.textDim }}>
+          <div style={{ marginTop: 10, fontSize: 12, color: C.textDim }}>
             DNS rate and detection counters require DNS telemetry ingestion; unavailable values are shown as `N/A` instead of fabricated activity.
           </div>
         )}
@@ -345,10 +384,10 @@ function TelemetryTemporalPanel({ t }) {
                     <Badge color={beaconColors[b.classification] || C.textDim}>{b.classification.replace(/_/g, " ")}</Badge>
                     <ConfidenceBadge tier={b.confidence >= 0.95 ? "near_certain" : b.confidence >= 0.8 ? "high" : b.confidence >= 0.6 ? "probable" : "emerging"} confidence={b.confidence} />
                   </div>
-                  <div style={{ fontSize: 11, fontFamily: MONO, color: C.text, marginBottom: 4 }}>
+                  <div style={{ fontSize: 13, fontFamily: MONO, color: C.text, marginBottom: 4 }}>
                     {b.source} → {b.destination}
                   </div>
-                  <div style={{ display: "flex", gap: 16, fontSize: 10, color: C.textSoft }}>
+                  <div style={{ display: "flex", gap: 16, fontSize: 12, color: C.textSoft }}>
                     <span>Interval: <span style={{ color: C.cyan, fontFamily: MONO }}>{b.mean_interval}s</span></span>
                     <span>Jitter: <span style={{ color: C.amber, fontFamily: MONO }}>{b.jitter}</span></span>
                     <span>Samples: <span style={{ fontFamily: MONO }}>{b.samples}</span></span>
@@ -361,7 +400,7 @@ function TelemetryTemporalPanel({ t }) {
             </div>
           </div>
         ) : (
-          <div style={{ textAlign: "center", padding: 30, color: C.green, fontSize: 11 }}>
+          <div style={{ textAlign: "center", padding: 30, color: C.green, fontSize: 13 }}>
             ✓ No beaconing patterns detected — communications appear organic
           </div>
         )}
@@ -383,27 +422,27 @@ function TelemetryKernelPanel({ t }) {
   ];
   return (
     <div>
-      <Panel title="🧬 Kernel & Endpoint Telemetry">
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10, marginBottom: 16 }}>
+      <Panel title="Kernel & Endpoint Telemetry">
+        <div style={{ display: "grid", gridTemplateColumns: fit(150), gap: 10, marginBottom: 16 }}>
           {kernelMetrics.map((m, i) => (
             <div key={i} style={{ padding: "12px", background: C.surface, borderRadius: 6, textAlign: "center" }}>
               <div style={{ fontSize: 22, fontWeight: 700, color: m.color, fontFamily: MONO }}>{m.value}</div>
-              <div style={{ fontSize: 9, color: C.textSoft, marginTop: 4 }}>{m.label}</div>
+              <div style={{ fontSize: 11, color: C.textSoft, marginTop: 4 }}>{m.label}</div>
             </div>
           ))}
         </div>
         {k.injection_alerts > 0 && (
           <div style={{ padding: "10px 12px", background: C.redDim, borderRadius: 6, border: `1px solid ${C.red}33`, marginBottom: 8 }}>
-            <div style={{ fontSize: 11, fontWeight: 600, color: C.red }}>⚠ Active injection syscall patterns detected</div>
-            <div style={{ fontSize: 10, color: C.textSoft, marginTop: 4 }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: C.red }}>Active injection syscall patterns detected</div>
+            <div style={{ fontSize: 12, color: C.textSoft, marginTop: 4 }}>
               {k.injection_alerts} process(es) showing NtWriteVirtualMemory / CreateRemoteThread patterns — recommend immediate memory forensics
             </div>
           </div>
         )}
         {k.ransomware_patterns > 0 && (
           <div style={{ padding: "10px 12px", background: C.redDim, borderRadius: 6, border: `1px solid ${C.red}33` }}>
-            <div style={{ fontSize: 11, fontWeight: 600, color: C.red }}>🔴 RANSOMWARE FILE I/O PATTERN DETECTED</div>
-            <div style={{ fontSize: 10, color: C.textSoft, marginTop: 4 }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: C.red }}>RANSOMWARE FILE I/O PATTERN DETECTED</div>
+            <div style={{ fontSize: 12, color: C.textSoft, marginTop: 4 }}>
               Rapid read→write→rename across multiple files — ISOLATE AFFECTED ASSETS IMMEDIATELY
             </div>
           </div>
@@ -416,9 +455,9 @@ function TelemetryKernelPanel({ t }) {
 function TelemetryGraphPanel({ t }) {
   const g = t.graph;
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-      <Panel title="🔗 Cross-Asset Communication Graph">
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 12 }}>
+    <div style={{ display: "grid", gridTemplateColumns: fit(340), gap: 12 }}>
+      <Panel title="Cross-Asset Communication Graph">
+        <div style={{ display: "grid", gridTemplateColumns: fit(110), gap: 8, marginBottom: 12 }}>
           <Stat label="Nodes" value={g.total_nodes} />
           <Stat label="Edges" value={g.total_edges} />
           <Stat label="Lateral Movements" value={g.lateral_movements} color={g.lateral_movements > 0 ? C.red : C.green} />
@@ -444,32 +483,32 @@ function TelemetryGraphPanel({ t }) {
               }} />
             );
           })}
-          <div style={{ position: "absolute", bottom: 6, right: 8, fontSize: 8, color: C.textDim, fontFamily: MONO }}>
+          <div style={{ position: "absolute", bottom: 6, right: 8, fontSize: 11, color: C.textDim, fontFamily: MONO }}>
             {g.total_nodes} nodes / {g.total_edges} connections
           </div>
         </div>
       </Panel>
 
-      <Panel title="⚡ High-Risk Assets — Blast Radius">
+      <Panel title="High-Risk Assets — Blast Radius">
         {g.high_risk_assets.length > 0 ? (
           g.high_risk_assets.map((a, i) => (
             <div key={i} style={{ padding: "10px 12px", background: C.surface, borderRadius: 6, marginBottom: 6, border: `1px solid ${a.risk > 0.8 ? C.red : C.amber}33` }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                <span style={{ fontSize: 11, fontFamily: MONO, color: C.text }}>{a.asset}</span>
+                <span style={{ fontSize: 13, fontFamily: MONO, color: C.text }}>{a.asset}</span>
                 <span style={{
-                  fontSize: 10, fontFamily: MONO, fontWeight: 700,
+                  fontSize: 12, fontFamily: MONO, fontWeight: 700,
                   color: a.risk > 0.8 ? C.red : a.risk > 0.6 ? C.amber : C.green,
                 }}>RISK: {a.risk}</span>
               </div>
               <ProgressBar value={a.risk} max={1} color={a.risk > 0.8 ? C.red : C.amber} />
-              <div style={{ display: "flex", gap: 12, marginTop: 4, fontSize: 9, color: C.textSoft }}>
+              <div style={{ display: "flex", gap: 12, marginTop: 4, fontSize: 11, color: C.textSoft }}>
                 <span>Direct: {a.direct_targets == null ? "N/A" : a.direct_targets}</span>
                 <span>Blast Radius: <span style={{ color: C.amber }}>{a.blast_radius == null ? "N/A" : a.blast_radius}</span>{a.blast_radius == null ? "" : " assets"}</span>
               </div>
             </div>
           ))
         ) : (
-          <div style={{ textAlign: "center", padding: 30, color: C.green, fontSize: 11 }}>
+          <div style={{ textAlign: "center", padding: 30, color: C.green, fontSize: 13 }}>
             ✓ No high-risk assets detected
           </div>
         )}
@@ -489,22 +528,22 @@ function TelemetryFeedbackPanel({ t }) {
   }));
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 12 }}>
-      <Panel title="🧠 Layer Accuracy — Adaptive Feedback Loop">
+    <div style={{ display: "grid", gridTemplateColumns: fit(320), gap: 12 }}>
+      <Panel title="Layer Accuracy — Adaptive Feedback Loop">
         <ResponsiveContainer width="100%" height={200}>
           <BarChart data={barData} barGap={2}>
-            <XAxis dataKey="name" tick={{ fill: C.textDim, fontSize: 9 }} axisLine={false} tickLine={false} />
-            <YAxis tick={{ fill: C.textDim, fontSize: 9 }} axisLine={false} tickLine={false} domain={[0, 100]} />
-            <Tooltip contentStyle={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 10 }} />
+            <XAxis dataKey="name" tick={{ fill: C.textDim, fontSize: 11 }} axisLine={false} tickLine={false} />
+            <YAxis tick={{ fill: C.textDim, fontSize: 11 }} axisLine={false} tickLine={false} domain={[0, 100]} />
+            <Tooltip contentStyle={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12 }} />
             <Bar dataKey="accuracy" fill={C.green} radius={[3, 3, 0, 0]} name="Accuracy %" />
             <Bar dataKey="fp_rate" fill={C.red} radius={[3, 3, 0, 0]} name="FP Rate %" />
           </BarChart>
         </ResponsiveContainer>
         <div style={{ display: "flex", gap: 16, justifyContent: "center", marginTop: 8 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 9, color: C.textSoft }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: C.textSoft }}>
             <div style={{ width: 8, height: 8, borderRadius: 2, background: C.green }} /> Accuracy %
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 9, color: C.textSoft }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: C.textSoft }}>
             <div style={{ width: 8, height: 8, borderRadius: 2, background: C.red }} /> False Positive %
           </div>
         </div>
@@ -517,8 +556,8 @@ function TelemetryFeedbackPanel({ t }) {
           <Stat label="Suppression Rules" value={f.suppression_rules} color={f.suppression_rules > 0 ? C.amber : C.text} />
           <Stat label="Tuned Signal Weights" value={f.tuned_weights} color={C.cyan} />
           <div style={{ padding: "8px 10px", background: C.surface, borderRadius: 6, textAlign: "center", marginTop: 4 }}>
-            <div style={{ fontSize: 9, color: C.textDim, marginBottom: 4 }}>SYSTEM LEARNING</div>
-            <div style={{ fontSize: 10, color: C.green }}>
+            <div style={{ fontSize: 11, color: C.textDim, marginBottom: 4 }}>SYSTEM LEARNING</div>
+            <div style={{ fontSize: 12, color: C.green }}>
               {f.total_entries > 100 ? "Mature — high confidence calibration" :
                f.total_entries > 30 ? "Developing — improving accuracy" :
                "Early stage — building baselines"}
@@ -533,16 +572,16 @@ function TelemetryFeedbackPanel({ t }) {
 function TelemetryHealthPanel({ t }) {
   const healthColor = { healthy: C.green, degraded: C.amber, stale: C.amber, offline: C.red };
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-      <Panel title="💊 Sensor Collection Health">
+    <div style={{ display: "grid", gridTemplateColumns: fit(340), gap: 12 }}>
+      <Panel title="Sensor Collection Health">
         <div style={{ display: "grid", gap: 6 }}>
           {t.sensors.length > 0 ? t.sensors.map((s, i) => (
             <div key={i} style={{ padding: "8px 12px", background: C.surface, borderRadius: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div>
-                <div style={{ fontSize: 11, fontWeight: 600, color: C.text, textTransform: "capitalize" }}>
+                <div style={{ fontSize: 13, fontWeight: 600, color: C.text, textTransform: "capitalize" }}>
                   {s.type} <Badge color={healthColor[s.health] || C.textDim}>{s.health}</Badge>
                 </div>
-                <div style={{ fontSize: 9, color: C.textSoft, marginTop: 2 }}>
+                <div style={{ fontSize: 11, color: C.textSoft, marginTop: 2 }}>
                   {s.count} sensors · {s.events_per_min} events/min · {s.avg_latency_ms}ms latency
                 </div>
               </div>
@@ -550,34 +589,34 @@ function TelemetryHealthPanel({ t }) {
                 <div style={{ fontSize: 14, fontWeight: 700, fontFamily: MONO, color: s.coverage_pct > 90 ? C.green : s.coverage_pct > 70 ? C.amber : C.red }}>
                   {s.coverage_pct}%
                 </div>
-                <div style={{ fontSize: 8, color: C.textDim }}>coverage</div>
+                <div style={{ fontSize: 11, color: C.textDim }}>coverage</div>
               </div>
             </div>
           )) : (
-            <div style={{ fontSize: 10, color: C.textDim }}>
+            <div style={{ fontSize: 12, color: C.textDim }}>
               No real sensor registrations have been reported yet by the telemetry collector.
             </div>
           )}
         </div>
       </Panel>
 
-      <Panel title="🗺 Coverage & Blind Spots">
+      <Panel title="Coverage & Blind Spots">
         <div style={{ padding: "12px", background: t.overall_health === "healthy" ? C.greenDim : C.amberDim, borderRadius: 6, marginBottom: 12, textAlign: "center" }}>
           <div style={{ fontSize: 20, fontWeight: 700, fontFamily: MONO, color: t.overall_health === "healthy" ? C.green : C.amber }}>
             {t.overall_health === "healthy" ? "FULL COVERAGE" : "GAPS DETECTED"}
           </div>
-          <div style={{ fontSize: 10, color: C.textSoft, marginTop: 4 }}>
+          <div style={{ fontSize: 12, color: C.textSoft, marginTop: 4 }}>
             {t.blind_spots === 0 ? "All asset types have sensor coverage" : `${t.blind_spots} blind spot(s) identified — review sensor deployment`}
           </div>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+        <div style={{ display: "grid", gridTemplateColumns: fit(150), gap: 8 }}>
           {t.sensors.length > 0 ? t.sensors.map((s, i) => (
             <div key={i} style={{ padding: "8px", background: C.surface, borderRadius: 6, textAlign: "center" }}>
               <ProgressBar value={s.coverage_pct} max={100} color={s.coverage_pct > 90 ? C.green : C.amber} />
-              <div style={{ fontSize: 9, color: C.textSoft, marginTop: 4, textTransform: "capitalize" }}>{s.type}</div>
+              <div style={{ fontSize: 11, color: C.textSoft, marginTop: 4, textTransform: "capitalize" }}>{s.type}</div>
             </div>
           )) : (
-            <div style={{ gridColumn: "1 / -1", fontSize: 10, color: C.textDim }}>
+            <div style={{ gridColumn: "1 / -1", fontSize: 12, color: C.textDim }}>
               Coverage bars will appear when the collector begins registering sensors and coverage summaries.
             </div>
           )}
@@ -589,20 +628,40 @@ function TelemetryHealthPanel({ t }) {
 
 // ─── OVERVIEW TAB ─────────────────────────────────────────────────────────
 
-function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape, overviewEvidence }) {
+function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape, overviewEvidence, connection, onScan, onAsk }) {
+  if (!overviewEvidence?.available && connection === "no_events") {
+    const observed = [
+      ["Analysis nodes online", `${mesh.topology.active_nodes} of ${mesh.topology.total_nodes}`],
+      ["Security events received", "0"],
+      ["Incident records", String(incidents.length)],
+    ];
+    return (
+      <Panel title="Threat Posture">
+        <div role="status" data-testid="qc-posture-unavailable" className="qc-empty">
+          <h4>Connected. No security events yet.</h4>
+          <p>NOT EVALUATED: she needs events from your devices before she can judge your security, so this is not an all-clear.</p>
+          <dl>{observed.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+          <div className="qc-actions">
+            <button type="button" className="qc-primary" onClick={onScan}>{scansThisComputer() ? "Scan this computer" : "Open Quick Scan"}</button>
+            <button type="button" onClick={onAsk}>Ask Queen Califia</button>
+          </div>
+        </div>
+      </Panel>
+    );
+  }
   if (!overviewEvidence?.available) {
     return (
       <div style={{ display: "grid", gap: 16 }}>
-        <Panel title="Threat Posture" icon="◉" accent={C.textDim}>
+        <Panel title="Threat Posture" accent={C.textDim}>
           <div role="status" data-testid="qc-posture-unavailable" style={{ padding: 16, color: C.textDim }}>
             <div style={{ fontSize: 24, fontWeight: 700 }}>NOT EVALUATED</div>
             <p>Current authenticated telemetry is unavailable, incomplete or stale. No threat score or all-clear conclusion can be drawn.</p>
           </div>
         </Panel>
-        <Panel title="Current Operational Snapshot" icon="📊" accent={C.textDim}>
+        <Panel title="Current Operational Snapshot" accent={C.textDim}>
           <div style={{ padding: 16, color: C.textDim }}>UNKNOWN — waiting for meaningful, complete current observations.</div>
         </Panel>
-        <Panel title="Mesh Health" icon="◉" accent={C.textDim}>
+        <Panel title="Mesh Health" accent={C.textDim}>
           <div style={{ padding: 16, color: C.textDim }}>UNKNOWN — unavailable evidence is not a zero finding.</div>
         </Panel>
       </div>
@@ -625,9 +684,9 @@ function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape, ov
     <div style={{ display: "grid", gap: 16 }}>
       {/* Hero: Threat Posture */}
       <div style={{
-        display: "grid", gridTemplateColumns: "260px 1fr 300px", gap: 16,
+        display: "grid", gridTemplateColumns: fit(280), gap: 16,
       }}>
-        <Panel title="Threat Posture" icon="◉" accent={postureColor} glow>
+        <Panel title="Threat Posture" accent={postureColor} glow>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
             <div style={{ position: "relative", width: 120, height: 120 }}>
               <svg width={120} height={120} viewBox="0 0 120 120">
@@ -639,10 +698,10 @@ function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape, ov
               </svg>
               <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
                 <div style={{ fontSize: 32, fontWeight: 800, fontFamily: MONO, color: postureColor, lineHeight: 1 }}>{postureScore}</div>
-                <div style={{ fontSize: 9, fontWeight: 700, color: postureColor, letterSpacing: 1.5 }}>{postureLabel}</div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: postureColor, letterSpacing: 1.5 }}>{postureLabel}</div>
               </div>
             </div>
-            <div style={{ fontSize: 10, color: C.textDim, textAlign: "center" }}>
+            <div style={{ fontSize: 12, color: C.textDim, textAlign: "center" }}>
               Score reflects returned observations only; not a security guarantee.
             </div>
             <div style={{ display: "flex", gap: 16, marginTop: 4 }}>
@@ -652,23 +711,23 @@ function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape, ov
           </div>
         </Panel>
 
-        <Panel title="Current Operational Snapshot" icon="📊" accent={C.accent}>
+        <Panel title="Current Operational Snapshot" accent={C.accent}>
           <ResponsiveContainer width="100%" height={160}>
             <BarChart data={snapshotData} margin={{ top: 12, right: 8, bottom: 0, left: -20 }}>
-              <XAxis dataKey="metric" tick={{ fill: C.textDim, fontSize: 9, fontFamily: MONO }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: C.textDim, fontSize: 9, fontFamily: MONO }} axisLine={false} tickLine={false} width={40} />
-              <Tooltip contentStyle={{ background: C.panel, border: `1px solid ${C.borderLit}`, borderRadius: 6, fontFamily: MONO, fontSize: 11, color: C.text }} />
+              <XAxis dataKey="metric" tick={{ fill: C.textDim, fontSize: 11, fontFamily: MONO }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fill: C.textDim, fontSize: 11, fontFamily: MONO }} axisLine={false} tickLine={false} width={40} />
+              <Tooltip contentStyle={{ background: C.panel, border: `1px solid ${C.borderLit}`, borderRadius: 6, fontFamily: MONO, fontSize: 13, color: C.text }} />
               <Bar dataKey="value" radius={[4, 4, 0, 0]}>
                 {snapshotData.map((entry, index) => <Cell key={`${entry.metric}-${index}`} fill={entry.color} fillOpacity={0.85} />)}
               </Bar>
             </BarChart>
           </ResponsiveContainer>
-          <div style={{ marginTop: 8, fontSize: 10, color: C.textDim }}>
+          <div style={{ marginTop: 8, fontSize: 12, color: C.textDim }}>
             This panel now shows live current-state counts from the backend instead of synthetic 24h history.
           </div>
         </Panel>
 
-        <Panel title="Mesh Health" icon="🕷" accent={C.green}>
+        <Panel title="Mesh Health" accent={C.green}>
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between" }}>
               <Stat label="Nodes Active" value={`${mesh.topology.active_nodes}/${mesh.topology.total_nodes}`} color={C.green} small />
@@ -677,12 +736,12 @@ function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape, ov
             </div>
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                <span style={{ fontSize: 10, color: C.textSoft }}>Mesh Integrity</span>
-                <span style={{ fontSize: 10, color: hasMeshData ? C.green : C.textDim, fontFamily: MONO }}>{hasMeshData ? `${meshIntegrity}%` : "NO DATA"}</span>
+                <span style={{ fontSize: 12, color: C.textSoft }}>Mesh Integrity</span>
+                <span style={{ fontSize: 12, color: hasMeshData ? C.green : C.textDim, fontFamily: MONO }}>{hasMeshData ? `${meshIntegrity}%` : "NO DATA"}</span>
               </div>
               <ProgressBar value={mesh.topology.active_nodes} max={mesh.topology.total_nodes} color={C.green} />
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 11 }}>
+            <div style={{ display: "grid", gridTemplateColumns: fit(150), gap: 8, fontSize: 13 }}>
               <div style={{ padding: "6px 8px", background: C.redDim, borderRadius: 4, display: "flex", justifyContent: "space-between" }}>
                 <span style={{ color: C.textSoft }}>IPs Blocked</span>
                 <span style={{ color: C.red, fontFamily: MONO, fontWeight: 600 }}>{mesh.threat_posture.ips_blocked}</span>
@@ -692,7 +751,7 @@ function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape, ov
                 <span style={{ color: C.amber, fontFamily: MONO, fontWeight: 600 }}>{mesh.threat_posture.iocs_active}</span>
               </div>
             </div>
-            <div style={{ fontSize: 10, color: C.textDim }}>
+            <div style={{ fontSize: 12, color: C.textDim }}>
               Events Ingested: <span style={{ color: C.text, fontFamily: MONO }}>{mesh.statistics.events_ingested.toLocaleString()}</span>
             </div>
           </div>
@@ -700,12 +759,12 @@ function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape, ov
       </div>
 
       {/* Top Predictions + Active Incidents */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-        <Panel title="Top Threat Predictions" icon="🔮" accent={C.purple} glow={topPreds.length > 0}>
+      <div style={{ display: "grid", gridTemplateColumns: fit(340), gap: 16 }}>
+        <Panel title="Top Threat Predictions" accent={C.purple} glow={topPreds.length > 0}>
           {topPreds.length === 0 ? (
             <div style={{ textAlign: "center", padding: 20, color: C.green }}>
               <div style={{ fontSize: 24, marginBottom: 4 }}>✓</div>
-              <div style={{ fontSize: 12 }}>No high-confidence predictions</div>
+              <div style={{ fontSize: 14 }}>No high-confidence predictions</div>
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -716,7 +775,7 @@ function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape, ov
                 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 12, fontWeight: 600, color: C.text, marginBottom: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.title}</div>
+                      <div style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.title}</div>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                         <ConfidenceBadge tier={p.confidence_tier} confidence={p.confidence} />
                         <HorizonBadge horizon={p.threat_horizon} />
@@ -731,11 +790,11 @@ function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape, ov
           )}
         </Panel>
 
-        <Panel title="Active Incidents" icon="🚨" accent={C.red} glow={criticalIncidents > 0}>
+        <Panel title="Active Incidents" accent={C.red} glow={criticalIncidents > 0}>
           {incidents.length === 0 ? (
             <div style={{ textAlign: "center", padding: 20, color: C.green }}>
               <div style={{ fontSize: 24, marginBottom: 4 }}>✓</div>
-              <div style={{ fontSize: 12 }}>No active incidents</div>
+              <div style={{ fontSize: 14 }}>No active incidents</div>
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -746,7 +805,7 @@ function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape, ov
                 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 12, fontWeight: 600, color: C.text, marginBottom: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{inc.title}</div>
+                      <div style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{inc.title}</div>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                         <SeverityBadge severity={inc.severity} />
                         <Badge color={C.cyan}>{inc.status}</Badge>
@@ -754,8 +813,8 @@ function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape, ov
                       </div>
                     </div>
                     <div style={{ textAlign: "right" }}>
-                      <div style={{ fontSize: 10, color: C.textDim }}>{inc.affected_assets} assets</div>
-                      {inc.actions_pending > 0 && <div style={{ fontSize: 10, color: C.amber }}>{inc.actions_pending} pending</div>}
+                      <div style={{ fontSize: 12, color: C.textDim }}>{inc.affected_assets} assets</div>
+                      {inc.actions_pending > 0 && <div style={{ fontSize: 12, color: C.amber }}>{inc.actions_pending} pending</div>}
                     </div>
                   </div>
                 </div>
@@ -766,29 +825,29 @@ function OverviewTab({ mesh, predictions, incidents, snapshotData, landscape, ov
       </div>
 
       {/* Threat Landscape Radar */}
-      <Panel title="Strategic Threat Landscape" icon="🌐" accent={C.cyan}>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+      <Panel title="Strategic Threat Landscape" accent={C.cyan}>
+        <div style={{ display: "grid", gridTemplateColumns: fit(340), gap: 16 }}>
           {landscape.length > 0 ? (
             <ResponsiveContainer width="100%" height={220}>
               <RadarChart cx="50%" cy="50%" outerRadius="70%" data={landscape}>
                 <PolarGrid stroke={C.border} />
-                <PolarAngleAxis dataKey="vector" tick={{ fill: C.textSoft, fontSize: 9 }} />
+                <PolarAngleAxis dataKey="vector" tick={{ fill: C.textSoft, fontSize: 11 }} />
                 <PolarRadiusAxis tick={false} domain={[0, 100]} axisLine={false} />
                 <Radar name="Risk" dataKey="risk" stroke={C.red} fill={C.red} fillOpacity={0.12} strokeWidth={2} />
               </RadarChart>
             </ResponsiveContainer>
           ) : (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 220, color: C.textDim, fontSize: 11 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 220, color: C.textDim, fontSize: 13 }}>
               Threat landscape will populate once the predictor ingests real signals.
             </div>
           )}
           <div style={{ display: "flex", flexDirection: "column", gap: 6, justifyContent: "center" }}>
             {landscape.map(l => (
               <div key={l.vector} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <div style={{ width: 80, fontSize: 10, color: C.textSoft, textAlign: "right" }}>{l.vector}</div>
+                <div style={{ width: 80, fontSize: 12, color: C.textSoft, textAlign: "right" }}>{l.vector}</div>
                 <div style={{ flex: 1 }}><ProgressBar value={l.risk} color={l.risk > 80 ? C.red : l.risk > 60 ? C.amber : C.accentBright} height={6} /></div>
-                <div style={{ width: 28, fontSize: 10, fontFamily: MONO, color: l.risk > 80 ? C.red : l.risk > 60 ? C.amber : C.text }}>{Math.round(l.risk)}</div>
-                <Badge color={l.trend === "accelerating" || l.trend === "escalating" ? C.red : l.trend === "emerging" || l.trend === "expanding" ? C.amber : C.textDim} style={{ fontSize: 8 }}>
+                <div style={{ width: 28, fontSize: 12, fontFamily: MONO, color: l.risk > 80 ? C.red : l.risk > 60 ? C.amber : C.text }}>{Math.round(l.risk)}</div>
+                <Badge color={l.trend === "accelerating" || l.trend === "escalating" ? C.red : l.trend === "emerging" || l.trend === "expanding" ? C.amber : C.textDim} style={{ fontSize: 11 }}>
                   {l.trend === "accelerating" ? "▲▲" : l.trend === "escalating" ? "▲" : l.trend === "emerging" || l.trend === "expanding" ? "↗" : "─"}
                 </Badge>
               </div>
@@ -811,9 +870,9 @@ function PredictorTab({ predictions, predictorStatus }) {
   return (
     <div style={{ display: "grid", gap: 16 }}>
       {/* Prediction Engine Status */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-        <Panel title="Predictor Engine Status" icon="⚡" accent={C.purple}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: fit(340), gap: 16 }}>
+        <Panel title="Predictor Engine Status" accent={C.purple}>
+          <div style={{ display: "grid", gridTemplateColumns: fit(150), gap: 10 }}>
             <Stat label="Events Analyzed" value={predictorStatus.statistics.events_analyzed || 0} color={C.accentBright} />
             <Stat label="Predictions Generated" value={predictorStatus.statistics.predictions_generated || predictions.length} color={C.purple} />
             <Stat label="Zero-Days Predicted" value={predictorStatus.statistics.zero_days_predicted || 0} color={C.red} />
@@ -821,12 +880,12 @@ function PredictorTab({ predictions, predictorStatus }) {
             <Stat label="Signal Bus Depth" value={predictorStatus.signal_bus_depth || 0} color={C.cyan} />
             <Stat label="Genomes Tracked" value={predictorStatus.behavioral_genomes_tracked || 0} color={C.green} />
           </div>
-          <div style={{ marginTop: 12, padding: "8px 10px", background: C.surface, borderRadius: 6, fontSize: 10, color: C.textSoft }}>
+          <div style={{ marginTop: 12, padding: "8px 10px", background: C.surface, borderRadius: 6, fontSize: 12, color: C.textSoft }}>
             <strong style={{ color: C.purple }}>Live backend status:</strong> this panel now reflects real predictor engine counters instead of simulated per-layer activity.
           </div>
         </Panel>
 
-        <Panel title={categoryData.length ? "Prediction Category Distribution" : "Prediction Distribution"} icon="📊" accent={C.purple}>
+        <Panel title={categoryData.length ? "Prediction Category Distribution" : "Prediction Distribution"} accent={C.purple}>
           <ResponsiveContainer width="100%" height={200}>
             <BarChart data={categoryData.length ? categoryData : [
               { tier: "Near Certain", count: predictions.filter(p => p.confidence_tier === "near_certain").length, color: C.red },
@@ -835,9 +894,9 @@ function PredictorTab({ predictions, predictorStatus }) {
               { tier: "Emerging", count: predictions.filter(p => p.confidence_tier === "emerging").length, color: C.cyan },
               { tier: "Speculative", count: predictions.filter(p => p.confidence_tier === "speculative").length, color: C.textDim },
             ]} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
-              <XAxis dataKey={categoryData.length ? "name" : "tier"} tick={{ fill: C.textSoft, fontSize: 9 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: C.textDim, fontSize: 9, fontFamily: MONO }} axisLine={false} tickLine={false} allowDecimals={false} />
-              <Tooltip contentStyle={{ background: C.panel, border: `1px solid ${C.borderLit}`, borderRadius: 6, fontFamily: MONO, fontSize: 11, color: C.text }} />
+              <XAxis dataKey={categoryData.length ? "name" : "tier"} tick={{ fill: C.textSoft, fontSize: 11 }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fill: C.textDim, fontSize: 11, fontFamily: MONO }} axisLine={false} tickLine={false} allowDecimals={false} />
+              <Tooltip contentStyle={{ background: C.panel, border: `1px solid ${C.borderLit}`, borderRadius: 6, fontFamily: MONO, fontSize: 13, color: C.text }} />
               <Bar dataKey="count" radius={[4, 4, 0, 0]}>
                 {(categoryData.length ? categoryData.map(() => C.purple) : [C.red, C.amber, C.accentBright, C.cyan, C.textDim]).map((c, i) => <Cell key={i} fill={c} fillOpacity={0.8} />)}
               </Bar>
@@ -847,7 +906,7 @@ function PredictorTab({ predictions, predictorStatus }) {
       </div>
 
       {/* All Predictions */}
-      <Panel title={`Active Predictions (${predictions.length})`} icon="🔮" accent={C.purple} glow>
+      <Panel title={`Active Predictions (${predictions.length})`} accent={C.purple} glow>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {predictions.map(p => (
             <div key={p.prediction_id} style={{
@@ -866,10 +925,10 @@ function PredictorTab({ predictions, predictorStatus }) {
                   </div>
                   <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                     {p.predicted_techniques.map(t => (
-                      <span key={t} style={{ fontSize: 9, fontFamily: MONO, color: C.cyan, background: C.cyanDim, padding: "1px 5px", borderRadius: 3 }}>{t}</span>
+                      <span key={t} style={{ fontSize: 11, fontFamily: MONO, color: C.cyan, background: C.cyanDim, padding: "1px 5px", borderRadius: 3 }}>{t}</span>
                     ))}
                     {p.affected_assets.slice(0, 2).map(a => (
-                      <span key={a} style={{ fontSize: 9, fontFamily: MONO, color: C.textDim, background: `${C.textDim}15`, padding: "1px 5px", borderRadius: 3 }}>{a}</span>
+                      <span key={a} style={{ fontSize: 11, fontFamily: MONO, color: C.textDim, background: `${C.textDim}15`, padding: "1px 5px", borderRadius: 3 }}>{a}</span>
                     ))}
                   </div>
                 </div>
@@ -877,8 +936,8 @@ function PredictorTab({ predictions, predictorStatus }) {
                   <div style={{ fontSize: 24, fontWeight: 800, fontFamily: MONO, color: p.risk_score >= 8 ? C.red : p.risk_score >= 5 ? C.amber : C.accentBright, lineHeight: 1 }}>
                     {p.risk_score.toFixed(1)}
                   </div>
-                  <div style={{ fontSize: 9, color: C.textDim, marginTop: 2 }}>RISK SCORE</div>
-                  <div style={{ fontSize: 9, fontFamily: MONO, color: C.textDim, marginTop: 4 }}>{p.prediction_id}</div>
+                  <div style={{ fontSize: 11, color: C.textDim, marginTop: 2 }}>RISK SCORE</div>
+                  <div style={{ fontSize: 11, fontFamily: MONO, color: C.textDim, marginTop: 4 }}>{p.prediction_id}</div>
                 </div>
               </div>
             </div>
@@ -900,21 +959,21 @@ function MeshTab({ mesh, iocs }) {
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: fit(240), gap: 16 }}>
         {topologyCards.map(n => (
-          <Panel key={n.type} title={n.type} icon={n.icon} accent={n.color}>
+          <Panel key={n.type} title={n.type} accent={n.color}>
             <div style={{ textAlign: "center", marginBottom: 8 }}>
               <div style={{ fontSize: 36, fontWeight: 800, fontFamily: MONO, color: n.color }}>{n.count}</div>
-              <div style={{ fontSize: 10, color: C.textSoft }}>{n.desc}</div>
+              <div style={{ fontSize: 12, color: C.textSoft }}>{n.desc}</div>
             </div>
             <ProgressBar value={n.count} max={n.count} color={n.color} height={3} />
           </Panel>
         ))}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-        <Panel title="Tamerian Circuits" icon="⚡" accent={C.green}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+      <div style={{ display: "grid", gridTemplateColumns: fit(340), gap: 16 }}>
+        <Panel title="Tamerian Circuits" accent={C.green}>
+          <div style={{ display: "grid", gridTemplateColumns: fit(150), gap: 8 }}>
             {[
               { name: "Healthy Circuits", value: mesh.topology.healthy_circuits, color: C.green },
               { name: "Total Circuits", value: mesh.topology.total_circuits, color: C.text },
@@ -923,20 +982,20 @@ function MeshTab({ mesh, iocs }) {
             ].map(c => (
               <div key={c.name} style={{ padding: "8px 10px", background: C.surface, borderRadius: 6, display: "flex", alignItems: "center", gap: 8 }}>
                 <PulseDot color={c.color} size={6} />
-                <span style={{ fontSize: 11, color: C.text }}>{c.name}</span>
-                <span style={{ marginLeft: "auto", fontSize: 11, color: c.color, fontFamily: MONO }}>{c.value}</span>
+                <span style={{ fontSize: 13, color: C.text }}>{c.name}</span>
+                <span style={{ marginLeft: "auto", fontSize: 13, color: c.color, fontFamily: MONO }}>{c.value}</span>
               </div>
             ))}
           </div>
           <div style={{ marginTop: 12, padding: 8, background: C.greenGlow, borderRadius: 6, border: `1px solid ${C.green}15` }}>
-            <div style={{ fontSize: 10, color: C.green }}>
+            <div style={{ fontSize: 12, color: C.green }}>
               Circuit health now reflects live mesh counters rather than hard-coded topology claims.
             </div>
           </div>
         </Panel>
 
-        <Panel title="Threat Intelligence" icon="🔒" accent={C.amber}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+        <Panel title="Threat Intelligence" accent={C.amber}>
+          <div style={{ display: "grid", gridTemplateColumns: fit(340), gap: 12 }}>
             <Stat label="IOCs Active" value={mesh.threat_posture.iocs_active} color={C.amber} />
             <Stat label="IPs Blocked" value={mesh.threat_posture.ips_blocked} color={C.red} />
             <Stat label="Domains Blocked" value={mesh.threat_posture.blocked_domains} color={C.red} />
@@ -945,17 +1004,17 @@ function MeshTab({ mesh, iocs }) {
         </Panel>
       </div>
 
-      <Panel title="Active IOC Indicators" icon="📝" accent={C.accent}>
+      <Panel title="Active IOC Indicators" accent={C.accent}>
         {iocs.length > 0 ? (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 6 }}>
             {iocs.slice(0, 12).map((ioc, index) => (
-              <div key={`${ioc.type}-${ioc.value}-${index}`} style={{ padding: "6px 8px", background: C.surface, borderRadius: 4, fontSize: 10, fontFamily: MONO, color: C.textSoft, display: "flex", alignItems: "center", gap: 4 }}>
+              <div key={`${ioc.type}-${ioc.value}-${index}`} style={{ padding: "6px 8px", background: C.surface, borderRadius: 4, fontSize: 12, fontFamily: MONO, color: C.textSoft, display: "flex", alignItems: "center", gap: 4 }}>
                 <span style={{ color: C.green }}>●</span> {ioc.type}: {String(ioc.value).slice(0, 48)}
               </div>
             ))}
           </div>
         ) : (
-          <div style={{ fontSize: 10, color: C.textDim }}>
+          <div style={{ fontSize: 12, color: C.textDim }}>
             No live IOC rows are currently available from the mesh backend.
           </div>
         )}
@@ -1066,13 +1125,13 @@ function IncidentsTab({ incidents, onRefresh }) {
 
   const riskColor = { low: C.green, medium: C.amber, high: C.red };
   const typeColor = { detection: C.red, analysis: C.cyan, containment: C.amber, evidence: C.purple, escalation: C.magenta, enrichment: C.accentBright };
-  const typeIcon = { detection: "⚠", analysis: "🔍", containment: "🛡", evidence: "📦", escalation: "▲", enrichment: "🧠" };
+  const typeIcon = { detection: "", analysis: "", containment: "", evidence: "", escalation: "▲", enrichment: "" };
 
   // ── BACK TO LIST ──
   const backBtn = (
     <button onClick={() => { setSelectedId(null); setPanel(null); }} style={{
       padding: "6px 14px", background: "transparent", color: C.textSoft,
-      border: `1px solid ${C.border}`, borderRadius: 5, fontSize: 11, fontWeight: 600,
+      border: `1px solid ${C.border}`, borderRadius: 5, fontSize: 13, fontWeight: 600,
       cursor: "pointer", fontFamily: FONT, display: "flex", alignItems: "center", gap: 5,
     }}>
       ← Back to Incidents
@@ -1086,7 +1145,7 @@ function IncidentsTab({ incidents, onRefresh }) {
         {toasts.map(t => (
           <div key={t.id} style={{
             padding: "8px 14px", background: C.panel, border: `1px solid ${t.color}50`,
-            borderRadius: 6, fontSize: 11, fontWeight: 600, color: t.color,
+            borderRadius: 6, fontSize: 13, fontWeight: 600, color: t.color,
             fontFamily: MONO, boxShadow: `0 4px 20px ${t.color}15`,
             animation: "qcPulse 0.4s ease",
           }}>{t.msg}</div>
@@ -1094,7 +1153,7 @@ function IncidentsTab({ incidents, onRefresh }) {
       </div>
 
       {/* ═══════ KPI BANNER ═══════ */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: fit(150), gap: 12 }}>
         <Panel accent={C.red}><Stat label="Critical" value={incidents.filter(i => getEffectiveSeverity(i) === "CRITICAL").length} color={C.red} /></Panel>
         <Panel accent={C.amber}><Stat label="High" value={incidents.filter(i => getEffectiveSeverity(i) === "HIGH").length} color={C.amber} /></Panel>
         <Panel accent={C.accent}><Stat label="Total Active" value={incidents.length} color={C.accent} /></Panel>
@@ -1106,8 +1165,8 @@ function IncidentsTab({ incidents, onRefresh }) {
       {selected && panel === "investigate" && (
         <div style={{ display: "grid", gap: 12 }}>
           {backBtn}
-          <Panel title={`🔬 Investigation — ${selected.incident_id}`} accent={C.accent} glow>
-            <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 16 }}>
+          <Panel title={`Investigation — ${selected.incident_id}`} accent={C.accent} glow>
+            <div style={{ display: "grid", gridTemplateColumns: fit(320), gap: 16 }}>
               {/* Left col — details */}
               <div style={{ display: "grid", gap: 12 }}>
                 <div>
@@ -1118,17 +1177,17 @@ function IncidentsTab({ incidents, onRefresh }) {
                     <Badge color={C.textSoft}>{selected.category}</Badge>
                     <Badge color={C.textSoft}>{selected.playbook}</Badge>
                   </div>
-                  <div style={{ fontSize: 10, color: C.textDim, fontFamily: MONO }}>
+                  <div style={{ fontSize: 12, color: C.textDim, fontFamily: MONO }}>
                     Lead: {selected.lead_analyst} · Created: {new Date(selected.created_at).toLocaleString()} · Assets: {selected.affected_assets}
                   </div>
                 </div>
                 {/* Status control */}
                 <div style={{ padding: "10px 12px", background: C.surface, borderRadius: 6 }}>
-                  <div style={{ fontSize: 10, color: C.textDim, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>Status Control</div>
+                  <div style={{ fontSize: 12, color: C.textDim, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>Status Control</div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                     {["triaged","investigating","containing","eradicating","recovering","resolved"].map(s => (
                       <button key={s} onClick={() => handleStatusChange(selected.incident_id, s)} style={{
-                        padding: "4px 10px", borderRadius: 4, fontSize: 10, fontWeight: 600, cursor: "pointer",
+                        padding: "4px 10px", borderRadius: 4, fontSize: 12, fontWeight: 600, cursor: "pointer",
                         border: `1px solid ${getEffectiveStatus(selected) === s ? C.cyan : C.border}`,
                         background: getEffectiveStatus(selected) === s ? C.cyanDim : "transparent",
                         color: getEffectiveStatus(selected) === s ? C.cyan : C.textSoft,
@@ -1136,7 +1195,7 @@ function IncidentsTab({ incidents, onRefresh }) {
                     ))}
                     {getEffectiveSeverity(selected) !== "CRITICAL" && (
                       <button onClick={() => handleEscalate(selected.incident_id)} style={{
-                        padding: "4px 10px", borderRadius: 4, fontSize: 10, fontWeight: 700, cursor: "pointer",
+                        padding: "4px 10px", borderRadius: 4, fontSize: 12, fontWeight: 700, cursor: "pointer",
                         border: `1px solid ${C.red}60`, background: C.redDim, color: C.red,
                       }}>▲ Escalate to CRITICAL</button>
                     )}
@@ -1144,21 +1203,21 @@ function IncidentsTab({ incidents, onRefresh }) {
                 </div>
                 {/* MITRE ATT&CK */}
                 <div style={{ padding: "10px 12px", background: C.surface, borderRadius: 6 }}>
-                  <div style={{ fontSize: 10, color: C.textDim, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>MITRE ATT&CK Techniques</div>
+                  <div style={{ fontSize: 12, color: C.textDim, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>MITRE ATT&CK Techniques</div>
                   <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                     {selected.mitre_techniques.map((t, i) => (
-                      <span key={i} style={{ padding: "3px 8px", background: C.purpleDim, borderRadius: 4, fontSize: 10, fontFamily: MONO, color: C.purple, border: `1px solid ${C.purple}30` }}>{t}</span>
+                      <span key={i} style={{ padding: "3px 8px", background: C.purpleDim, borderRadius: 4, fontSize: 12, fontFamily: MONO, color: C.purple, border: `1px solid ${C.purple}30` }}>{t}</span>
                     ))}
                   </div>
                 </div>
                 {/* Evidence */}
                 <div style={{ padding: "10px 12px", background: C.surface, borderRadius: 6 }}>
-                  <div style={{ fontSize: 10, color: C.textDim, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>Collected Evidence ({selected.evidence.length})</div>
+                  <div style={{ fontSize: 12, color: C.textDim, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>Collected Evidence ({selected.evidence.length})</div>
                   {selected.evidence.map((e, i) => (
                     <div key={e.id} style={{ padding: "6px 8px", background: C.panel, borderRadius: 4, marginBottom: 4, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <div>
-                        <div style={{ fontSize: 11, color: C.text, fontWeight: 500 }}>{e.desc}</div>
-                        <div style={{ fontSize: 9, fontFamily: MONO, color: C.textDim }}>
+                        <div style={{ fontSize: 13, color: C.text, fontWeight: 500 }}>{e.desc}</div>
+                        <div style={{ fontSize: 11, fontFamily: MONO, color: C.textDim }}>
                           {e.id} · {e.type} · {e.size_mb}MB · CoC: {e.chain_of_custody}
                         </div>
                       </div>
@@ -1168,7 +1227,7 @@ function IncidentsTab({ incidents, onRefresh }) {
                 </div>
                 {/* Analyst Notes */}
                 <div style={{ padding: "10px 12px", background: C.surface, borderRadius: 6 }}>
-                  <div style={{ fontSize: 10, color: C.textDim, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>Session Notes</div>
+                  <div style={{ fontSize: 12, color: C.textDim, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>Session Notes</div>
                   <textarea
                     value={analystNotes[selected.incident_id] || ""}
                     onChange={e => setAnalystNotes(prev => ({ ...prev, [selected.incident_id]: e.target.value }))}
@@ -1176,44 +1235,44 @@ function IncidentsTab({ incidents, onRefresh }) {
                     style={{
                       width: "100%", minHeight: 70, padding: "8px 10px", background: C.panel,
                       border: `1px solid ${C.border}`, borderRadius: 4, color: C.text,
-                      fontFamily: MONO, fontSize: 11, resize: "vertical", outline: "none",
+                      fontFamily: MONO, fontSize: 13, resize: "vertical", outline: "none",
                     }}
                   />
-                  <button onClick={() => addToast(`📝 Session note saved for ${selected.incident_id}`, C.green)} style={{
+                  <button onClick={() => addToast(`Session note saved for ${selected.incident_id}`, C.green)} style={{
                     marginTop: 6, padding: "5px 14px", background: C.accent, color: "#fff",
-                    border: "none", borderRadius: 4, fontSize: 10, fontWeight: 600, cursor: "pointer",
+                    border: "none", borderRadius: 4, fontSize: 12, fontWeight: 600, cursor: "pointer",
                   }}>Save Session Note</button>
                 </div>
               </div>
               {/* Right col — IOCs + quick actions */}
               <div style={{ display: "grid", gap: 12, alignContent: "start" }}>
                 <div style={{ padding: "10px 12px", background: C.surface, borderRadius: 6 }}>
-                  <div style={{ fontSize: 10, color: C.textDim, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>IOC Indicators ({selected.iocs.length})</div>
+                  <div style={{ fontSize: 12, color: C.textDim, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>IOC Indicators ({selected.iocs.length})</div>
                   {selected.iocs.map((ioc, i) => (
                     <div key={i} style={{ padding: "5px 8px", background: C.panel, borderRadius: 4, marginBottom: 3 }}>
                       <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                        <Badge color={C.red} style={{ fontSize: 8 }}>{ioc.type}</Badge>
-                        <span style={{ fontSize: 10, fontFamily: MONO, color: C.text, wordBreak: "break-all" }}>{ioc.value.length > 40 ? ioc.value.slice(0,40)+"…" : ioc.value}</span>
+                        <Badge color={C.red} style={{ fontSize: 11 }}>{ioc.type}</Badge>
+                        <span style={{ fontSize: 12, fontFamily: MONO, color: C.text, wordBreak: "break-all" }}>{ioc.value.length > 40 ? ioc.value.slice(0,40)+"…" : ioc.value}</span>
                       </div>
-                      <div style={{ fontSize: 8, color: C.textDim, fontFamily: MONO, marginTop: 2 }}>
+                      <div style={{ fontSize: 11, color: C.textDim, fontFamily: MONO, marginTop: 2 }}>
                         via {ioc.source} · {new Date(ioc.first_seen).toLocaleTimeString()}
                       </div>
                     </div>
                   ))}
                 </div>
                 <div style={{ padding: "10px 12px", background: C.surface, borderRadius: 6 }}>
-                  <div style={{ fontSize: 10, color: C.textDim, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>Quick Actions</div>
+                  <div style={{ fontSize: 12, color: C.textDim, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>Quick Actions</div>
                   <div style={{ display: "grid", gap: 4 }}>
-                    <button onClick={() => { setPanel("approve"); }} style={{ padding: "6px 10px", background: C.amberDim, border: `1px solid ${C.amber}40`, borderRadius: 4, fontSize: 10, fontWeight: 600, color: C.amber, cursor: "pointer", textAlign: "left" }}>
-                      🛡 Review Pending Actions ({getPendingCount(selected)})
+                    <button onClick={() => { setPanel("approve"); }} style={{ padding: "6px 10px", background: C.amberDim, border: `1px solid ${C.amber}40`, borderRadius: 4, fontSize: 12, fontWeight: 600, color: C.amber, cursor: "pointer", textAlign: "left" }}>
+                      Review Pending Actions ({getPendingCount(selected)})
                     </button>
-                    <button onClick={() => { setPanel("timeline"); }} style={{ padding: "6px 10px", background: C.cyanDim, border: `1px solid ${C.cyan}40`, borderRadius: 4, fontSize: 10, fontWeight: 600, color: C.cyan, cursor: "pointer", textAlign: "left" }}>
-                      📜 View Full Timeline ({selected.timeline.length} events)
+                    <button onClick={() => { setPanel("timeline"); }} style={{ padding: "6px 10px", background: C.cyanDim, border: `1px solid ${C.cyan}40`, borderRadius: 4, fontSize: 12, fontWeight: 600, color: C.cyan, cursor: "pointer", textAlign: "left" }}>
+                      View Full Timeline ({selected.timeline.length} events)
                     </button>
-                    <button onClick={() => handleEscalate(selected.incident_id)} style={{ padding: "6px 10px", background: C.redDim, border: `1px solid ${C.red}40`, borderRadius: 4, fontSize: 10, fontWeight: 600, color: C.red, cursor: "pointer", textAlign: "left" }}>
+                    <button onClick={() => handleEscalate(selected.incident_id)} style={{ padding: "6px 10px", background: C.redDim, border: `1px solid ${C.red}40`, borderRadius: 4, fontSize: 12, fontWeight: 600, color: C.red, cursor: "pointer", textAlign: "left" }}>
                       ▲ Escalate Severity
                     </button>
-                    <button onClick={() => handleStatusChange(selected.incident_id, "resolved")} style={{ padding: "6px 10px", background: C.greenDim, border: `1px solid ${C.green}40`, borderRadius: 4, fontSize: 10, fontWeight: 600, color: C.green, cursor: "pointer", textAlign: "left" }}>
+                    <button onClick={() => handleStatusChange(selected.incident_id, "resolved")} style={{ padding: "6px 10px", background: C.greenDim, border: `1px solid ${C.green}40`, borderRadius: 4, fontSize: 12, fontWeight: 600, color: C.green, cursor: "pointer", textAlign: "left" }}>
                       ✓ Request Resolve Status
                     </button>
                   </div>
@@ -1228,16 +1287,16 @@ function IncidentsTab({ incidents, onRefresh }) {
       {selected && panel === "approve" && (
         <div style={{ display: "grid", gap: 12 }}>
           {backBtn}
-          <Panel title={`🛡 Action Approval — ${selected.incident_id}`} accent={C.amber} glow>
+          <Panel title={`Action Approval — ${selected.incident_id}`} accent={C.amber} glow>
             <div style={{ marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div>
                 <div style={{ fontSize: 13, fontWeight: 600, color: C.text }}>{selected.title}</div>
-                <div style={{ fontSize: 10, color: C.textSoft }}>{getPendingCount(selected)} of {selected.pending_actions.length} actions awaiting approval</div>
+                <div style={{ fontSize: 12, color: C.textSoft }}>{getPendingCount(selected)} of {selected.pending_actions.length} actions awaiting approval</div>
               </div>
               {getPendingCount(selected) > 0 && (
                 <button onClick={() => handleApproveAll(selected.pending_actions)} disabled={busyActionId === "approve-all"} style={{
                   padding: "6px 16px", background: C.green, color: "#fff", border: "none",
-                  borderRadius: 5, fontSize: 11, fontWeight: 700, cursor: "pointer",
+                  borderRadius: 5, fontSize: 13, fontWeight: 700, cursor: "pointer",
                   opacity: busyActionId === "approve-all" ? 0.6 : 1,
                 }}>{busyActionId === "approve-all" ? "Approving..." : "✓ Approve All Remaining"}</button>
               )}
@@ -1254,11 +1313,11 @@ function IncidentsTab({ incidents, onRefresh }) {
                   }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                       <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: 12, fontWeight: 600, color: C.text, marginBottom: 4 }}>{act.action}</div>
+                        <div style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 4 }}>{act.action}</div>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                           <Badge color={C.cyan}>{act.type}</Badge>
                           <Badge color={riskColor[act.risk]}>{act.risk} risk</Badge>
-                          <span style={{ fontSize: 9, color: C.textDim, fontFamily: MONO }}>
+                          <span style={{ fontSize: 11, color: C.textDim, fontFamily: MONO }}>
                             {act.id} · by {act.requested_by} {act.requested_at ? `· ${new Date(act.requested_at).toLocaleTimeString()}` : ""}
                           </span>
                         </div>
@@ -1272,12 +1331,12 @@ function IncidentsTab({ incidents, onRefresh }) {
                           <>
                             <button onClick={() => handleApprove(act.id)} disabled={busyActionId === act.id} style={{
                               padding: "5px 14px", background: C.green, color: "#fff", border: "none",
-                              borderRadius: 4, fontSize: 10, fontWeight: 700, cursor: "pointer",
+                              borderRadius: 4, fontSize: 12, fontWeight: 700, cursor: "pointer",
                               opacity: busyActionId === act.id ? 0.6 : 1,
                             }}>{busyActionId === act.id ? "..." : "✓ Approve"}</button>
                             <button onClick={() => handleReject(act.id)} disabled={busyActionId === act.id} style={{
                               padding: "5px 14px", background: "transparent", color: C.red,
-                              border: `1px solid ${C.red}50`, borderRadius: 4, fontSize: 10, fontWeight: 600, cursor: "pointer",
+                              border: `1px solid ${C.red}50`, borderRadius: 4, fontSize: 12, fontWeight: 600, cursor: "pointer",
                               opacity: busyActionId === act.id ? 0.6 : 1,
                             }}>✗ Reject</button>
                           </>
@@ -1290,8 +1349,8 @@ function IncidentsTab({ incidents, onRefresh }) {
             </div>
           </Panel>
           <div style={{ display: "flex", gap: 8 }}>
-            <button onClick={() => setPanel("investigate")} style={{ padding: "6px 14px", background: C.accent, color: "#fff", border: "none", borderRadius: 5, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>🔬 Back to Investigation</button>
-            <button onClick={() => setPanel("timeline")} style={{ padding: "6px 14px", background: "transparent", color: C.cyan, border: `1px solid ${C.cyan}40`, borderRadius: 5, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>📜 View Timeline</button>
+            <button onClick={() => setPanel("investigate")} style={{ padding: "6px 14px", background: C.accent, color: "#fff", border: "none", borderRadius: 5, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>Back to Investigation</button>
+            <button onClick={() => setPanel("timeline")} style={{ padding: "6px 14px", background: "transparent", color: C.cyan, border: `1px solid ${C.cyan}40`, borderRadius: 5, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>View Timeline</button>
           </div>
         </div>
       )}
@@ -1300,10 +1359,10 @@ function IncidentsTab({ incidents, onRefresh }) {
       {selected && panel === "timeline" && (
         <div style={{ display: "grid", gap: 12 }}>
           {backBtn}
-          <Panel title={`📜 Incident Timeline — ${selected.incident_id}`} accent={C.cyan} glow>
+          <Panel title={`Incident Timeline — ${selected.incident_id}`} accent={C.cyan} glow>
             <div style={{ marginBottom: 12 }}>
               <div style={{ fontSize: 13, fontWeight: 600, color: C.text }}>{selected.title}</div>
-              <div style={{ fontSize: 10, color: C.textSoft }}>{selected.timeline.length} events · {new Date(selected.created_at).toLocaleString()} → present</div>
+              <div style={{ fontSize: 12, color: C.textSoft }}>{selected.timeline.length} events · {new Date(selected.created_at).toLocaleString()} → present</div>
             </div>
             <div style={{ position: "relative", paddingLeft: 28 }}>
               {/* Timeline line */}
@@ -1319,21 +1378,21 @@ function IncidentsTab({ incidents, onRefresh }) {
                   <div style={{ padding: "8px 12px", background: C.surface, borderRadius: 6, border: `1px solid ${C.border}` }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 4 }}>
                       <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                        <span style={{ fontSize: 12 }}>{typeIcon[evt.type] || "●"}</span>
+                        <span style={{ fontSize: 14 }}>{typeIcon[evt.type] || "●"}</span>
                         <Badge color={typeColor[evt.type] || C.textDim}>{evt.type}</Badge>
-                        <span style={{ fontSize: 9, color: C.textDim, fontFamily: MONO }}>{evt.actor}</span>
+                        <span style={{ fontSize: 11, color: C.textDim, fontFamily: MONO }}>{evt.actor}</span>
                       </div>
-                      <span style={{ fontSize: 9, color: C.textDim, fontFamily: MONO }}>{new Date(evt.time).toLocaleTimeString()}</span>
+                      <span style={{ fontSize: 11, color: C.textDim, fontFamily: MONO }}>{new Date(evt.time).toLocaleTimeString()}</span>
                     </div>
-                    <div style={{ fontSize: 11, color: C.text, lineHeight: 1.5 }}>{evt.event}</div>
+                    <div style={{ fontSize: 13, color: C.text, lineHeight: 1.5 }}>{evt.event}</div>
                   </div>
                 </div>
               ))}
             </div>
           </Panel>
           <div style={{ display: "flex", gap: 8 }}>
-            <button onClick={() => setPanel("investigate")} style={{ padding: "6px 14px", background: C.accent, color: "#fff", border: "none", borderRadius: 5, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>🔬 Back to Investigation</button>
-            <button onClick={() => setPanel("approve")} style={{ padding: "6px 14px", background: "transparent", color: C.amber, border: `1px solid ${C.amber}40`, borderRadius: 5, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>🛡 Review Actions</button>
+            <button onClick={() => setPanel("investigate")} style={{ padding: "6px 14px", background: C.accent, color: "#fff", border: "none", borderRadius: 5, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>Back to Investigation</button>
+            <button onClick={() => setPanel("approve")} style={{ padding: "6px 14px", background: "transparent", color: C.amber, border: `1px solid ${C.amber}40`, borderRadius: 5, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>Review Actions</button>
           </div>
         </div>
       )}
@@ -1341,7 +1400,7 @@ function IncidentsTab({ incidents, onRefresh }) {
       {/* ═══════ INCIDENT LIST (default) ═══════ */}
       {!selected && (
         <>
-          <Panel title="Active Incidents" icon="🚨" accent={C.red}>
+          <Panel title="Active Incidents" accent={C.red}>
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {incidents.map(inc => (
                 <div key={inc.incident_id} style={{
@@ -1357,12 +1416,12 @@ function IncidentsTab({ incidents, onRefresh }) {
                         <Badge color={C.cyan}>{getEffectiveStatus(inc)}</Badge>
                         <Badge color={C.textSoft}>{inc.category}</Badge>
                         <Badge color={C.textSoft}>{inc.incident_id}</Badge>
-                        {analystNotes[inc.incident_id] && <Badge color={C.green}>📝 notes</Badge>}
+                        {analystNotes[inc.incident_id] && <Badge color={C.green}>notes</Badge>}
                       </div>
                     </div>
                     <div style={{ textAlign: "right" }}>
-                      <div style={{ fontSize: 10, color: C.textSoft }}>{inc.affected_assets} assets · {inc.evidence.length} evidence</div>
-                      <div style={{ fontSize: 10, color: C.textDim, fontFamily: MONO }}>{inc.lead_analyst}</div>
+                      <div style={{ fontSize: 12, color: C.textSoft }}>{inc.affected_assets} assets · {inc.evidence.length} evidence</div>
+                      <div style={{ fontSize: 12, color: C.textDim, fontFamily: MONO }}>{inc.lead_analyst}</div>
                       {getPendingCount(inc) > 0 && (
                         <Badge color={C.amber} style={{ marginTop: 4 }}>{getPendingCount(inc)} actions pending</Badge>
                       )}
@@ -1371,31 +1430,31 @@ function IncidentsTab({ incidents, onRefresh }) {
                   <div style={{ marginTop: 8, display: "flex", gap: 8 }}>
                     <button onClick={() => { setSelectedId(inc.incident_id); setPanel("investigate"); }} style={{
                       padding: "5px 14px", background: C.accent, color: "#fff", border: "none",
-                      borderRadius: 4, fontSize: 10, fontWeight: 600, cursor: "pointer",
+                      borderRadius: 4, fontSize: 12, fontWeight: 600, cursor: "pointer",
                       transition: "all 0.2s", boxShadow: `0 0 10px ${C.accent}30`,
-                    }}>🔬 Investigate</button>
+                    }}>Investigate</button>
                     <button onClick={() => { setSelectedId(inc.incident_id); setPanel("approve"); }} style={{
                       padding: "5px 14px", background: "transparent", color: C.amber,
-                      border: `1px solid ${C.amber}40`, borderRadius: 4, fontSize: 10, fontWeight: 600, cursor: "pointer",
+                      border: `1px solid ${C.amber}40`, borderRadius: 4, fontSize: 12, fontWeight: 600, cursor: "pointer",
                       transition: "all 0.2s",
-                    }}>🛡 Approve Actions{getPendingCount(inc) > 0 ? ` (${getPendingCount(inc)})` : ""}</button>
+                    }}>Approve Actions{getPendingCount(inc) > 0 ? ` (${getPendingCount(inc)})` : ""}</button>
                     <button onClick={() => { setSelectedId(inc.incident_id); setPanel("timeline"); }} style={{
                       padding: "5px 14px", background: "transparent", color: C.cyan,
-                      border: `1px solid ${C.cyan}40`, borderRadius: 4, fontSize: 10, fontWeight: 600, cursor: "pointer",
+                      border: `1px solid ${C.cyan}40`, borderRadius: 4, fontSize: 12, fontWeight: 600, cursor: "pointer",
                       transition: "all 0.2s",
-                    }}>📜 Timeline ({inc.timeline.length})</button>
+                    }}>Timeline ({inc.timeline.length})</button>
                   </div>
                 </div>
               ))}
             </div>
           </Panel>
 
-          <Panel title="Response Playbooks" icon="📋" accent={C.green}>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+          <Panel title="Response Playbooks" accent={C.green}>
+            <div style={{ display: "grid", gridTemplateColumns: fit(220), gap: 8 }}>
               {["Ransomware Response", "APT Campaign Response", "Data Breach Response", "Unauthorized Access", "Phishing Response", "Insider Threat"].map(pb => (
                 <div key={pb} style={{ padding: "8px 10px", background: C.surface, borderRadius: 6, display: "flex", alignItems: "center", gap: 6 }}>
-                  <span style={{ color: C.green, fontSize: 10 }}>▶</span>
-                  <span style={{ fontSize: 11, color: C.text }}>{pb}</span>
+                  <span style={{ color: C.green, fontSize: 12 }}>▶</span>
+                  <span style={{ fontSize: 13, color: C.text }}>{pb}</span>
                 </div>
               ))}
             </div>
@@ -1409,10 +1468,11 @@ function IncidentsTab({ incidents, onRefresh }) {
 // ─── VULN TAB ─────────────────────────────────────────────────────────────
 
 function VulnsTab({ onAvatarStateChange, onSound }) {
+  const savedKey = loadStoredDashboardAuth().apiKey;
   const [apiKey, setApiKey] = useState("");
   const [ack, setAck] = useState(false);
 
-  const [target, setTarget] = useState("192.168.1.0/24");
+  const [target, setTarget] = useState("127.0.0.1");
   const [scanType, setScanType] = useState("full"); // full|quick|compliance|web_app
   const [webUrl, setWebUrl] = useState("https://example.com");
 
@@ -1432,9 +1492,10 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
 
   const headers = useMemo(() => {
     const h = { "Content-Type": "application/json" };
-    if (apiKey && apiKey.trim()) h["X-QC-API-Key"] = apiKey.trim();
+    const key = apiKey.trim() || savedKey;
+    if (key) h["X-QC-API-Key"] = key;
     return h;
-  }, [apiKey]);
+  }, [apiKey, savedKey]);
 
   const apiFetch = useCallback(async (path, init = {}) => {
     try {
@@ -1637,14 +1698,14 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
     onSound?.("scan_start");
     ocLog(
       scanType === "web_app"
-        ? `⚡ Starting one-click web assessment: ${effectiveTarget}...`
-        : `⚡ Starting one-click remediation: ${effectiveTarget}...`,
+        ? `Starting one-click web assessment: ${effectiveTarget}...`
+        : `Starting one-click remediation: ${effectiveTarget}...`,
       "#60a5fa"
     );
     onAvatarStateChange?.("hex_shield");
     try {
       if (scanType === "web_app") {
-        ocLog("🔍 Running OWASP-style header assessment on URL...", "#60a5fa");
+        ocLog("Running OWASP-style header assessment on URL...", "#60a5fa");
         const r = await apiFetch("/api/vulns/webapp", {
           method: "POST",
           body: JSON.stringify({ url: effectiveTarget, acknowledge_authorized: true }),
@@ -1678,20 +1739,20 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
         ocLog(`  ↳ Findings: ${findings.length}`, "#8a9dbd");
         setOneClickPhase("remediating");
         onAvatarStateChange?.("staff_raised");
-        ocLog("🛠️ Loading remediation guidance...", "#f59e0b");
+        ocLog("Loading remediation guidance...", "#f59e0b");
         setOneClickResult({ operation_id: `webapp-${normalizedScan.scan_id || "local"}`, target: effectiveTarget, phases: { scan: normalizedScan } });
         await fetchRemediation();
         setOneClickPhase("done");
-        ocLog("✅ All done — web assessment and remediation loaded.", "#10b981");
+        ocLog("All done — web assessment and remediation loaded.", "#10b981");
         onSound?.(normalizedScan.critical_count > 0 ? "threat_alert" : "scan_complete");
         onAvatarStateChange?.(normalizedScan.critical_count > 0 ? "ascended" : "active");
         return;
       }
 
-      ocLog(`🔍 Launching live scan (${scanType})...`, "#60a5fa");
+      ocLog(`Launching live scan (${scanType})...`, "#60a5fa");
       const workflowResp = await qcFetchWithRetry(`${QC_API}/api/v1/one-click/scan-and-fix`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...(apiKey ? { "X-QC-API-Key": apiKey } : {}) },
+        headers,
         body: JSON.stringify({
           target: effectiveTarget,
           scan_type: scanType,
@@ -1737,7 +1798,7 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
 
       setOneClickPhase("remediating");
       onAvatarStateChange?.("staff_raised");
-      ocLog("🛠️ Executing auto-remediation...", "#f59e0b");
+      ocLog("Executing auto-remediation...", "#f59e0b");
       setOneClickResult(result);
       const workflowPlan = normalizeRemediationPlan(result?.phases?.remediation || null, result?.target || effectiveTarget);
       if (workflowPlan?.priority_actions?.length) {
@@ -1889,19 +1950,19 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
       <div style={{ padding: "16px 20px", background: "linear-gradient(135deg, rgba(37,99,235,0.15) 0%, rgba(16,185,129,0.10) 100%)", border: "1px solid rgba(37,99,235,0.35)", borderRadius: 10, marginBottom: 16 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
           <div>
-            <div style={{ fontSize: 15, fontWeight: 700, color: "#d4dff0", letterSpacing: 0.3 }}>⚡ One-Click Remediate</div>
-            <div style={{ fontSize: 11, color: "#8a9dbd", marginTop: 3 }}>Uses the target below (network or Web App URL). Hosted API scans run on the server — use a reachable IP/URL. Auto-approve applies fixes where the engine supports it.</div>
+            <div style={{ fontSize: 15, fontWeight: 700, color: "#d4dff0", letterSpacing: 0.3 }}>One-Click Remediate</div>
+            <div style={{ fontSize: 13, color: "#8a9dbd", marginTop: 3 }}>Uses the target below (network or Web App URL). Hosted API scans run on the server — use a reachable IP/URL. Auto-approve applies fixes where the engine supports it.</div>
           </div>
           <button
             onClick={oneClickRemediate}
             disabled={oneClickRunning}
             style={{ padding: "12px 28px", background: oneClickRunning ? "#1a2d50" : "linear-gradient(135deg, #2563eb, #10b981)", color: "#fff", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: oneClickRunning ? "wait" : "pointer", boxShadow: oneClickRunning ? "none" : "0 0 20px rgba(37,99,235,0.4)", whiteSpace: "nowrap" }}
           >
-            {oneClickRunning ? (oneClickPhase === "scanning" ? "🔍 Scanning..." : oneClickPhase === "remediating" ? "🛠️ Remediating..." : "⏳ Working...") : "⚡ REMEDIATE ALL"}
+            {oneClickRunning ? (oneClickPhase === "scanning" ? "Scanning…" : oneClickPhase === "remediating" ? "Remediating…" : "Working…") : "REMEDIATE ALL"}
           </button>
         </div>
         {oneClickLog.length > 0 && (
-          <div style={{ marginTop: 12, padding: "10px 14px", background: "rgba(6,10,20,0.7)", borderRadius: 6, fontFamily: "'JetBrains Mono', monospace", fontSize: 10, maxHeight: 160, overflowY: "auto", display: "flex", flexDirection: "column", gap: 3 }}>
+          <div style={{ marginTop: 12, padding: "10px 14px", background: "rgba(6,10,20,0.7)", borderRadius: 6, fontFamily: "'JetBrains Mono', monospace", fontSize: 12, maxHeight: 160, overflowY: "auto", display: "flex", flexDirection: "column", gap: 3 }}>
             {oneClickLog.map((l, i) => (
               <div key={i} style={{ color: l.color }}>
                 <span style={{ color: "#4a6080", marginRight: 8 }}>{l.ts}</span>{l.msg}
@@ -1918,18 +1979,19 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
           </div>
         )}
       </div>
-      <Panel title="Vulnerability Scanner (Authorized Use Only)" icon="🔍" accent={C.accent}>
+      <Panel title="Vulnerability Scanner (Authorized Use Only)" accent={C.accent}>
         <div style={{ display: "grid", gap: 10 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <input
+            {savedKey ? <span style={{ flex: 1, minWidth: 220, color: C.textDim, fontSize: 13 }}>Using the key saved for this session.</span> : <input
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder="API key (X-QC-API-Key) — leave blank if QC_NO_AUTH=1"
-              style={{ flex: 1, minWidth: 320, padding: "8px 12px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 12, outline: "none" }}
+              aria-label="API key"
+              placeholder="API key (X-QC-API-Key)"
+              style={{ flex: 1, minWidth: 220, padding: "8px 12px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 14, outline: "none" }}
               type="password"
               autoComplete="off"
-            />
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: C.textDim, userSelect: "none" }}>
+            />}
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: C.textDim, userSelect: "none" }}>
               <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
               I am authorized to scan this target
             </label>
@@ -1940,22 +2002,25 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
               <input
                 value={target}
                 onChange={(e) => setTarget(e.target.value)}
-                placeholder="Target IP/CIDR..."
-                style={{ flex: 1, minWidth: 260, padding: "8px 12px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 12, outline: "none" }}
+                aria-label="Target address or network"
+                placeholder="127.0.0.1 or 192.168.1.0/24"
+                style={{ flex: 1, minWidth: 260, padding: "8px 12px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 14, outline: "none" }}
               />
             ) : (
               <input
                 value={webUrl}
                 onChange={(e) => setWebUrl(e.target.value)}
+                aria-label="Web address to check"
                 placeholder="https://target.example"
-                style={{ flex: 1, minWidth: 260, padding: "8px 12px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 12, outline: "none" }}
+                style={{ flex: 1, minWidth: 260, padding: "8px 12px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 14, outline: "none" }}
               />
             )}
 
             <select
+              aria-label="Scan type"
               value={scanType}
               onChange={(e) => setScanType(e.target.value)}
-              style={{ padding: "8px 12px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 12 }}
+              style={{ padding: "8px 12px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 14 }}
             >
               <option value="full">Full Scan</option>
               <option value="quick">Quick Scan</option>
@@ -1966,25 +2031,25 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
             <button
               onClick={launchScan}
               disabled={submitting}
-              style={{ padding: "8px 20px", background: submitting ? C.textDim : C.accent, color: "#fff", border: "none", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: submitting ? "wait" : "pointer", whiteSpace: "nowrap" }}
+              style={{ padding: "8px 20px", background: submitting ? C.textDim : C.accent, color: "#fff", border: "none", borderRadius: 6, fontSize: 14, fontWeight: 600, cursor: submitting ? "wait" : "pointer", whiteSpace: "nowrap" }}
             >
               {submitting ? "Submitting..." : "Launch Scan"}
             </button>
 
             <button
               onClick={() => { setScanId(null); setScanStatus(null); setScanResult(null); setRemediation(null); setError(""); }}
-              style={{ padding: "8px 16px", background: C.surface, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}
+              style={{ padding: "8px 16px", background: C.surface, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 14, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}
             >
               Reset
             </button>
           </div>
 
-          <div style={{ fontSize: 10, color: C.textDim }}>
+          <div style={{ fontSize: 12, color: C.textDim }}>
             Guardrails: backend denies public targets by default; allowlist is set server-side via <span style={{ fontFamily: MONO }}>QC_SCAN_ALLOWLIST</span>. Async scans need either <span style={{ fontFamily: MONO }}>QC_USE_CELERY=0</span> (in-process queue) or a Celery worker on the <span style={{ fontFamily: MONO }}>scans</span> queue — Redis alone does not run scans. Scanning networks you don&apos;t own or aren&apos;t explicitly authorized to test is not supported.
           </div>
 
           {!!error && (
-            <div style={{ padding: "8px 10px", background: C.surface, border: `1px solid ${C.red}`, borderRadius: 6, color: C.red, fontSize: 11 }}>
+            <div style={{ padding: "8px 10px", background: C.surface, border: `1px solid ${C.red}`, borderRadius: 6, color: C.red, fontSize: 13 }}>
               {error}
             </div>
           )}
@@ -1999,10 +2064,10 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
         </div>
       </Panel>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-        <Panel title="Latest Scan Result" icon="📈" accent={C.accent}>
+      <div style={{ display: "grid", gridTemplateColumns: fit(340), gap: 16 }}>
+        <Panel title="Latest Scan Result" accent={C.accent}>
           {!scanResult ? (
-            <div style={{ fontSize: 12, color: C.textDim }}>
+            <div style={{ fontSize: 14, color: C.textDim }}>
               Run a scan to populate results.
             </div>
           ) : (
@@ -2023,29 +2088,29 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
                     <Badge color={C.green}>Risk score: {scanResult.risk_score}</Badge>
                   </div>
                   {(scanResult.notes || []).length > 0 && (
-                    <div style={{ fontSize: 10, color: C.amber, padding: "6px 8px", background: C.surface, borderRadius: 6 }}>
+                    <div style={{ fontSize: 12, color: C.amber, padding: "6px 8px", background: C.surface, borderRadius: 6 }}>
                       {(scanResult.notes || []).map((n, i) => (<div key={i}>{n}</div>))}
                     </div>
                   )}
                   {(scanResult.findings || []).length > 0 && (
                     <div style={{ display: "grid", gap: 6 }}>
-                      <div style={{ fontSize: 11, color: C.textSoft }}>Finding details</div>
+                      <div style={{ fontSize: 13, color: C.textSoft }}>Finding details</div>
                       {(scanResult.findings || []).slice(0, 8).map((f, idx) => (
                         <div key={idx} style={{ padding: "8px 10px", background: C.surface, borderRadius: 6 }}>
                           <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                            <div style={{ fontSize: 11, color: C.text }}>{f.title || "Finding"}</div>
+                            <div style={{ fontSize: 13, color: C.text }}>{f.title || "Finding"}</div>
                             <Badge color={(String(f.severity || "").toUpperCase() === "HIGH" || String(f.severity || "").toUpperCase() === "CRITICAL") ? C.red : C.textDim}>{f.severity || "INFO"}</Badge>
                           </div>
-                          {!!f.description && <div style={{ fontSize: 10, color: C.textDim, marginTop: 4 }}>{f.description}</div>}
-                          {!!f.remediation && <div style={{ fontSize: 10, color: C.textDim, marginTop: 4 }}>Fix: {f.remediation}</div>}
+                          {!!f.description && <div style={{ fontSize: 12, color: C.textDim, marginTop: 4 }}>{f.description}</div>}
+                          {!!f.remediation && <div style={{ fontSize: 12, color: C.textDim, marginTop: 4 }}>Fix: {f.remediation}</div>}
                         </div>
                       ))}
                     </div>
                   )}
-                  <div style={{ fontSize: 11, color: C.textDim }}>
+                  <div style={{ fontSize: 13, color: C.textDim }}>
                     Hosted APIs scan from the server: <span style={{ fontFamily: MONO }}>127.0.0.1</span> is the container loopback, not your PC. Use <b>Web App</b> mode for HTTPS URLs, or a reachable private IP from the API&apos;s network.
                   </div>
-                  <div style={{ fontSize: 11, color: C.textDim }}>
+                  <div style={{ fontSize: 13, color: C.textDim }}>
                     Use the Remediation Plan panel for prioritized actions and guidance.
                   </div>
                 </>
@@ -2055,18 +2120,18 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
                     <Badge color={C.accent}>Web App Scan</Badge>
                     <Badge color={C.textDim}><span style={{ fontFamily: MONO }}>{scanResult.target_url || "n/a"}</span></Badge>
                   </div>
-                  <div style={{ fontSize: 11, color: C.textDim }}>
+                  <div style={{ fontSize: 13, color: C.textDim }}>
                     Findings: {(scanResult.findings || []).length}
                   </div>
                   <div style={{ display: "grid", gap: 6 }}>
                     {(scanResult.findings || []).slice(0, 6).map((f, idx) => (
                       <div key={idx} style={{ padding: "8px 10px", background: C.surface, borderRadius: 6 }}>
                         <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                          <div style={{ fontSize: 11, color: C.text }}>{f.title || f.category || "Finding"}</div>
+                          <div style={{ fontSize: 13, color: C.text }}>{f.title || f.category || "Finding"}</div>
                           <Badge color={String(f.severity || "").toUpperCase() === "HIGH" ? C.red : C.amber}>{f.severity || "INFO"}</Badge>
                         </div>
-                        <div style={{ fontSize: 10, color: C.textDim, marginTop: 4 }}>{f.description || f.details || ""}</div>
-                        {!!f.remediation && <div style={{ fontSize: 10, color: C.textDim, marginTop: 4 }}>Fix: {f.remediation}</div>}
+                        <div style={{ fontSize: 12, color: C.textDim, marginTop: 4 }}>{f.description || f.details || ""}</div>
+                        {!!f.remediation && <div style={{ fontSize: 12, color: C.textDim, marginTop: 4 }}>Fix: {f.remediation}</div>}
                       </div>
                     ))}
                   </div>
@@ -2076,15 +2141,15 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
           )}
         </Panel>
 
-        <Panel title="Remediation Plan (One-Click Export)" icon="🛠️" accent={C.green}>
+        <Panel title="Remediation Plan (One-Click Export)" accent={C.green}>
           {!remediation ? (
             <div style={{ display: "grid", gap: 10 }}>
-              <div style={{ fontSize: 12, color: C.textDim }}>
+              <div style={{ fontSize: 14, color: C.textDim }}>
                 No plan loaded yet.
               </div>
               <button
                 onClick={fetchRemediation}
-                style={{ padding: "8px 16px", background: C.surface, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer", width: "fit-content" }}
+                style={{ padding: "8px 16px", background: C.surface, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 14, fontWeight: 600, cursor: "pointer", width: "fit-content" }}
               >
                 Load current plan
               </button>
@@ -2104,7 +2169,7 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
                 <select
                   value={scriptFmt}
                   onChange={(e) => setScriptFmt(e.target.value)}
-                  style={{ padding: "8px 12px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 12 }}
+                  style={{ padding: "8px 12px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 14 }}
                 >
                   <option value="bash">Bash</option>
                   <option value="powershell">PowerShell</option>
@@ -2113,7 +2178,7 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
 
                 <button
                   onClick={() => downloadText(`qc_remediation_${remediation.plan_id}.${scriptFmt === "powershell" ? "ps1" : scriptFmt === "ansible" ? "yml" : "sh"}`, remediationToScript(remediation, scriptFmt))}
-                  style={{ padding: "8px 16px", background: C.green, color: "#fff", border: "none", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                  style={{ padding: "8px 16px", background: C.green, color: "#fff", border: "none", borderRadius: 6, fontSize: 14, fontWeight: 700, cursor: "pointer" }}
                 >
                   Export Script
                 </button>
@@ -2127,7 +2192,7 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
                       setError("Clipboard unavailable. Use Export Script instead.");
                     }
                   }}
-                  style={{ padding: "8px 16px", background: C.surface, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer" }}
+                  style={{ padding: "8px 16px", background: C.surface, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 14, fontWeight: 600, cursor: "pointer" }}
                 >
                   Copy
                 </button>
@@ -2137,7 +2202,7 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
                 {(remediation.priority_actions || []).slice(0, 10).map((a) => (
                   <div key={a.vuln_id} style={{ padding: "8px 10px", background: C.surface, borderRadius: 6 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
-                      <div style={{ fontSize: 11, color: C.text }}>
+                      <div style={{ fontSize: 13, color: C.text }}>
                         <span style={{ color: C.textDim, fontFamily: MONO }}>P{a.priority}</span>{" "}
                         {a.title}
                       </div>
@@ -2147,12 +2212,12 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
                       </div>
                     </div>
                     {!!a.affected_asset && (
-                      <div style={{ marginTop: 4, fontSize: 10, color: C.textDim }}>
+                      <div style={{ marginTop: 4, fontSize: 12, color: C.textDim }}>
                         Asset: <span style={{ fontFamily: MONO }}>{a.affected_asset}</span>
                       </div>
                     )}
                     {!!a.remediation && (
-                      <div style={{ marginTop: 4, fontSize: 10, color: C.textDim }}>
+                      <div style={{ marginTop: 4, fontSize: 12, color: C.textDim }}>
                         Fix: {a.remediation}
                       </div>
                     )}
@@ -2160,7 +2225,7 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
                 ))}
               </div>
 
-              <div style={{ fontSize: 10, color: C.textDim }}>
+              <div style={{ fontSize: 12, color: C.textDim }}>
                 Exported scripts are guidance scaffolds—review before applying.
               </div>
             </div>
@@ -2168,8 +2233,8 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
         </Panel>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-        <Panel title="CVE Knowledge Base" icon="📚" accent={C.amber}>
+      <div style={{ display: "grid", gridTemplateColumns: fit(340), gap: 16 }}>
+        <Panel title="CVE Knowledge Base" accent={C.amber}>
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             {[
               { cve: "CVE-2024-3400", title: "PAN-OS Command Injection", cvss: 10.0, status: "weaponized" },
@@ -2180,8 +2245,8 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
             ].map((v) => (
               <div key={v.cve} style={{ padding: "8px 10px", background: C.surface, borderRadius: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
-                  <span style={{ fontSize: 11, fontFamily: MONO, color: C.red, marginRight: 8 }}>{v.cve}</span>
-                  <span style={{ fontSize: 11, color: C.text }}>{v.title}</span>
+                  <span style={{ fontSize: 13, fontFamily: MONO, color: C.red, marginRight: 8 }}>{v.cve}</span>
+                  <span style={{ fontSize: 13, color: C.text }}>{v.title}</span>
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
                   <Badge color={v.cvss >= 9 ? C.red : C.amber}>CVSS {v.cvss}</Badge>
@@ -2192,22 +2257,22 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
           </div>
         </Panel>
 
-        <Panel title="Compliance Frameworks" icon="✓" accent={C.green}>
+        <Panel title="Compliance Frameworks" accent={C.green}>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {describeComplianceCoverage(engineStatus).map((fw) => (
               <div key={fw.name} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: 12, color: C.text }}>{fw.label}</span>
+                <span style={{ fontSize: 14, color: C.text }}>{fw.label}</span>
                 <Badge color={fw.state === "rules" ? C.green : fw.state === "none" ? C.amber : C.textDim}>{fw.badge}</Badge>
               </div>
             ))}
             <button
               onClick={loadEngineStatus}
               disabled={engineStatusLoading}
-              style={{ marginTop: 4, padding: "8px 12px", background: C.surface, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: engineStatusLoading ? "wait" : "pointer" }}
+              style={{ marginTop: 4, padding: "8px 12px", background: C.surface, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 14, fontWeight: 600, cursor: engineStatusLoading ? "wait" : "pointer" }}
             >
               {engineStatusLoading ? "Checking…" : "Check engine coverage"}
             </button>
-            <div role="status" style={{ fontSize: 10, color: engineStatusError ? C.red : C.textDim }}>
+            <div role="status" style={{ fontSize: 12, color: engineStatusError ? C.red : C.textDim }}>
               {engineStatusError || complianceCoverageNote(engineStatus)}
             </div>
           </div>
@@ -2228,15 +2293,18 @@ function VulnsTab({ onAvatarStateChange, onSound }) {
 // that doesn't correspond to a real, runnable workflow.
 const DEVOPS_WORKFLOWS = [
   { id: "bootstrap", label: "Bootstrap K8s", icon: "⎈", color: C.accent, desc: "Provision cluster, ingress, cert-manager, ArgoCD", workflowFile: "bootstrap-k8s.yml" },
-  { id: "protect", label: "Protect Branches", icon: "🛡", color: C.green, desc: "Apply branch protection rules with auto-discover", workflowFile: "protect-branches.yml" },
-  { id: "deploy", label: "Deploy to VM", icon: "🚀", color: C.purple, desc: "Docker compose deploy with TLS and monitoring", workflowFile: "deploy-vm.yml" },
-  { id: "promote", label: "Promote to Prod", icon: "📦", color: C.amber, desc: "Promote staging to production via PR", workflowFile: "promote-production.yml" },
-  { id: "helm", label: "Release Helm Chart", icon: "⚓", color: C.magenta, desc: "Package and publish Helm chart", workflowFile: "release-helm.yml" },
+  { id: "protect", label: "Protect Branches", icon: "", color: C.green, desc: "Apply branch protection rules with auto-discover", workflowFile: "protect-branches.yml" },
+  { id: "deploy", label: "Deploy to VM", icon: "", color: C.purple, desc: "Docker compose deploy with TLS and monitoring", workflowFile: "deploy-vm.yml" },
+  { id: "promote", label: "Promote to Prod", icon: "", color: C.amber, desc: "Promote staging to production via PR", workflowFile: "promote-production.yml" },
+  { id: "helm", label: "Release Helm Chart", icon: "", color: C.magenta, desc: "Package and publish Helm chart", workflowFile: "release-helm.yml" },
 ];
 
 // ─── QC OS v4.2.1 — API Layer (shared by all QC tabs) ────────────────────
 
 const QC_API = getQcApiBase();
+// 127.0.0.1 is the machine running her backend, which is this computer only when the API is local.
+const scansThisComputer = () => isLoopbackUrl(QC_API || window.location.origin);
+
 let dashboardAuthMemory = { apiKey: "", adminKey: "" };
 const loadStoredDashboardAuth = () => ({ ...dashboardAuthMemory });
 const saveStoredDashboardAuth = ({ apiKey = "", adminKey = "" }) => {
@@ -2607,30 +2675,29 @@ function QCConsoleTab({conversation}) {
       {/* Mode Switcher */}
       <Panel
         title="Queen Califia — Conversational Intelligence"
-        icon="💬"
+        icon=""
         accent={modeInfo.color}
         glow
         headerRight={
           <QueenCalifiaAvatar
             state={qcAvatarState}
-            size={120}
+            size={44}
             showLabel={false}
             showStatus={false}
-            style={{ transform: "scale(0.62)", transformOrigin: "right center" }}
           />
         }
       >
-        <div style={{display:"flex",gap:6,marginBottom:12}}>
+        <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:12}}>
           {Object.entries(QC_MODES).map(([k,v])=>(
             <button key={k} aria-pressed={mode===k} onClick={()=>setMode(k)} style={{
               padding:"8px 16px",borderRadius:6,border:`1px solid ${mode===k?v.color+"50":C.border}`,
               background:mode===k?`${v.color}12`:"transparent",color:mode===k?v.color:C.textSoft,
-              fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:FONT,
+              fontSize: 13,fontWeight:600,cursor:"pointer",fontFamily:FONT,
             }}>{v.label}</button>
           ))}
           <div style={{marginLeft:"auto",display:"flex",alignItems:"center",gap:6}}>
             <PulseDot color={busy||configPending?C.amber:config?C.green:C.textDim} size={6}/>
-            <span role="status" style={{fontSize:10,fontFamily:MONO,color:busy||configPending?C.amber:config?C.green:C.textDim}}>{busy?"Thinking…":configPending?"Connecting…":config?"Config loaded":"Configuration unavailable"}</span>
+            <span role="status" style={{fontSize: 12,fontFamily:MONO,color:busy||configPending?C.amber:config?C.green:C.textDim}}>{busy?"Thinking…":configPending?"Connecting…":config?"Config loaded":"Configuration unavailable"}</span>
           </div>
         </div>
 
@@ -2645,13 +2712,13 @@ function QCConsoleTab({conversation}) {
               background:msg.role==="user"?`${C.accent}15`:C.surface,
               border:`1px solid ${msg.role==="user"?C.accent+"20":C.border}`,
             }}>
-              <div style={{fontSize:9,color:C.textDim,textTransform:"uppercase",letterSpacing:0.8,marginBottom:4,fontFamily:MONO}}>
+              <div style={{fontSize: 11,color:C.textDim,textTransform:"uppercase",letterSpacing:0.8,marginBottom:4,fontFamily:MONO}}>
                 {msg.role==="assistant"?(config?.name||"Queen Califia"):"You"}
                 {msg.role==="assistant"&&msg.engine&&<span style={{marginLeft:8,color:C.textSoft}}> · Actual engine: {msg.engine}</span>}
               </div>
-              <div style={{fontSize:12,color:C.text,lineHeight:1.6,whiteSpace:"pre-wrap"}}>{msg.text}</div>
-              {msg.role==="assistant"&&typeof msg.inference?.fallback_reason==="string"&&msg.inference.fallback_reason&&<div style={{fontSize:10,color:C.textSoft,marginTop:5}}>Routing: {msg.inference.fallback_reason.slice(0,160)}</div>}
-              {msg.role==="assistant"&&proofReceipt&&<div data-testid="qc-proof-receipt" role="status" style={{fontSize:10,color:C.textSoft,marginTop:8,overflowWrap:"anywhere"}}>
+              <div style={{fontSize: 14,color:C.text,lineHeight:1.6,whiteSpace:"pre-wrap"}}>{msg.text}</div>
+              {msg.role==="assistant"&&typeof msg.inference?.fallback_reason==="string"&&msg.inference.fallback_reason&&<div style={{fontSize: 12,color:C.textSoft,marginTop:5}}>Routing: {msg.inference.fallback_reason.slice(0,160)}</div>}
+              {msg.role==="assistant"&&proofReceipt&&<div data-testid="qc-proof-receipt" role="status" style={{fontSize: 12,color:C.textSoft,marginTop:8,overflowWrap:"anywhere"}}>
                 <strong>{proofReceipt.status==="consistent"?"Backend-reported receipt · tuple consistent · source unverified":
                   proofReceipt.status==="held"?"Proof receipt · held / unverified":"Proof receipt · not returned / unverified"}</strong>
                 <div>{proofReceipt.reason}</div>
@@ -2676,7 +2743,7 @@ function QCConsoleTab({conversation}) {
             );
           })}
           {busy&&<div style={{alignSelf:"flex-start",padding:"10px 14px",background:C.surface,borderRadius:8,border:`1px solid ${C.border}`}}>
-            <span style={{fontSize:12,color:C.textDim,animation:"qcPulse 1.2s ease-in-out infinite"}}>● ● ●</span>
+            <span style={{fontSize: 14,color:C.textDim,animation:"qcPulse 1.2s ease-in-out infinite"}}>● ● ●</span>
           </div>}
         </div>
 
@@ -2686,7 +2753,7 @@ function QCConsoleTab({conversation}) {
             onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}}
             placeholder={mode==="cyber"?"Ask about threats, vulnerabilities, architecture…":mode==="research"?"Query market data, economic indicators…":"Design experiments, run scenarios…"}
             rows={2} disabled={busy||!credentialConfigured||!sessionId}
-            style={{flex:1,padding:"10px 12px",background:C.surface,border:`1px solid ${C.border}`,borderRadius:6,color:C.text,fontFamily:FONT,fontSize:12,resize:"none",outline:"none",lineHeight:1.5}}
+            style={{flex:1,padding:"10px 12px",background:C.surface,border:`1px solid ${C.border}`,borderRadius:6,color:C.text,fontFamily:FONT,fontSize: 14,resize:"none",outline:"none",lineHeight:1.5}}
           />
           <button aria-label="Send message" onClick={send} disabled={busy||!credentialConfigured||!sessionId||!input.trim()} style={{
             width:42,height:42,borderRadius:8,border:"none",
@@ -2695,15 +2762,15 @@ function QCConsoleTab({conversation}) {
             display:"flex",alignItems:"center",justifyContent:"center",
           }}>→</button>
         </div>
-        {!credentialConfigured&&<div role="status" style={{marginTop:6,fontSize:10,color:C.textDim}}>Save an API credential to start a temporary conversation. This is not a verified personal identity.</div>}
-        {err&&<div role="alert" style={{marginTop:6,fontSize:10,color:C.red,fontFamily:MONO}}>{err}</div>}
-        {configError&&<div role="status" style={{marginTop:6,fontSize:10,color:C.textDim,fontFamily:MONO}}>{configError}</div>}
+        {!credentialConfigured&&<div role="status" style={{marginTop:6,fontSize: 12,color:C.textDim}}>Save an API credential to start a temporary conversation. This is not a verified personal identity.</div>}
+        {err&&<div role="alert" style={{marginTop:6,fontSize: 12,color:C.red,fontFamily:MONO}}>{err}</div>}
+        {configError&&<div role="status" style={{marginTop:6,fontSize: 12,color:C.textDim,fontFamily:MONO}}>{configError}</div>}
       </Panel>
 
       {/* Memory sidebar */}
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,240px),1fr))",gap:16}}>
-        <Panel title="Active Memories" icon="🧠" accent={C.purple}>
-          <div data-testid="qc-memory-status" role="status" style={{fontSize:11,color:C.textSoft,overflowWrap:"anywhere"}}>
+        <Panel title="Active Memories" accent={C.purple}>
+          <div data-testid="qc-memory-status" role="status" style={{fontSize: 13,color:C.textSoft,overflowWrap:"anywhere"}}>
             {memory.status==="confirmed"?`Last confirmed backend snapshot: ${memory.observedAt}. Not a receipt for an individual message.`:
               memory.status==="checking"?"Checking the active memory projection…":
               memory.status==="credentials-unavailable"?"Active memory unavailable without a saved API credential.":
@@ -2714,20 +2781,20 @@ function QCConsoleTab({conversation}) {
           </div>
           <button onClick={refresh} disabled={busy||!confirmedConversation||memory.status==="checking"}
             style={{margin:"8px 0",padding:"6px 10px",background:C.surface,border:`1px solid ${C.border}`,color:C.textSoft,borderRadius:6,cursor:"pointer"}}>Refresh active memories</button>
-          {memory.status==="confirmed"&&(memory.rows.length===0?<span style={{fontSize:11,color:C.textDim}}>No active memories returned for this temporary subject.</span>
+          {memory.status==="confirmed"&&(memory.rows.length===0?<span style={{fontSize: 13,color:C.textDim}}>No active memories returned for this temporary subject.</span>
           :memory.rows.map(m=>(
-            <div key={m.key} data-testid="qc-active-memory-row" style={{display:"flex",flexWrap:"wrap",gap:8,padding:"4px 0",borderBottom:`1px solid ${C.border}`,fontSize:11,overflowWrap:"anywhere",minWidth:0}}>
-              <span style={{fontFamily:MONO,fontSize:10,color:C.purple,minWidth:60,maxWidth:"100%"}}>{m.key}</span>
+            <div key={m.key} data-testid="qc-active-memory-row" style={{display:"flex",flexWrap:"wrap",gap:8,padding:"4px 0",borderBottom:`1px solid ${C.border}`,fontSize: 13,overflowWrap:"anywhere",minWidth:0}}>
+              <span style={{fontFamily:MONO,fontSize: 12,color:C.purple,minWidth:60,maxWidth:"100%"}}>{m.key}</span>
               <span style={{color:C.text,minWidth:0,maxWidth:"100%"}}>{m.value}</span>
             </div>
           )))}
         </Panel>
-        <Panel title="Engine Status" icon="⚡" accent={C.green}>
+        <Panel title="Engine Status" accent={C.green}>
           <div style={{display:"flex",flexDirection:"column",gap:4}}>
-            <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Backend config</span><code style={{fontFamily:MONO,fontSize:10,color:config?C.green:configPending?C.amber:C.textDim}}>{config?"LOADED":configPending?"CHECKING":"UNAVAILABLE"}</code></div>
-            <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Mode</span><code style={{fontFamily:MONO,fontSize:10,color:modeInfo.color}}>{modeInfo.label}</code></div>
-            <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Session</span><code style={{fontFamily:MONO,fontSize:10,color:C.textDim}}>{sessionId?sessionId.slice(0,12):"UNAVAILABLE"}</code></div>
-            <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Persona</span><code style={{fontFamily:MONO,fontSize:10,color:C.textSoft}}>{config?.persona?.slice(0,50)||"—"}</code></div>
+            <div style={{display:"flex",justifyContent:"space-between",fontSize: 13}}><span style={{color:C.textSoft}}>Backend config</span><code style={{fontFamily:MONO,fontSize: 12,color:config?C.green:configPending?C.amber:C.textDim}}>{config?"LOADED":configPending?"CHECKING":"UNAVAILABLE"}</code></div>
+            <div style={{display:"flex",justifyContent:"space-between",fontSize: 13}}><span style={{color:C.textSoft}}>Mode</span><code style={{fontFamily:MONO,fontSize: 12,color:modeInfo.color}}>{modeInfo.label}</code></div>
+            <div style={{display:"flex",justifyContent:"space-between",fontSize: 13}}><span style={{color:C.textSoft}}>Session</span><code style={{fontFamily:MONO,fontSize: 12,color:C.textDim}}>{sessionId?sessionId.slice(0,12):"UNAVAILABLE"}</code></div>
+            <div style={{display:"flex",justifyContent:"space-between",fontSize: 13}}><span style={{color:C.textSoft}}>Persona</span><code style={{fontFamily:MONO,fontSize: 12,color:C.textSoft}}>{config?.persona?.slice(0,50)||"—"}</code></div>
             {config?.capabilities&&<div style={{marginTop:4,display:"flex",gap:4,flexWrap:"wrap"}}>
               {config.capabilities.map(c=><Badge key={c} color={C.cyan}>{c}</Badge>)}
             </div>}
@@ -2798,37 +2865,37 @@ function ResearchLabTab() {
     catch(e){setErr(e.message);}finally{setBusy(false);}
   };
 
-  const inp = {width:"100%",padding:"8px 10px",background:C.surface,border:`1px solid ${C.border}`,borderRadius:6,color:C.text,fontFamily:MONO,fontSize:11,outline:"none",boxSizing:"border-box"};
-  const sbtn = (on,clr=C.accent)=>({padding:"5px 12px",borderRadius:5,border:`1px solid ${on?clr+"50":C.border}`,background:on?`${clr}12`:"transparent",color:on?clr:C.textSoft,fontSize:10,fontWeight:600,cursor:"pointer",fontFamily:FONT});
-  const abtn = (clr=C.accent,dis)=>({padding:"6px 14px",borderRadius:6,border:"none",background:dis?C.textDim:clr,color:"#fff",fontSize:11,fontWeight:600,cursor:dis?"not-allowed":"pointer",fontFamily:FONT,opacity:dis?0.4:1});
-  const jsonPre = (data)=>(<pre style={{margin:0,padding:"10px 12px",background:C.void,borderRadius:6,border:`1px solid ${C.border}`,fontFamily:MONO,fontSize:10,color:C.textSoft,maxHeight:250,overflow:"auto",whiteSpace:"pre-wrap",wordBreak:"break-word"}}>{JSON.stringify(data,null,2)}</pre>);
+  const inp = {width:"100%",padding:"8px 10px",background:C.surface,border:`1px solid ${C.border}`,borderRadius:6,color:C.text,fontFamily:MONO,fontSize: 13,outline:"none",boxSizing:"border-box"};
+  const sbtn = (on,clr=C.accent)=>({padding:"5px 12px",borderRadius:5,border:`1px solid ${on?clr+"50":C.border}`,background:on?`${clr}12`:"transparent",color:on?clr:C.textSoft,fontSize: 12,fontWeight:600,cursor:"pointer",fontFamily:FONT});
+  const abtn = (clr=C.accent,dis)=>({padding:"6px 14px",borderRadius:6,border:"none",background:dis?C.textDim:clr,color:"#fff",fontSize: 13,fontWeight:600,cursor:dis?"not-allowed":"pointer",fontFamily:FONT,opacity:dis?0.4:1});
+  const jsonPre = (data)=>(<pre style={{margin:0,padding:"10px 12px",background:C.void,borderRadius:6,border:`1px solid ${C.border}`,fontFamily:MONO,fontSize: 12,color:C.textSoft,maxHeight:250,overflow:"auto",whiteSpace:"pre-wrap",wordBreak:"break-word"}}>{JSON.stringify(data,null,2)}</pre>);
 
-  const SUBS = [{id:"market",label:"Market Intel",icon:"🌐"},{id:"forecast",label:"Forecast Lab",icon:"🔬"},{id:"portfolio",label:"Portfolio Lab",icon:"💼"},{id:"quant",label:"Quant Lab",icon:"⚛"}];
+  const SUBS = [{id:"market",label:"Market Intel",icon:""},{id:"forecast",label:"Forecast Lab",icon:""},{id:"portfolio",label:"Portfolio Lab",icon:""},{id:"quant",label:"Quant Lab",icon:"⚛"}];
 
   return (
     <div className="qc-research-lab" style={{display:"grid",gap:16}}>
-      <Panel title="Research & Quant — Research-only Data Tools" icon="📊" accent={C.amber} glow>
+      <Panel title="Research & Quant — Research-only Data Tools" accent={C.amber} glow>
         <div style={{display:"flex",gap:2,flexWrap:"wrap",marginBottom:8}}>
           {SUBS.map(s=>(
             <button key={s.id} onClick={()=>setSub(s.id)} style={{
               padding:"7px 14px",background:sub===s.id?`${C.amber}12`:"transparent",
               border:`1px solid ${sub===s.id?C.amber+"40":"transparent"}`,borderRadius:6,
-              color:sub===s.id?C.amber:C.textSoft,fontSize:11,fontWeight:600,cursor:"pointer",
+              color:sub===s.id?C.amber:C.textSoft,fontSize: 13,fontWeight:600,cursor:"pointer",
               fontFamily:FONT,display:"flex",alignItems:"center",gap:5,
-            }}><span style={{fontSize:12}}>{s.icon}</span>{s.label}</button>
+            }}>{s.label}</button>
           ))}
           {sub==="quant"&&<div style={{marginLeft:"auto",display:"flex",gap:6,alignItems:"center"}}>
-            <span style={{fontSize:10,color:C.textSoft}}>Admin</span>
-            <input type="password" value={adminKey} onChange={e=>setAdminKey(e.target.value)} placeholder="X-QC-Admin-Key" style={{...inp,width:240}}/>
+            <span style={{fontSize: 12,color:C.textSoft}}>Admin</span>
+            <input type="password" value={adminKey} onChange={e=>setAdminKey(e.target.value)} aria-label="Admin key" placeholder="X-QC-Admin-Key" style={{...inp,width:240}}/>
           </div>}
         </div>
-        {err&&<div style={{padding:"6px 10px",borderRadius:6,background:C.redDim,border:`1px solid ${C.red}30`,color:C.red,fontSize:11,fontFamily:MONO}}>{err}</div>}
+        {err&&<div style={{padding:"6px 10px",borderRadius:6,background:C.redDim,border:`1px solid ${C.red}30`,color:C.red,fontSize: 13,fontFamily:MONO}}>{err}</div>}
       </Panel>
 
       {/* ── Market Intel ── */}
       {sub==="market"&&(
-        <div className="qc-research-market-grid" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:16}}>
-          <Panel title="Market Snapshot" icon="🌐" accent={C.cyan}>
+        <div className="qc-research-market-grid" style={{display:"grid",gridTemplateColumns:fit(340),gap:16}}>
+          <Panel title="Market Snapshot" accent={C.cyan}>
             <div style={{display:"flex",gap:6,marginBottom:10,flexWrap:"wrap",alignItems:"center"}}>
               <select aria-label="Market asset type" value={assetType} disabled={busy} onChange={e=>setAssetType(e.target.value)} style={{...inp,width:100,flex:"none"}}>
                 <option value="crypto">Crypto</option><option value="forex">Forex</option>
@@ -2839,13 +2906,13 @@ function ResearchLabTab() {
             </div>
             {snapshot&&jsonPre(snapshot)}
           </Panel>
-          <Panel title="Trusted Sources" icon="🔒" accent={C.green}>
-            {sources.length===0?<span style={{fontSize:11,color:C.textDim}}>{sourcesStatus==="loading"?"Loading…":"Source availability not verified."}</span>
+          <Panel title="Trusted Sources" accent={C.green}>
+            {sources.length===0?<span style={{fontSize: 13,color:C.textDim}}>{sourcesStatus==="loading"?"Loading…":"Source availability not verified."}</span>
             :sources.map(s=>(
-              <div key={s.id} style={{display:"flex",alignItems:"center",gap:8,padding:"5px 0",borderBottom:`1px solid ${C.border}`,fontSize:11}}>
+              <div key={s.id} style={{display:"flex",alignItems:"center",gap:8,padding:"5px 0",borderBottom:`1px solid ${C.border}`,fontSize: 13}}>
                 <PulseDot color={s.enabled&&s.configured?C.green:C.textDim} size={5}/>
                 <span style={{flex:1,color:C.text}}>{s.name}</span>
-                <span style={{fontFamily:MONO,fontSize:10,color:C.textSoft}}>{s.configured?"Configured":"Not configured"}</span>
+                <span style={{fontFamily:MONO,fontSize: 12,color:C.textSoft}}>{s.configured?"Configured":"Not configured"}</span>
               </div>
             ))}
           </Panel>
@@ -2854,18 +2921,18 @@ function ResearchLabTab() {
 
       {/* ── Forecast Lab ── */}
       {sub==="forecast"&&(
-        <Panel title="Forecast Lab" icon="🔬" accent={C.accentBright}>
+        <Panel title="Forecast Lab" accent={C.accentBright}>
           <div style={{display:"flex",gap:6,marginBottom:10,flexWrap:"wrap",alignItems:"center"}}>
             <select value={fcType} onChange={e=>{setFcType(e.target.value);setFcText(forecastSampleText(e.target.value));setFcResult(null);}} style={{...inp,width:200,flex:"none"}}>
               {FORECAST_TYPES.map(t=><option key={t} value={t}>{t.replace(/_/g," ")}</option>)}
             </select>
             <button onClick={runForecast} disabled={busy||fcType==="telemetry_forecast"&&!snapshot} style={abtn(C.accentBright,busy||fcType==="telemetry_forecast"&&!snapshot)}>Run Research</button>
-            {!snapshot&&fcType==="telemetry_forecast"&&<span style={{fontSize:10,color:C.amber}}>Load a market snapshot first for telemetry forecast</span>}
+            {!snapshot&&fcType==="telemetry_forecast"&&<span style={{fontSize: 12,color:C.amber}}>Load a market snapshot first for telemetry forecast</span>}
           </div>
-          {fcType!=="telemetry_forecast"&&<label style={{display:"block",fontSize:11,color:C.textSoft}}>Fictional research input (editable JSON)
+          {fcType!=="telemetry_forecast"&&<label style={{display:"block",fontSize: 13,color:C.textSoft}}>Fictional research input (editable JSON)
             <textarea aria-label="Research input JSON" value={fcText} onChange={e=>setFcText(e.target.value)} rows={8} style={{...inp,resize:"vertical"}}/>
           </label>}
-          <div style={{fontSize:10,color:C.textSoft,marginBottom:8}}>
+          <div style={{fontSize: 12,color:C.textSoft,marginBottom:8}}>
             Descriptive regime, observation, hypothetical scenario, ensemble, and risk examples. No verified future forecast or calibrated confidence. Sampling must be established before annualization; no trading recommendations.
           </div>
           {fcResult&&jsonPre(fcResult)}
@@ -2874,12 +2941,12 @@ function ResearchLabTab() {
 
       {/* ── Portfolio Lab ── */}
       {sub==="portfolio"&&(
-        <Panel title="Portfolio Lab" icon="💼" accent={C.green}>
-          <div style={{fontSize:10,color:C.textSoft,marginBottom:8}}>
+        <Panel title="Portfolio Lab" accent={C.green}>
+          <div style={{fontSize: 12,color:C.textSoft,marginBottom:8}}>
             Fictional sample holdings. Provide validated quotes in one common unit; absent quotes are rejected. Stored observations are not certified live prices.
           </div>
           <textarea value={holdingsText} onChange={e=>setHoldingsText(e.target.value)} rows={8}
-            style={{...inp,fontFamily:MONO,fontSize:10,resize:"vertical",lineHeight:1.5,marginBottom:8}}/>
+            style={{...inp,fontFamily:MONO,fontSize: 12,resize:"vertical",lineHeight:1.5,marginBottom:8}}/>
           <button onClick={analyzePortfolio} disabled={busy} style={abtn(C.green,busy)}>Analyze Portfolio</button>
           {portfolioResult&&(
             <div style={{marginTop:12}}>
@@ -2891,7 +2958,7 @@ function ResearchLabTab() {
               {portfolioResult.holdings&&(
                 <div style={{display:"flex",flexDirection:"column",gap:2}}>
                   {portfolioResult.holdings.map(h=>(
-                    <div key={h.symbol} className="qc-research-result-row" style={{display:"flex",justifyContent:"space-between",padding:"5px 8px",background:C.surface,borderRadius:4,fontSize:11}}>
+                    <div key={h.symbol} className="qc-research-result-row" style={{display:"flex",justifyContent:"space-between",padding:"5px 8px",background:C.surface,borderRadius:4,fontSize: 13}}>
                       <span style={{color:C.text,fontFamily:MONO}}>{h.symbol}</span>
                       <span style={{color:C.textSoft}}>{h.units} @ {h.latest_price}</span>
                       <span style={{color:C.textSoft}}>{h.market_value?.toLocaleString()}</span>
@@ -2915,12 +2982,12 @@ function ResearchLabTab() {
 
       {/* ── Quant Lab ── */}
       {sub==="quant"&&(
-        <Panel title="Quant Lab — Admin Research Illustration" icon="⚛" accent={C.magenta} glow>
-          <div style={{fontSize:10,color:C.textSoft,marginBottom:8}}>
+        <Panel title="Quant Lab — Admin Research Illustration" accent={C.magenta} glow>
+          <div style={{fontSize: 12,color:C.textSoft,marginBottom:8}}>
             Fictional score-weight illustration based on supplied assumptions, not a verified optimizer. Optional quantum results are unqualified and not executed here. Admin gate remains required.
           </div>
           <textarea value={quantText} onChange={e=>setQuantText(e.target.value)} rows={8}
-            style={{...inp,fontFamily:MONO,fontSize:10,resize:"vertical",lineHeight:1.5,marginBottom:8}}/>
+            style={{...inp,fontFamily:MONO,fontSize: 12,resize:"vertical",lineHeight:1.5,marginBottom:8}}/>
           <button onClick={runQuant} disabled={busy} style={abtn(C.magenta,busy)}>Run Research Illustration</button>
           {quantResult&&(
             <div style={{marginTop:12}}>
@@ -2933,7 +3000,7 @@ function ResearchLabTab() {
               {quantResult.allocation&&(
                 <div style={{display:"flex",flexDirection:"column",gap:2}}>
                   {quantResult.allocation.map(a=>(
-                    <div key={a.symbol} className="qc-research-result-row" style={{display:"flex",justifyContent:"space-between",padding:"5px 8px",background:C.surface,borderRadius:4,fontSize:11}}>
+                    <div key={a.symbol} className="qc-research-result-row" style={{display:"flex",justifyContent:"space-between",padding:"5px 8px",background:C.surface,borderRadius:4,fontSize: 13}}>
                       <span style={{fontFamily:MONO,color:C.text}}>{a.symbol}</span>
                       <span style={{color:C.textSoft}}>ER: {(a.expected_return*100).toFixed(1)}%</span>
                       <span style={{color:C.amber}}>Risk: {(a.risk*100).toFixed(1)}%</span>
@@ -2943,7 +3010,7 @@ function ResearchLabTab() {
                   ))}
                 </div>
               )}
-              <div style={{marginTop:8,fontSize:10,color:C.textDim,fontFamily:MONO}}>{quantResult.note}</div>
+              <div style={{marginTop:8,fontSize: 12,color:C.textDim,fontFamily:MONO}}>{quantResult.note}</div>
             </div>
           )}
         </Panel>
@@ -3040,18 +3107,18 @@ function IdentityTab() {
   const genRem = async()=>{if(!selM)return;setBusy(true);try{await qcPost(`/api/identity/missions/${selM.id}/remediation/generate`,{},adminKey);await loadMD(selM.id);}catch(e){setErr(e.message);}finally{setBusy(false);}};
   const appRem = async()=>{if(!selM)return;setBusy(true);try{await qcPost(`/api/identity/missions/${selM.id}/remediation/apply`,{},adminKey);await loadMD(selM.id);await loadMissions();}catch(e){setErr(e.message);}finally{setBusy(false);}};
 
-  const inp = {width:"100%",padding:"8px 10px",background:C.surface,border:`1px solid ${C.border}`,borderRadius:6,color:C.text,fontFamily:MONO,fontSize:11,outline:"none",boxSizing:"border-box"};
-  const sbtn = (on,clr=C.accent)=>({padding:"5px 12px",borderRadius:5,border:`1px solid ${on?clr+"50":C.border}`,background:on?`${clr}12`:"transparent",color:on?clr:C.textSoft,fontSize:10,fontWeight:600,cursor:"pointer",fontFamily:FONT});
-  const abtn = (clr=C.accent,dis)=>({padding:"6px 14px",borderRadius:6,border:"none",background:dis?C.textDim:clr,color:"#fff",fontSize:11,fontWeight:600,cursor:dis?"not-allowed":"pointer",fontFamily:FONT,opacity:dis?0.4:1});
+  const inp = {width:"100%",padding:"8px 10px",background:C.surface,border:`1px solid ${C.border}`,borderRadius:6,color:C.text,fontFamily:MONO,fontSize: 13,outline:"none",boxSizing:"border-box"};
+  const sbtn = (on,clr=C.accent)=>({padding:"5px 12px",borderRadius:5,border:`1px solid ${on?clr+"50":C.border}`,background:on?`${clr}12`:"transparent",color:on?clr:C.textSoft,fontSize: 12,fontWeight:600,cursor:"pointer",fontFamily:FONT});
+  const abtn = (clr=C.accent,dis)=>({padding:"6px 14px",borderRadius:6,border:"none",background:dis?C.textDim:clr,color:"#fff",fontSize: 13,fontWeight:600,cursor:dis?"not-allowed":"pointer",fontFamily:FONT,opacity:dis?0.4:1});
 
-  const SUBS = [{id:"state",label:"Persona",icon:"♛"},{id:"queue",label:"Approvals",icon:"📋"},{id:"context",label:"Reviewed Context",icon:"◆"},{id:"missions",label:"Missions",icon:"🎯"},{id:"model",label:"Models",icon:"⚙"},{id:"specialists",label:"Specialists",icon:"◎"},{id:"learning",label:"Learning",icon:"🧬"}];
+  const SUBS = [{id:"state",label:"Persona",icon:"♛"},{id:"queue",label:"Approvals",icon:""},{id:"context",label:"Reviewed Context",icon:"◆"},{id:"missions",label:"Missions",icon:""},{id:"model",label:"Models",icon:"⚙"},{id:"specialists",label:"Specialists",icon:"◎"},{id:"learning",label:"Learning",icon:""}];
 
   return (
     <div style={{display:"grid",gap:16}}>
       {/* Admin key + sub-nav */}
-      <Panel title="Identity Core — QC OS v4.2.1" icon="♛" accent={C.purple} glow>
+      <Panel title="Identity Core — QC OS v4.2.1" accent={C.purple} glow>
         <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:12}}>
-          <span style={{fontSize:10,color:C.textSoft,whiteSpace:"nowrap"}}>Admin Key</span>
+          <span style={{fontSize: 12,color:C.textSoft,whiteSpace:"nowrap"}}>Admin Key</span>
           <input type="password" value={adminKey} onChange={e=>setAdminKey(e.target.value)} placeholder="X-QC-Admin-Key" style={{...inp,flex:1,maxWidth:320}} />
           <PulseDot color={adminKey?C.green:C.cyan} size={6}/>
         </div>
@@ -3060,31 +3127,31 @@ function IdentityTab() {
             <button key={s.id} onClick={()=>setSub(s.id)} style={{
               padding:"7px 14px",background:sub===s.id?`${C.purple}12`:"transparent",
               border:`1px solid ${sub===s.id?C.purple+"40":"transparent"}`,borderRadius:6,
-              color:sub===s.id?C.purple:C.textSoft,fontSize:11,fontWeight:600,cursor:"pointer",
+              color:sub===s.id?C.purple:C.textSoft,fontSize: 13,fontWeight:600,cursor:"pointer",
               fontFamily:FONT,display:"flex",alignItems:"center",gap:5,
-            }}><span style={{fontSize:12}}>{s.icon}</span>{s.label}</button>
+            }}>{s.label}</button>
           ))}
         </div>
-        {err&&<div style={{marginTop:8,padding:"6px 10px",borderRadius:6,background:C.redDim,border:`1px solid ${C.red}30`,color:C.red,fontSize:11,fontFamily:MONO}}>{err}</div>}
+        {err&&<div style={{marginTop:8,padding:"6px 10px",borderRadius:6,background:C.redDim,border:`1px solid ${C.red}30`,color:C.red,fontSize: 13,fontFamily:MONO}}>{err}</div>}
       </Panel>
 
       {/* ── Persona State ── */}
       {sub==="state"&&ps&&(
-        <Panel title="Persona State" icon="👁" accent={C.purple}>
+        <Panel title="Persona State" accent={C.purple}>
           <div style={{display:"flex",gap:12,flexWrap:"wrap",marginBottom:12}}>
             <Stat label="Pending" value={ps.pending_items} color={ps.pending_items>0?C.amber:C.green} small/>
             <Stat label="Rules" value={ps.approved_rules_count} color={C.accentBright} small/>
             <Stat label="Notes" value={ps.approved_notes_count} color={C.cyan} small/>
             {ID_LANES.map(l=><Stat key={l} label={l} value={ps.memory_lanes?.[l]??0} color={C.textSoft} small/>)}
           </div>
-          <div style={{fontSize:11,color:C.textSoft,lineHeight:1.6,padding:"8px 0",borderTop:`1px solid ${C.border}`}}>{ps.identity_summary}</div>
-          {ps.latest_approved_note&&<div style={{marginTop:8,padding:"8px 10px",background:C.surface,borderRadius:6,fontSize:10,color:C.textSoft,fontFamily:MONO,lineHeight:1.5}}><span style={{color:C.purple,fontWeight:600}}>Latest Note: </span>{ps.latest_approved_note.note_text}</div>}
+          <div style={{fontSize: 13,color:C.textSoft,lineHeight:1.6,padding:"8px 0",borderTop:`1px solid ${C.border}`}}>{ps.identity_summary}</div>
+          {ps.latest_approved_note&&<div style={{marginTop:8,padding:"8px 10px",background:C.surface,borderRadius:6,fontSize: 12,color:C.textSoft,fontFamily:MONO,lineHeight:1.5}}><span style={{color:C.purple,fontWeight:600}}>Latest Note: </span>{ps.latest_approved_note.note_text}</div>}
         </Panel>
       )}
 
       {/* ── Approval Queue ── */}
       {sub==="queue"&&(
-        <Panel title="Approval Queue" icon="📋" accent={C.accentBright}>
+        <Panel title="Approval Queue" accent={C.accentBright}>
           <div style={{display:"flex",gap:4,marginBottom:8}}>
             {ID_QUEUE_TABS.map(t=><button key={t} onClick={()=>setQt(t)} style={sbtn(qt===t,C.accentBright)}>{t}</button>)}
           </div>
@@ -3093,16 +3160,16 @@ function IdentityTab() {
             {ID_LANES.map(l=><button key={l} onClick={()=>setQl(l)} style={sbtn(ql===l,C.cyan)}>{l}</button>)}
           </div>}
           <div style={{display:"flex",flexDirection:"column",gap:6,maxHeight:320,overflowY:"auto"}}>
-            {qi.length===0&&<span style={{fontSize:11,color:C.textDim}}>No pending items.</span>}
+            {qi.length===0&&<span style={{fontSize: 13,color:C.textDim}}>No pending items.</span>}
             {qi.map(it=>(
               <div key={it.id} style={{padding:"10px 12px",background:C.surface,borderRadius:6,border:`1px solid ${C.border}`}}>
                 <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:4}}>
-                  <span style={{fontFamily:MONO,fontSize:10,color:C.textDim}}>#{it.id}</span>
+                  <span style={{fontFamily:MONO,fontSize: 12,color:C.textDim}}>#{it.id}</span>
                   {it.lane&&<IdBadge color={{personal:C.accentBright,cyber:C.green,market:C.amber,persona:C.purple}[it.lane]}>{it.lane}</IdBadge>}
                   {it.kind&&<IdBadge color={C.textSoft}>{it.kind}</IdBadge>}
-                  {it.score!=null&&<span style={{marginLeft:"auto",fontFamily:MONO,fontSize:10,color:C.purple}}>{(it.score*100).toFixed(0)}%</span>}
+                  {it.score!=null&&<span style={{marginLeft:"auto",fontFamily:MONO,fontSize: 12,color:C.purple}}>{(it.score*100).toFixed(0)}%</span>}
                 </div>
-                <div style={{fontSize:11,color:C.text,lineHeight:1.5,marginBottom:6}}>{it.content||it.rule_text||it.note_text||""}</div>
+                <div style={{fontSize: 13,color:C.text,lineHeight:1.5,marginBottom:6}}>{it.content||it.rule_text||it.note_text||""}</div>
                 <div style={{display:"flex",gap:6}}>
                   <button disabled={busy} onClick={()=>actQ("approve",it.id)} style={abtn(C.green,busy)}>Approve</button>
                   <button disabled={busy} onClick={()=>actQ("reject",it.id)} style={abtn(C.red,busy)}>Reject</button>
@@ -3114,60 +3181,60 @@ function IdentityTab() {
       )}
 
       {sub==="context"&&(
-        <Panel title="Reviewed Conversation Evidence" icon="◆" accent={C.cyan}>
-          <p style={{fontSize:11,color:C.textSoft,lineHeight:1.5}}>Explicitly review a verified, fresh public observation or a bounded presentation preference. Approved items enter only the selected conversation mode; personal memories and raw persona instructions do not become shared prompts.</p>
+        <Panel title="Reviewed Conversation Evidence" accent={C.cyan}>
+          <p style={{fontSize: 13,color:C.textSoft,lineHeight:1.5}}>Explicitly review a verified, fresh public observation or a bounded presentation preference. Approved items enter only the selected conversation mode; personal memories and raw persona instructions do not become shared prompts.</p>
           <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:10}}>
             <select aria-label="Context review mode" disabled={reviewPending} value={reviewMode} onChange={e=>{setReviewMode(e.target.value);setReviewQueue(null);setReviewErr("");}} style={{...inp,width:140}}>{["research","lab","cyber"].map(mode=><option key={mode} value={mode}>{mode}</option>)}</select>
             <button disabled={!adminKey||reviewPending} onClick={()=>loadReviewContext()} style={abtn(C.cyan,!adminKey||reviewPending)}>{reviewPending?"Checking…":"Load reviewable context"}</button>
           </div>
-          {reviewErr&&<p role="alert" style={{fontSize:11,color:C.red}}>{reviewErr}</p>}
+          {reviewErr&&<p role="alert" style={{fontSize: 13,color:C.red}}>{reviewErr}</p>}
           {reviewQueue?.mode===reviewMode&&<>
-            <div style={{fontSize:11,color:C.textSoft,marginBottom:6}}>Public observations (cache fetch time, not necessarily observation date)</div>
-            {(reviewQueue.reviewable_facts||[]).length===0&&<p style={{fontSize:11,color:C.textDim}}>No eligible fresh public observations in this mode.</p>}
-            {(reviewQueue.reviewable_facts||[]).map(f=><div key={f.cache_id} style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",padding:"7px 0",borderBottom:`1px solid ${C.border}`}}><code style={{fontSize:11,overflowWrap:"anywhere",color:C.text}}>{f.key}: {f.value}</code><span style={{fontSize:10,color:C.textSoft}}>{f.source_id} · {f.fetched_at}</span><button disabled={reviewPending} onClick={()=>reviewContext({kind:"public_fact",cache_id:f.cache_id,source_digest:f.source_digest})} style={abtn(C.green,reviewPending)}>Review & Approve</button></div>)}
-            <div style={{fontSize:11,color:C.textSoft,margin:"12px 0 6px"}}>Fixed presentation behaviors</div>
-            {(reviewQueue.behavior_options||[]).map(b=><div key={b.behavior} style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",padding:"6px 0"}}><span style={{fontSize:11,color:C.text}}>{b.description}</span><button disabled={reviewPending} onClick={()=>reviewContext({kind:"persona_behavior",behavior:b.behavior})} style={abtn(C.green,reviewPending)}>Approve</button></div>)}
-            <div style={{fontSize:11,color:C.textSoft,margin:"12px 0 6px"}}>Active reviewed projection</div>
-            {[...(reviewQueue.approved?.facts||[]),...(reviewQueue.approved?.persona_actions||[])].map(r=><div key={r.id} style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",padding:"6px 0"}}><span style={{fontSize:11,color:C.text,overflowWrap:"anywhere"}}>{r.key||r.behavior}</span><code style={{fontSize:10,color:C.textDim}}>{r.review_digest?.slice(0,12)}</code><button disabled={reviewPending} onClick={()=>revokeContext(r.id)} style={abtn(C.red,reviewPending)}>Revoke</button></div>)}
+            <div style={{fontSize: 13,color:C.textSoft,marginBottom:6}}>Public observations (cache fetch time, not necessarily observation date)</div>
+            {(reviewQueue.reviewable_facts||[]).length===0&&<p style={{fontSize: 13,color:C.textDim}}>No eligible fresh public observations in this mode.</p>}
+            {(reviewQueue.reviewable_facts||[]).map(f=><div key={f.cache_id} style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",padding:"7px 0",borderBottom:`1px solid ${C.border}`}}><code style={{fontSize: 13,overflowWrap:"anywhere",color:C.text}}>{f.key}: {f.value}</code><span style={{fontSize: 12,color:C.textSoft}}>{f.source_id} · {f.fetched_at}</span><button disabled={reviewPending} onClick={()=>reviewContext({kind:"public_fact",cache_id:f.cache_id,source_digest:f.source_digest})} style={abtn(C.green,reviewPending)}>Review & Approve</button></div>)}
+            <div style={{fontSize: 13,color:C.textSoft,margin:"12px 0 6px"}}>Fixed presentation behaviors</div>
+            {(reviewQueue.behavior_options||[]).map(b=><div key={b.behavior} style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",padding:"6px 0"}}><span style={{fontSize: 13,color:C.text}}>{b.description}</span><button disabled={reviewPending} onClick={()=>reviewContext({kind:"persona_behavior",behavior:b.behavior})} style={abtn(C.green,reviewPending)}>Approve</button></div>)}
+            <div style={{fontSize: 13,color:C.textSoft,margin:"12px 0 6px"}}>Active reviewed projection</div>
+            {[...(reviewQueue.approved?.facts||[]),...(reviewQueue.approved?.persona_actions||[])].map(r=><div key={r.id} style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",padding:"6px 0"}}><span style={{fontSize: 13,color:C.text,overflowWrap:"anywhere"}}>{r.key||r.behavior}</span><code style={{fontSize: 12,color:C.textDim}}>{r.review_digest?.slice(0,12)}</code><button disabled={reviewPending} onClick={()=>revokeContext(r.id)} style={abtn(C.red,reviewPending)}>Revoke</button></div>)}
           </>}
         </Panel>
       )}
 
       {/* ── Cyber Missions ── */}
       {sub==="missions"&&(
-        <div style={{display:"grid",gridTemplateColumns:"260px 1fr",gap:16}}>
-          <Panel title="Missions" icon="🎯" accent={C.accent}>
+        <div style={{display:"grid",gridTemplateColumns:fit(260),gap:16}}>
+          <Panel title="Missions" accent={C.accent}>
             <div style={{display:"flex",flexDirection:"column",gap:4,marginBottom:8}}>
               <input value={mName} onChange={e=>setMName(e.target.value)} placeholder="Mission name" style={inp}/>
               <input value={mObj} onChange={e=>setMObj(e.target.value)} placeholder="Objective" style={inp}/>
               <button disabled={busy} onClick={createM} style={abtn(C.accent,busy)}>+ Create</button>
             </div>
             <div style={{display:"flex",flexDirection:"column",gap:2,maxHeight:260,overflowY:"auto"}}>
-              {missions.length===0&&<span style={{fontSize:11,color:C.textDim}}>No missions.</span>}
+              {missions.length===0&&<span style={{fontSize: 13,color:C.textDim}}>No missions.</span>}
               {missions.map(m=>(
                 <button key={m.id} onClick={()=>loadMD(m.id)} style={{
                   padding:"7px 8px",background:selM?.id===m.id?`${C.accent}12`:"transparent",
                   border:`1px solid ${selM?.id===m.id?C.accent+"40":"transparent"}`,borderRadius:6,
-                  color:C.text,fontSize:11,cursor:"pointer",textAlign:"left",display:"flex",alignItems:"center",gap:6,width:"100%",fontFamily:FONT,
+                  color:C.text,fontSize: 13,cursor:"pointer",textAlign:"left",display:"flex",alignItems:"center",gap:6,width:"100%",fontFamily:FONT,
                 }}><PulseDot color={m.status==="open"?C.accent:m.status==="in_progress"?C.amber:C.green} size={6}/>
                   <span style={{flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{m.name}</span>
-                  <span style={{fontFamily:MONO,fontSize:9,color:C.textDim}}>{m.findings_count}F</span>
+                  <span style={{fontFamily:MONO,fontSize: 11,color:C.textDim}}>{m.findings_count}F</span>
                 </button>
               ))}
             </div>
           </Panel>
-          <Panel title={selM?selM.name:"Select a mission"} icon="📄" accent={C.accent}>
-            {!selM?<span style={{fontSize:11,color:C.textDim}}>Select or create a mission.</span>:(
+          <Panel title={selM?selM.name:"Select a mission"} accent={C.accent}>
+            {!selM?<span style={{fontSize: 13,color:C.textDim}}>Select or create a mission.</span>:(
               <div style={{display:"flex",flexDirection:"column",gap:10}}>
                 <div style={{display:"flex",alignItems:"center",gap:8}}>
                   <Badge color={selM.status==="open"?C.accent:selM.status==="in_progress"?C.amber:C.green}>{selM.status}</Badge>
-                  <span style={{fontSize:11,color:C.textSoft}}>{selM.objective}</span>
+                  <span style={{fontSize: 13,color:C.textSoft}}>{selM.objective}</span>
                 </div>
                 <div style={{borderTop:`1px solid ${C.border}`,paddingTop:8}}>
-                  <div style={{fontSize:10,color:C.textSoft,letterSpacing:0.8,textTransform:"uppercase",marginBottom:6}}>Findings ({selM.findings?.length||0})</div>
+                  <div style={{fontSize: 12,color:C.textSoft,letterSpacing:0.8,textTransform:"uppercase",marginBottom:6}}>Findings ({selM.findings?.length||0})</div>
                   {(selM.findings||[]).map(f=>(
-                    <div key={f.id} style={{display:"flex",gap:8,padding:"4px 0",fontSize:11}}>
-                      <span style={{fontFamily:MONO,fontSize:10,fontWeight:700,color:ID_SEV_CLR[f.severity],minWidth:52,textTransform:"uppercase"}}>{f.severity}</span>
+                    <div key={f.id} style={{display:"flex",gap:8,padding:"4px 0",fontSize: 13}}>
+                      <span style={{fontFamily:MONO,fontSize: 12,fontWeight:700,color:ID_SEV_CLR[f.severity],minWidth:52,textTransform:"uppercase"}}>{f.severity}</span>
                       <span style={{color:C.text}}>{f.summary}</span>
                     </div>
                   ))}
@@ -3180,7 +3247,7 @@ function IdentityTab() {
                   </div>
                 </div>
                 <div style={{borderTop:`1px solid ${C.border}`,paddingTop:8}}>
-                  <div style={{fontSize:10,color:C.textSoft,letterSpacing:0.8,textTransform:"uppercase",marginBottom:6}}>Remediation</div>
+                  <div style={{fontSize: 12,color:C.textSoft,letterSpacing:0.8,textTransform:"uppercase",marginBottom:6}}>Remediation</div>
                   <div style={{display:"flex",gap:6}}>
                     <button disabled={busy||!(selM.findings?.length)} onClick={genRem} style={abtn(C.accent,busy||!(selM.findings?.length))}>Generate Package</button>
                     <button disabled={busy} onClick={appRem} style={abtn(C.green,busy)}>Apply Latest</button>
@@ -3189,10 +3256,10 @@ function IdentityTab() {
                     let parsed;try{parsed=JSON.parse(pkg.package_json);}catch{parsed=null;}
                     return (<div key={pkg.id} style={{marginTop:8,padding:"8px 10px",background:pkg.applied?C.greenGlow:C.surface,border:`1px solid ${pkg.applied?C.green+"20":C.border}`,borderRadius:6}}>
                       <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
-                        <span style={{fontFamily:MONO,fontSize:10,color:C.textDim}}>PKG-{pkg.id}</span>
+                        <span style={{fontFamily:MONO,fontSize: 12,color:C.textDim}}>PKG-{pkg.id}</span>
                         <Badge color={pkg.applied?C.green:C.amber}>{pkg.applied?"Applied":"Pending"}</Badge>
                       </div>
-                      {parsed?.steps?.map((st,i)=>(<div key={i} style={{display:"flex",gap:6,fontSize:10,padding:"2px 0"}}>
+                      {parsed?.steps?.map((st,i)=>(<div key={i} style={{display:"flex",gap:6,fontSize: 12,padding:"2px 0"}}>
                         <span style={{fontFamily:MONO,fontWeight:700,color:ID_SEV_CLR[st.severity],minWidth:20}}>P{st.priority}</span>
                         <span style={{color:C.text,lineHeight:1.4}}>{st.action}</span>
                       </div>))}
@@ -3207,71 +3274,71 @@ function IdentityTab() {
 
       {/* ── Model Manager ── */}
       {sub==="model"&&(
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:16}}>
-          <Panel title="Provider" icon="⚙" accent={C.cyan}>
+        <div style={{display:"grid",gridTemplateColumns:fit(340),gap:16}}>
+          <Panel title="Provider" accent={C.cyan}>
             {prov?.current&&<div style={{display:"flex",flexDirection:"column",gap:4,marginBottom:10}}>
-              <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Stored selection</span><code style={{fontFamily:MONO,fontSize:11,color:C.text}}>{prov.current.provider}</code></div>
-              <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Stored model</span><code style={{fontFamily:MONO,fontSize:11,color:C.text}}>{prov.current.model||"Not selected"}</code></div>
-              {prov.routing&&<><div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Resolved route</span><code style={{fontFamily:MONO,fontSize:11,color:C.text}}>{prov.routing.resolved_provider||"Unavailable"}</code></div><div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Resolved model</span><code style={{fontFamily:MONO,fontSize:11,color:C.text}}>{prov.routing.resolved_model||"None"}</code></div><div role="status" style={{fontSize:10,color:C.textSoft}}>{prov.routing.reason}</div></>}
-              <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Ollama health</span><PulseDot color={prov.ollama_reachable?C.green:C.textDim} size={6}/></div>
-              <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>vLLM health</span><PulseDot color={prov.vllm_reachable?C.green:C.textDim} size={6}/></div>
-              {prov.available?.includes("lm_studio")&&<div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>LM Studio health</span><PulseDot color={prov.lm_studio_reachable?C.green:C.textDim} size={6}/></div>}
+              <div style={{display:"flex",justifyContent:"space-between",fontSize: 13}}><span style={{color:C.textSoft}}>Stored selection</span><code style={{fontFamily:MONO,fontSize: 13,color:C.text}}>{prov.current.provider}</code></div>
+              <div style={{display:"flex",justifyContent:"space-between",fontSize: 13}}><span style={{color:C.textSoft}}>Stored model</span><code style={{fontFamily:MONO,fontSize: 13,color:C.text}}>{prov.current.model||"Not selected"}</code></div>
+              {prov.routing&&<><div style={{display:"flex",justifyContent:"space-between",fontSize: 13}}><span style={{color:C.textSoft}}>Resolved route</span><code style={{fontFamily:MONO,fontSize: 13,color:C.text}}>{prov.routing.resolved_provider||"Unavailable"}</code></div><div style={{display:"flex",justifyContent:"space-between",fontSize: 13}}><span style={{color:C.textSoft}}>Resolved model</span><code style={{fontFamily:MONO,fontSize: 13,color:C.text}}>{prov.routing.resolved_model||"None"}</code></div><div role="status" style={{fontSize: 12,color:C.textSoft}}>{prov.routing.reason}</div></>}
+              <div style={{display:"flex",justifyContent:"space-between",fontSize: 13}}><span style={{color:C.textSoft}}>Ollama health</span><PulseDot color={prov.ollama_reachable?C.green:C.textDim} size={6}/></div>
+              <div style={{display:"flex",justifyContent:"space-between",fontSize: 13}}><span style={{color:C.textSoft}}>vLLM health</span><PulseDot color={prov.vllm_reachable?C.green:C.textDim} size={6}/></div>
+              {prov.available?.includes("lm_studio")&&<div style={{display:"flex",justifyContent:"space-between",fontSize: 13}}><span style={{color:C.textSoft}}>LM Studio health</span><PulseDot color={prov.lm_studio_reachable?C.green:C.textDim} size={6}/></div>}
             </div>}
-            {provErr&&<p role="status" style={{fontSize:11,color:C.textSoft}}>{provErr}</p>}
-            <label style={{fontSize:11,color:C.textSoft,display:"block",marginBottom:6}}>Exact installed model name<input aria-label="Exact installed model name" value={providerModel} onChange={e=>setProviderModel(e.target.value)} placeholder="Model identifier" style={{...inp,marginTop:4}} /></label>
+            {provErr&&<p role="status" style={{fontSize: 13,color:C.textSoft}}>{provErr}</p>}
+            <label style={{fontSize: 13,color:C.textSoft,display:"block",marginBottom:6}}>Exact installed model name<input aria-label="Exact installed model name" value={providerModel} onChange={e=>setProviderModel(e.target.value)} placeholder="Model identifier" style={{...inp,marginTop:4}} /></label>
             <div style={{display:"flex",gap:4,flexWrap:"wrap"}}>
               {ID_PROVIDERS.filter(p=>prov?.available?.includes(p)).map(p=><button key={p} disabled={busy||!adminKey||(ID_MODEL_PROVIDERS.has(p)&&!providerModel.trim())} onClick={()=>switchProv(p)} style={sbtn(prov?.current?.provider===p,C.cyan)}>{p.replace(/_/g," ")}</button>)}
             </div>
-            <p style={{fontSize:10,color:C.textSoft,lineHeight:1.5}}>Stored configuration and server health are not inference proof. Each conversation response identifies the engine actually used. Local providers must be reachable from the QC backend itself.</p>
+            <p style={{fontSize: 12,color:C.textSoft,lineHeight:1.5}}>Stored configuration and server health are not inference proof. Each conversation response identifies the engine actually used. Local providers must be reachable from the QC backend itself.</p>
           </Panel>
-          <Panel title="Ollama" icon="🧠" accent={C.cyan}>
+          <Panel title="Ollama" accent={C.cyan}>
             <div style={{display:"flex",gap:6,marginBottom:8}}>
               <button onClick={checkOllama} style={sbtn(false,C.cyan)}>Refresh</button>
               {oHealth&&<Badge color={oHealth.reachable?C.green:C.red}>{oHealth.reachable?"Healthy":oHealth.status}</Badge>}
             </div>
             {oModels.map(m=><div key={m.name} style={{display:"flex",justifyContent:"space-between",padding:"4px 0",borderBottom:`1px solid ${C.border}`}}>
-              <span style={{fontFamily:MONO,fontSize:11,color:C.text}}>{m.name}</span>
-              <span style={{fontFamily:MONO,fontSize:10,color:C.textDim}}>{m.size?`${(m.size/1e9).toFixed(1)}GB`:"—"}</span>
+              <span style={{fontFamily:MONO,fontSize: 13,color:C.text}}>{m.name}</span>
+              <span style={{fontFamily:MONO,fontSize: 12,color:C.textDim}}>{m.size?`${(m.size/1e9).toFixed(1)}GB`:"—"}</span>
             </div>)}
             <div style={{display:"flex",gap:6,marginTop:8}}>
               <input value={pullN} onChange={e=>setPullN(e.target.value)} placeholder="e.g. mistral:7b" style={{...inp,flex:1}}/>
               <button disabled={busy||!pullN.trim()} onClick={doPull} style={abtn(C.cyan,busy||!pullN.trim())}>Pull</button>
             </div>
-            {pullM&&<span style={{fontSize:10,fontFamily:MONO,color:C.purple,marginTop:4,display:"block"}}>{pullM}</span>}
+            {pullM&&<span style={{fontSize: 12,fontFamily:MONO,color:C.purple,marginTop:4,display:"block"}}>{pullM}</span>}
           </Panel>
         </div>
       )}
 
       {sub==="specialists"&&(
-        <Panel title="Cognitive Specialist Runtime" icon="◎" accent={C.purple}>
-          <p style={{fontSize:11,color:C.textSoft,lineHeight:1.5}}>The twelve governance principles are separate from the callable runtime roles. Only the installed backend can report its registered capabilities.</p>
+        <Panel title="Cognitive Specialist Runtime" accent={C.purple}>
+          <p style={{fontSize: 13,color:C.textSoft,lineHeight:1.5}}>The twelve governance principles are separate from the callable runtime roles. Only the installed backend can report its registered capabilities.</p>
           <button disabled={rolesPending} onClick={loadRoles} style={abtn(C.purple,rolesPending)}>{rolesPending?"Checking…":"Check runtime roles"}</button>
-          {rolesErr&&<p role="status" style={{fontSize:11,color:C.textSoft}}>{rolesErr}</p>}
-          {runtimeRoles&&<div style={{display:"grid",gap:6,marginTop:10}}>{runtimeRoles.map((role,i)=><div key={role.id||i} style={{display:"flex",flexWrap:"wrap",gap:8,alignItems:"center",padding:"8px 10px",background:C.surface,borderRadius:6,border:`1px solid ${C.border}`}}><span style={{fontSize:11,color:C.text}}>{role.name||role.id||"Role"}</span><Badge color={C.textSoft}>{role.runtime_status||role.status||"Unverified"}</Badge><span style={{fontSize:10,color:C.textSoft}}>{role.description||role.scope||""}</span></div>)}</div>}
+          {rolesErr&&<p role="status" style={{fontSize: 13,color:C.textSoft}}>{rolesErr}</p>}
+          {runtimeRoles&&<div style={{display:"grid",gap:6,marginTop:10}}>{runtimeRoles.map((role,i)=><div key={role.id||i} style={{display:"flex",flexWrap:"wrap",gap:8,alignItems:"center",padding:"8px 10px",background:C.surface,borderRadius:6,border:`1px solid ${C.border}`}}><span style={{fontSize: 13,color:C.text}}>{role.name||role.id||"Role"}</span><Badge color={C.textSoft}>{role.runtime_status||role.status||"Unverified"}</Badge><span style={{fontSize: 12,color:C.textSoft}}>{role.description||role.scope||""}</span></div>)}</div>}
         </Panel>
       )}
 
       {/* ── Learning Dock ── */}
       {sub==="learning"&&(
-        <Panel title="Learning Dock — Biomimetic Cycle" icon="🧬" accent={C.magenta} glow>
+        <Panel title="Learning Dock — Biomimetic Cycle" accent={C.magenta} glow>
           <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:12}}>
             <button disabled={busy||cycleState.blocked||!!cycleState.pendingSince} onClick={doLearn} style={abtn(C.magenta,busy||cycleState.blocked||!!cycleState.pendingSince)}>{busy?"Working…":"Run Proposal Cycle"}</button>
-            <span style={{fontSize:10,color:C.textDim}}>Sense → Interpret → Propose (metadata, not neural training)</span>
+            <span style={{fontSize: 12,color:C.textDim}}>Sense → Interpret → Propose (metadata, not neural training)</span>
           </div>
-          {cycleState.pendingSince&&<p style={{fontSize:11,color:C.textSoft}} role="status">A local attempt began at <code>{cycleState.pendingSince}</code>. This is not a backend receipt. This tab holds further submissions. Have an authorized administrator independently reconcile this outcome before initiating a new manual cycle in a separately verified session. Exact request-status verification is unavailable here.</p>}
-          {cycleState.blocked&&<p role="status" style={{fontSize:11,color:C.textSoft}}>Safe request storage unavailable. No proposal cycle can be submitted here.</p>}
-          {cycleMessage&&<p role="status" style={{fontSize:11,color:C.textSoft}}>{cycleMessage}</p>}
+          {cycleState.pendingSince&&<p style={{fontSize: 13,color:C.textSoft}} role="status">A local attempt began at <code>{cycleState.pendingSince}</code>. This is not a backend receipt. This tab holds further submissions. Have an authorized administrator independently reconcile this outcome before initiating a new manual cycle in a separately verified session. Exact request-status verification is unavailable here.</p>}
+          {cycleState.blocked&&<p role="status" style={{fontSize: 13,color:C.textSoft}}>Safe request storage unavailable. No proposal cycle can be submitted here.</p>}
+          {cycleMessage&&<p role="status" style={{fontSize: 13,color:C.textSoft}}>{cycleMessage}</p>}
           {lr&&(
             <div style={{display:"flex",flexDirection:"column",gap:8}}>
-              <div style={{display:"flex",justifyContent:"space-between",fontSize:11}}><span style={{color:C.textSoft}}>Run</span><code style={{fontFamily:MONO,fontSize:11,color:C.text}}>{lr.run_at}</code></div>
-              <div style={{fontSize:10,color:C.textSoft,letterSpacing:0.8,textTransform:"uppercase",marginTop:4}}>Sensed</div>
+              <div style={{display:"flex",justifyContent:"space-between",fontSize: 13}}><span style={{color:C.textSoft}}>Run</span><code style={{fontFamily:MONO,fontSize: 13,color:C.text}}>{lr.run_at}</code></div>
+              <div style={{fontSize: 12,color:C.textSoft,letterSpacing:0.8,textTransform:"uppercase",marginTop:4}}>Sensed</div>
               <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                 <Stat label="Turns" value={lr.sensed?.conversation_turns??0} color={C.text} small/>
                 <Stat label="Market" value={lr.sensed?.market_snapshots??0} color={C.amber} small/>
                 <Stat label="Forecast" value={lr.sensed?.forecast_runs??0} color={C.accentBright} small/>
                 <Stat label="Events" value={lr.sensed?.audit_events??0} color={C.cyan} small/>
               </div>
-              <div style={{fontSize:10,color:C.textSoft,letterSpacing:0.8,textTransform:"uppercase",marginTop:4}}>Generated</div>
+              <div style={{fontSize: 12,color:C.textSoft,letterSpacing:0.8,textTransform:"uppercase",marginTop:4}}>Generated</div>
               <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                 <Stat label="Proposals" value={lr.generated?.proposals??0} color={C.accentBright} small/>
                 <Stat label="Reflect" value={lr.generated?.reflections??0} color={C.purple} small/>
@@ -3280,7 +3347,7 @@ function IdentityTab() {
               </div>
             </div>
           )}
-          {!lr&&!err&&!cycleMessage&&!cycleState.pendingSince&&!cycleState.blocked&&<span style={{fontSize:11,color:C.textDim}}>Trigger a reviewed proposal cycle. This does not train or promote a model.</span>}
+          {!lr&&!err&&!cycleMessage&&!cycleState.pendingSince&&!cycleState.blocked&&<span style={{fontSize: 13,color:C.textDim}}>Trigger a reviewed proposal cycle. This does not train or promote a model.</span>}
         </Panel>
       )}
     </div>
@@ -3292,8 +3359,8 @@ function DevOpsTab() {
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      <Panel title="One-Click Operations" icon="⚡" accent={C.accent}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
+      <Panel title="One-Click Operations" accent={C.accent}>
+        <div style={{ display: "grid", gridTemplateColumns: fit(220), gap: 10 }}>
           {DEVOPS_WORKFLOWS.map(w => (
             <button
               key={w.id}
@@ -3306,10 +3373,10 @@ function DevOpsTab() {
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                <span style={{ fontSize: 18 }}>{w.icon}</span>
+                
                 <span style={{ fontSize: 13, fontWeight: 600, color: C.text }}>{w.label}</span>
               </div>
-              <div style={{ fontSize: 10, color: C.textSoft, lineHeight: 1.4 }}>{w.desc}</div>
+              <div style={{ fontSize: 12, color: C.textSoft, lineHeight: 1.4 }}>{w.desc}</div>
             </button>
           ))}
         </div>
@@ -3317,17 +3384,17 @@ function DevOpsTab() {
 
       {selected && (
         <Panel title={`Configure: ${DEVOPS_WORKFLOWS.find(w => w.id === selected)?.label}`} icon="⚙" accent={DEVOPS_WORKFLOWS.find(w => w.id === selected)?.color}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: fit(340), gap: 12 }}>
             <div>
-              <label style={{ fontSize: 10, color: C.textSoft, display: "block", marginBottom: 4 }}>Target Environment</label>
-              <select style={{ width: "100%", padding: "8px 10px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 11 }}>
+              <label style={{ fontSize: 12, color: C.textSoft, display: "block", marginBottom: 4 }}>Target Environment</label>
+              <select style={{ width: "100%", padding: "8px 10px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 13 }}>
                 <option>staging</option>
                 <option>production</option>
               </select>
             </div>
             <div>
-              <label style={{ fontSize: 10, color: C.textSoft, display: "block", marginBottom: 4 }}>Branch</label>
-              <input defaultValue="main" style={{ width: "100%", padding: "8px 10px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 11, boxSizing: "border-box" }} />
+              <label style={{ fontSize: 12, color: C.textSoft, display: "block", marginBottom: 4 }}>Branch</label>
+              <input defaultValue="main" style={{ width: "100%", padding: "8px 10px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 13, boxSizing: "border-box" }} />
             </div>
           </div>
           <div style={{ marginTop: 12, display: "flex", gap: 8, alignItems: "center" }}>
@@ -3335,24 +3402,24 @@ function DevOpsTab() {
               href={`https://github.com/HeruAhmose/QueenCalifia-CyberAI/actions/workflows/${DEVOPS_WORKFLOWS.find(w => w.id === selected)?.workflowFile}`}
               target="_blank"
               rel="noopener noreferrer"
-              style={{ padding: "8px 20px", background: C.accent, color: "#fff", borderRadius: 6, fontSize: 12, fontWeight: 600, textDecoration: "none", display: "inline-block" }}
+              style={{ padding: "8px 20px", background: C.accent, color: "#fff", borderRadius: 6, fontSize: 14, fontWeight: 600, textDecoration: "none", display: "inline-block" }}
             >
               Open in GitHub Actions ↗
               <span className="sr-only"> (opens in new tab)</span>
             </a>
-            <button onClick={() => setSelected(null)} style={{ padding: "8px 16px", background: "transparent", color: C.textSoft, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, cursor: "pointer" }}>
+            <button onClick={() => setSelected(null)} style={{ padding: "8px 16px", background: "transparent", color: C.textSoft, border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 14, cursor: "pointer" }}>
               Cancel
             </button>
           </div>
-          <p style={{ marginTop: 10, fontSize: 10, color: C.textDim, lineHeight: 1.5 }}>
+          <p style={{ marginTop: 10, fontSize: 12, color: C.textDim, lineHeight: 1.5 }}>
             This dashboard doesn't trigger workflow runs directly. "Open in GitHub Actions" takes you to the real workflow_dispatch page, where you can run it with your own credentials.
           </p>
         </Panel>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-        <Panel title="CI/CD Workflows" icon="🔄" accent={C.green} headerRight={
-          <span style={{ fontSize: 9, color: C.textDim, fontFamily: MONO }}>links to real runs, not live status</span>
+      <div style={{ display: "grid", gridTemplateColumns: fit(340), gap: 16 }}>
+        <Panel title="CI/CD Workflows" accent={C.green} headerRight={
+          <span style={{ fontSize: 11, color: C.textDim, fontFamily: MONO }}>links to real runs, not live status</span>
         }>
           {["ci.yml", "deploy-vm.yml", "promote-production.yml", "release-helm.yml", "bootstrap-k8s.yml", "protect-branches.yml", "deps-refresh.yml", "weekly-platform-upgrades.yml"].map(wf => (
             <a
@@ -3362,24 +3429,24 @@ function DevOpsTab() {
               rel="noopener noreferrer"
               style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 0", borderBottom: `1px solid ${C.border}`, textDecoration: "none" }}
             >
-              <span style={{ fontSize: 11, fontFamily: MONO, color: C.text }}>{wf}</span>
-              <span style={{ fontSize: 10, color: C.textDim }}>
+              <span style={{ fontSize: 13, fontFamily: MONO, color: C.text }}>{wf}</span>
+              <span style={{ fontSize: 12, color: C.textDim }}>
                 view runs ↗<span className="sr-only"> (opens in new tab)</span>
               </span>
             </a>
           ))}
         </Panel>
 
-        <Panel title="Infrastructure" icon="🏗" accent={C.cyan} headerRight={
-          <span style={{ fontSize: 9, color: C.textDim, fontFamily: MONO }}>provisioned, not live-checked</span>
+        <Panel title="Infrastructure" accent={C.cyan} headerRight={
+          <span style={{ fontSize: 11, color: C.textDim, fontFamily: MONO }}>provisioned, not live-checked</span>
         }>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: fit(150), gap: 8 }}>
             {[
               "K8s Cluster", "ArgoCD", "Cert-Manager", "Ingress",
               "Redis", "Prometheus", "Grafana", "OTEL Collector",
             ].map(label => (
               <div key={label} style={{ padding: "6px 8px", background: C.surface, borderRadius: 4 }}>
-                <span style={{ fontSize: 10, color: C.textSoft }}>{label}</span>
+                <span style={{ fontSize: 12, color: C.textSoft }}>{label}</span>
               </div>
             ))}
           </div>
@@ -3394,14 +3461,16 @@ function DevOpsTab() {
 // ─── GUIDED WIZARD (3-step: target → scan → export) ─────────────────────────
 
 function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
+  const savedKey = loadStoredDashboardAuth().apiKey;
   const [step, setStep] = useState(1); // 1=target, 2=scanning, 3=results
-  const [target, setTarget] = useState("192.168.1.0/24");
+  const [target, setTarget] = useState("127.0.0.1");
   const [scanType, setScanType] = useState("full");
   const [apiKey, setApiKey] = useState("");
   const [scriptFmt, setScriptFmt] = useState("bash");
   const [ack, setAck] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const targetRef = useRef(null);
+  const [elapsed, setElapsed] = useState(0);
   const [result, setResult] = useState(null);
   const [remediationPlan, setRemediationPlan] = useState(null);
   const [error, setError] = useState("");
@@ -3422,26 +3491,25 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
   }, [onAvatarStateChange, scanning, step, result]);
 
   const presets = [
-    { label: "Home Network", value: "192.168.1.0/24", desc: "Most home routers" },
-    { label: "Office Range", value: "10.0.0.0/24", desc: "Common enterprise" },
-    { label: "This Machine", value: "127.0.0.1", desc: "Localhost only" },
-    { label: "Custom", value: "", desc: "Enter your target" },
+    { label: scansThisComputer() ? "This computer" : "Her own server", value: "127.0.0.1" },
+    { label: "Home network", value: "192.168.1.0/24" },
+    { label: "Office range", value: "10.0.0.0/24" },
+    { label: "Custom", value: "" },
   ];
 
   const runScan = async () => {
     if (!ack) { setError("You must confirm you are authorized to scan this target."); return; }
-    setScanning(true); setError(""); setStep(2); setProgress(0);
+    setScanning(true); setError(""); setStep(2); setElapsed(0);
     setRemediationPlan(null);
     onSound?.("scan_start");
 
-    // Simulate progress while waiting for API
-    const progressInterval = setInterval(() => {
-      setProgress(p => Math.min(p + Math.random() * 8, 92));
-    }, 600);
+    const startedAt = Date.now();
+    const progressInterval = setInterval(() => setElapsed(Math.round((Date.now() - startedAt) / 1000)), 1000);
 
     try {
       const headers = { "Content-Type": "application/json" };
-      if (apiKey.trim()) headers["X-QC-API-Key"] = apiKey.trim();
+      const key = apiKey.trim() || savedKey;
+      if (key) headers["X-QC-API-Key"] = key;
 
       const res = await qcFetchWithRetry(`${QC_API}/api/v1/one-click/scan-and-fix`, {
         method: "POST",
@@ -3460,7 +3528,6 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
       }
       if (!res.ok) throw new Error(data?.error || data?.message || `HTTP ${res.status}`);
       clearInterval(progressInterval);
-      setProgress(100);
       setResult(data);
       const workflowPlan = normalizeRemediationPlan(data?.phases?.remediation || null, data?.target || target);
       if (workflowPlan?.priority_actions?.length) {
@@ -3605,7 +3672,7 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
   });
 
   return (
-    <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: FONT, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 24 }}>
+    <div className="qc-dash" style={{ position: "relative", minHeight: "100vh", background: C.bg, color: C.text, fontFamily: FONT, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 24 }}>
       <style>{`
         @keyframes qcPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
         @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
@@ -3616,15 +3683,14 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
       <button onClick={onExit} style={{
         position: "absolute", top: 16, left: 16, padding: "8px 16px",
         background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6,
-        color: C.textDim, fontSize: 12, cursor: "pointer", fontFamily: FONT,
+        color: C.textDim, fontSize: 14, cursor: "pointer", fontFamily: FONT,
       }}>← Dashboard</button>
 
       <div style={{ width: "100%", maxWidth: 640 }}>
         {/* Logo */}
         <div style={{ textAlign: "center", marginBottom: 32 }}>
-          <div style={{ fontSize: 40, marginBottom: 8 }}>🛡</div>
           <div style={{ fontSize: 20, fontWeight: 700 }}>QUEEN CALIFIA <span style={{ color: C.accent }}>QUICK SCAN</span></div>
-          <div style={{ fontSize: 12, color: C.textDim, marginTop: 4 }}>Scan your network in 3 easy steps</div>
+          <div style={{ fontSize: 14, color: C.textDim, marginTop: 4 }}>Pick a target, scan, then review what she found.</div>
         </div>
 
         {/* Progress steps */}
@@ -3636,9 +3702,9 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
           <div style={stepStyle(3)}>3</div>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 32, marginTop: -32, padding: "0 20px" }}>
-          <span style={{ fontSize: 10, color: step >= 1 ? C.text : C.textDim, fontWeight: 600, width: 80, textAlign: "center" }}>Pick Target</span>
-          <span style={{ fontSize: 10, color: step >= 2 ? C.text : C.textDim, fontWeight: 600, width: 80, textAlign: "center" }}>Scan</span>
-          <span style={{ fontSize: 10, color: step >= 3 ? C.text : C.textDim, fontWeight: 600, width: 80, textAlign: "center" }}>Results</span>
+          <span style={{ fontSize: 12, color: step >= 1 ? C.text : C.textDim, fontWeight: 600, width: 80, textAlign: "center" }}>Pick Target</span>
+          <span style={{ fontSize: 12, color: step >= 2 ? C.text : C.textDim, fontWeight: 600, width: 80, textAlign: "center" }}>Scan</span>
+          <span style={{ fontSize: 12, color: step >= 3 ? C.text : C.textDim, fontWeight: 600, width: 80, textAlign: "center" }}>Results</span>
         </div>
 
         {/* Step 1: Pick Target */}
@@ -3646,80 +3712,78 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
           <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 12, padding: 24 }}>
             <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 16 }}>Step 1: Choose Your Target</div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 16 }}>
+            <div style={{ display: "grid", gridTemplateColumns: fit(150), gap: 8, marginBottom: 16 }}>
               {presets.map(p => (
-                <button key={p.label} onClick={() => { if (p.value) setTarget(p.value); }}
+                <button key={p.label} aria-pressed={p.value ? target === p.value : !presets.some(q => q.value && q.value === target)}
+                  onClick={() => { setTarget(p.value); if (!p.value) targetRef.current?.focus(); }}
                   style={{
                     padding: "12px 14px", background: target === p.value ? `${C.accent}15` : C.surface,
                     border: `1px solid ${target === p.value ? C.accent : C.border}`, borderRadius: 8,
                     cursor: "pointer", textAlign: "left", fontFamily: FONT,
                   }}>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: C.text }}>{p.label}</div>
-                  <div style={{ fontSize: 10, color: C.textDim, fontFamily: MONO, marginTop: 2 }}>{p.value || "you type it"}</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{p.label}</div>
+                  <div style={{ fontSize: 12, color: C.textDim, fontFamily: MONO, marginTop: 2 }}>{p.value || "you type it"}</div>
                 </button>
               ))}
             </div>
 
             <div style={{ marginBottom: 12 }}>
-              <label style={{ fontSize: 11, fontWeight: 600, color: C.textDim, marginBottom: 4, display: "block" }}>Target (IP, CIDR, or hostname)</label>
-              <input type="text" value={target} onChange={e => setTarget(e.target.value)}
+              <label style={{ fontSize: 13, fontWeight: 600, color: C.textDim, marginBottom: 4, display: "block" }}>Target (IP, CIDR, or hostname)</label>
+              <input ref={targetRef} aria-label="Target" type="text" value={target} onChange={e => setTarget(e.target.value)}
                 style={{ width: "100%", padding: "10px 12px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 13, outline: "none" }}
                 placeholder="e.g. 192.168.1.0/24" />
             </div>
 
             <div style={{ marginBottom: 12 }}>
-              <label style={{ fontSize: 11, fontWeight: 600, color: C.textDim, marginBottom: 4, display: "block" }}>Scan Mode</label>
+              <label style={{ fontSize: 13, fontWeight: 600, color: C.textDim, marginBottom: 4, display: "block" }}>Scan Mode</label>
               <div style={{ display: "flex", gap: 8 }}>
                 {["quick", "full", "stealth"].map(m => (
                   <button key={m} onClick={() => setScanType(m)} style={{
                     flex: 1, padding: "8px", background: scanType === m ? `${C.accent}15` : C.surface,
                     border: `1px solid ${scanType === m ? C.accent : C.border}`, borderRadius: 6,
-                    fontSize: 11, fontWeight: 600, cursor: "pointer", color: scanType === m ? C.accent : C.textDim, fontFamily: FONT,
-                  }}>{m === "quick" ? "⚡ Quick" : m === "full" ? "🔍 Full" : "🥷 Stealth"}</button>
+                    fontSize: 13, fontWeight: 600, cursor: "pointer", color: scanType === m ? C.accent : C.textDim, fontFamily: FONT,
+                  }}>{m === "quick" ? "Quick" : m === "full" ? "Full" : "Stealth"}</button>
                 ))}
               </div>
             </div>
 
-            <div style={{ marginBottom: 12 }}>
-              <label style={{ fontSize: 11, fontWeight: 600, color: C.textDim, marginBottom: 4, display: "block" }}>API Key (optional if running locally)</label>
+            {!savedKey && <div style={{ marginBottom: 12 }}>
+              <label style={{ fontSize: 13, fontWeight: 600, color: C.textDim, marginBottom: 4, display: "block" }}>API Key (optional if running locally)</label>
               <input type="password" value={apiKey} onChange={e => setApiKey(e.target.value)}
-                style={{ width: "100%", padding: "10px 12px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 12, outline: "none" }}
+                style={{ width: "100%", padding: "10px 12px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 14, outline: "none" }}
                 placeholder="Leave blank for local development" />
-            </div>
+            </div>}
 
             {/* Authorization checkbox */}
             <div style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: 12, background: `${C.amber}08`, border: `1px solid ${C.amber}30`, borderRadius: 8, marginBottom: 16 }}>
               <input type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} style={{ marginTop: 2, accentColor: C.accent }} />
               <div>
-                <div style={{ fontSize: 12, fontWeight: 600, color: C.amber }}>⚠ Authorization Required</div>
-                <div style={{ fontSize: 11, color: C.textDim, marginTop: 2 }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: C.amber }}>Authorization required</div>
+                <div style={{ fontSize: 13, color: C.textDim, marginTop: 2 }}>
                   I confirm I am authorized to scan this target. Unauthorized scanning is illegal. This tool is for white-hat, contracted security assessments only.
                 </div>
               </div>
             </div>
 
-            {error && <div style={{ padding: 10, background: `${C.red}10`, border: `1px solid ${C.red}30`, borderRadius: 6, fontSize: 11, color: C.red, marginBottom: 12 }}>{error}</div>}
+            {error && <div style={{ padding: 10, background: `${C.red}10`, border: `1px solid ${C.red}30`, borderRadius: 6, fontSize: 13, color: C.red, marginBottom: 12 }}>{error}</div>}
 
             <button onClick={runScan} disabled={!target || !ack} style={{
               width: "100%", padding: "14px", background: !target || !ack ? C.surface : `linear-gradient(135deg, ${C.accent}, ${C.purple})`,
               border: "none", borderRadius: 8, color: "#fff", fontSize: 14, fontWeight: 700,
               cursor: !target || !ack ? "not-allowed" : "pointer", fontFamily: FONT, opacity: !target || !ack ? 0.5 : 1,
-            }}>🚀 Start Scan</button>
+            }}>Start scan</button>
           </div>
         )}
 
         {/* Step 2: Scanning */}
         {step === 2 && (
           <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 12, padding: 32, textAlign: "center" }}>
-            <div style={{ fontSize: 48, marginBottom: 16, animation: "qcPulse 2s ease-in-out infinite" }}>🔍</div>
-            <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>Scanning {target}</div>
-            <div style={{ fontSize: 12, color: C.textDim, marginBottom: 24 }}>
+                        <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>Scanning {target}</div>
+            <div style={{ fontSize: 14, color: C.textDim, marginBottom: 24 }}>
               Queen Califia is scanning → learning → predicting → planning fixes → evolving
             </div>
-            <div style={{ width: "100%", height: 8, background: C.surface, borderRadius: 4, overflow: "hidden", marginBottom: 8 }}>
-              <div style={{ height: "100%", width: `${progress}%`, background: `linear-gradient(90deg, ${C.accent}, ${C.purple})`, borderRadius: 4, transition: "width 0.5s ease" }} />
-            </div>
-            <div style={{ fontSize: 11, fontFamily: MONO, color: C.textDim }}>{progress.toFixed(0)}%</div>
+            <div className="qc-working" role="progressbar" aria-label="Scan in progress" />
+            <div role="timer" style={{ fontSize: 13, color: C.textDim }}>{elapsed} seconds so far</div>
           </div>
         )}
 
@@ -3727,16 +3791,16 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
         {step === 3 && result && (
           <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 12, padding: 24 }}>
             <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
-              ✅ Scan Complete
+              Scan Complete
               <span style={{
-                padding: "4px 10px", borderRadius: 4, fontSize: 11, fontWeight: 700,
+                padding: "4px 10px", borderRadius: 4, fontSize: 13, fontWeight: 700,
                 background: result.risk_level === "CRITICAL" ? `${C.red}20` : result.risk_level === "HIGH" ? `${C.amber}20` : `${C.green}20`,
                 color: result.risk_level === "CRITICAL" ? C.red : result.risk_level === "HIGH" ? C.amber : C.green,
               }}>{result.risk_level}</span>
             </div>
 
             {/* Summary cards */}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 16 }}>
+            <div style={{ display: "grid", gridTemplateColumns: fit(110), gap: 8, marginBottom: 16 }}>
               {[
                 { label: "Hosts Found", value: result.phases?.scan?.hosts_alive || 0, color: C.cyan },
                 { label: "Findings", value: result.phases?.scan?.total_findings || 0, color: result.phases?.scan?.critical > 0 ? C.red : C.amber },
@@ -3744,7 +3808,7 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
               ].map(c => (
                 <div key={c.label} style={{ padding: 12, background: C.surface, borderRadius: 8, textAlign: "center" }}>
                   <div style={{ fontSize: 24, fontWeight: 800, color: c.color, fontFamily: MONO }}>{c.value}</div>
-                  <div style={{ fontSize: 10, color: C.textDim, marginTop: 2 }}>{c.label}</div>
+                  <div style={{ fontSize: 12, color: C.textDim, marginTop: 2 }}>{c.label}</div>
                 </div>
               ))}
             </div>
@@ -3759,8 +3823,8 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
 
             {/* Intelligence gained */}
             <div style={{ padding: 12, background: C.surface, borderRadius: 8, marginBottom: 16 }}>
-              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8 }}>🧠 Intelligence Gained</div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, fontSize: 11, color: C.textDim }}>
+              <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Intelligence Gained</div>
+              <div style={{ display: "grid", gridTemplateColumns: fit(150), gap: 4, fontSize: 13, color: C.textDim }}>
                 <span>Baselines learned: {result.phases?.learning?.new_baselines || 0}</span>
                 <span>Patterns recognized: {result.phases?.learning?.new_patterns || 0}</span>
                 <span>Rules evolved: {result.phases?.evolution?.new_detection_rules || 0}</span>
@@ -3768,14 +3832,14 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
               </div>
             </div>
 
-            <div style={{ fontSize: 12, fontWeight: 600, color: C.accent, marginBottom: 16 }}>
-              💡 {result.recommendation}
+            <div style={{ fontSize: 14, fontWeight: 600, color: C.accent, marginBottom: 16 }}>
+              {result.recommendation}
             </div>
 
             <div style={{ padding: 12, background: C.surface, borderRadius: 8, marginBottom: 16 }}>
-              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8 }}>🛠 Remediation Plan</div>
+              <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Remediation Plan</div>
               {!remediationPlan?.priority_actions?.length ? (
-                <div style={{ fontSize: 11, color: C.textDim }}>
+                <div style={{ fontSize: 13, color: C.textDim }}>
                   No detailed remediation plan is loaded yet for this workflow.
                 </div>
               ) : (
@@ -3790,7 +3854,7 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
                     <select
                       value={scriptFmt}
                       onChange={(e) => setScriptFmt(e.target.value)}
-                      style={{ padding: "8px 12px", background: C.panel, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 12 }}
+                      style={{ padding: "8px 12px", background: C.panel, border: `1px solid ${C.border}`, borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 14 }}
                     >
                       <option value="bash">Bash</option>
                       <option value="powershell">PowerShell</option>
@@ -3811,7 +3875,7 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
                       setTimeout(() => URL.revokeObjectURL(url), 500);
                     }} style={{
                       padding: "8px 16px", background: C.green, color: "#fff", border: "none",
-                      borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: FONT,
+                      borderRadius: 6, fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: FONT,
                     }}>
                       Export Remediation Script
                     </button>
@@ -3820,7 +3884,7 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
                     {remediationPlan.priority_actions.slice(0, 6).map((a) => (
                       <div key={a.vuln_id || a.action_id} style={{ padding: "8px 10px", background: C.panel, borderRadius: 6 }}>
                         <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
-                          <div style={{ fontSize: 11, color: C.text }}>
+                          <div style={{ fontSize: 13, color: C.text }}>
                             <span style={{ color: C.textDim, fontFamily: MONO }}>P{a.priority}</span>{" "}
                             {a.title}
                           </div>
@@ -3829,12 +3893,12 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
                           </Badge>
                         </div>
                         {!!a.affected_asset && (
-                          <div style={{ marginTop: 4, fontSize: 10, color: C.textDim }}>
+                          <div style={{ marginTop: 4, fontSize: 12, color: C.textDim }}>
                             Asset: <span style={{ fontFamily: MONO }}>{a.affected_asset}</span>
                           </div>
                         )}
                         {!!a.remediation && (
-                          <div style={{ marginTop: 4, fontSize: 10, color: C.textDim }}>
+                          <div style={{ marginTop: 4, fontSize: 12, color: C.textDim }}>
                             Fix: {a.remediation}
                           </div>
                         )}
@@ -3849,16 +3913,16 @@ function GuidedWizard({ onExit, onAvatarStateChange, onSound }) {
             <div style={{ display: "flex", gap: 8 }}>
               <button onClick={() => exportReport("md")} style={{
                 flex: 1, padding: "12px", background: `${C.green}15`, border: `1px solid ${C.green}50`, borderRadius: 8,
-                color: C.green, fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: FONT,
-              }}>📄 Export Report</button>
+                color: C.green, fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: FONT,
+              }}>Export Report</button>
               <button onClick={() => exportReport("json")} style={{
                 flex: 1, padding: "12px", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8,
-                color: C.textDim, fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: FONT,
+                color: C.textDim, fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: FONT,
               }}>{ "{}"} Export JSON</button>
               <button onClick={() => { setStep(1); setResult(null); setAck(false); }} style={{
                 flex: 1, padding: "12px", background: `${C.purple}15`, border: `1px solid ${C.purple}50`, borderRadius: 8,
-                color: C.purple, fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: FONT,
-              }}>🔄 Scan Again</button>
+                color: C.purple, fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: FONT,
+              }}>Scan Again</button>
             </div>
           </div>
         )}
@@ -3896,6 +3960,8 @@ export default function QueenCalifiaCommandDashboard() {
   });
   const { enabled, toggle, play } = useSound();
   const prevTabRef = useRef("overview");
+  const pausedUntilRef = useRef(0);
+  const evidenceAtRef = useRef(0);
 
   const toggleExpert = () => {
     const next = !expertMode;
@@ -3903,13 +3969,18 @@ export default function QueenCalifiaCommandDashboard() {
     play(next ? "prediction_reveal" : "button_click");
     try { window.sessionStorage?.setItem?.("qc_expert", next ? "1" : "0"); } catch {}
     // If leaving expert mode, switch to a basic tab
-    if (!next && ["predictor","telemetry","mesh","qc","research","identity","devops"].includes(activeTab)) setActiveTab("overview");
+    if (!next && ["predictor","telemetry","mesh","research","identity","devops"].includes(activeTab)) setActiveTab("overview");
   };
 
   // Refresh data every 15s
   useEffect(() => {
-    const interval = setInterval(() => setTick(t => t + 1), 15000);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => {
+      // Hidden tabs do not poll, and a rate-limited dashboard waits out its minute.
+      if (!document.hidden && Date.now() >= pausedUntilRef.current) setTick(t => t + 1);
+    }, 15000);
+    const onShow = () => { if (!document.hidden && Date.now() >= pausedUntilRef.current) setTick(t => t + 1); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => { clearInterval(interval); document.removeEventListener("visibilitychange", onShow); };
   }, []);
 
   useEffect(() => {
@@ -3928,13 +3999,17 @@ export default function QueenCalifiaCommandDashboard() {
     iocs: [],
   }));
   const [liveDataErrors, setLiveDataErrors] = useState([]);
+  const [connection, setConnection] = useState("checking");
   const [overviewEvidence, setOverviewEvidence] = useState(() => unknownOverviewEvidence());
   const overviewRequestRef = useRef(0);
 
   const loadLiveData = useCallback(async () => {
     const requestId = ++overviewRequestRef.current;
     const requestedAuth = loadStoredDashboardAuth();
-    setOverviewEvidence(unknownOverviewEvidence());
+    if (!requestedAuth.apiKey) setConnection("signed_out");
+    // Keep the last valid view while a refresh runs, so open work is not wiped every 15 seconds.
+    // It is withdrawn before it reaches the 60-second limit for current data.
+    if (Date.now() - evidenceAtRef.current > 40000) setOverviewEvidence(unknownOverviewEvidence());
     const results = await Promise.allSettled([
       qcGet("/api/mesh/status"),
       qcGet("/api/v1/predictor/predictions"),
@@ -3982,6 +4057,10 @@ export default function QueenCalifiaCommandDashboard() {
       telemetryStatusResponse: telemetryStatusRes,
     });
 
+    const state = overviewConnection({ authorized: Boolean(requestedAuth.apiKey), results, evidence, meshResponse: meshRes });
+    pausedUntilRef.current = state === "limited" ? Date.now() + 60000 : 0;
+    evidenceAtRef.current = evidence.available ? Date.now() : 0;
+
     // Malformed successful HTTP bodies are not a valid evaluation. Keep the dashboard usable
     // and retain only the scoped positive incident count in the headline when available.
     try {
@@ -4002,6 +4081,7 @@ export default function QueenCalifiaCommandDashboard() {
       iocs: Array.isArray(iocsRes?.data) ? iocsRes.data : [],
       });
       setOverviewEvidence(evidence);
+      setConnection(state);
       setLiveDataErrors(errors);
     } catch {
       setLiveData({
@@ -4013,7 +4093,9 @@ export default function QueenCalifiaCommandDashboard() {
         telemetry: EMPTY_TELEMETRY,
         iocs: [],
       });
+      evidenceAtRef.current = 0;
       setOverviewEvidence(unknownOverviewEvidence(evidence.criticalCount));
+      setConnection("incomplete");
       setLiveDataErrors([...errors, "Backend returned incomplete or malformed data."]);
     }
   }, []);
@@ -4048,7 +4130,7 @@ export default function QueenCalifiaCommandDashboard() {
   };
   const avatarHeaderState = avatarHeaderMeta[qcAvatarState] || avatarHeaderMeta.idle;
 
-  const BASIC_TABS = ["overview", "vulns", "incidents"];
+  const BASIC_TABS = ["overview", "qc", "incidents", "vulns"];
   const visibleNav = expertMode ? NAV_ITEMS : NAV_ITEMS.filter(n => BASIC_TABS.includes(n.id));
 
   useEffect(() => {
@@ -4073,6 +4155,7 @@ export default function QueenCalifiaCommandDashboard() {
   const saveAuth = useCallback(async () => {
     ++overviewRequestRef.current;
     setOverviewEvidence(unknownOverviewEvidence());
+    setConnection("checking"); // The last key's status says nothing about this one.
     conversationRef.current.close();
     saveStoredDashboardAuth(authForm);
     rotateConversation();
@@ -4098,13 +4181,32 @@ export default function QueenCalifiaCommandDashboard() {
     if (!authConfigured) setShowAuthPanel(true);
   }, [authConfigured]);
 
-  const authPrompt = !authConfigured
-    ? "Credentials have not been entered. Backend availability is not verified; keys alone cannot restore an unavailable connection."
-    : liveDataErrors.length > 0
-      ? "Live backend requests are failing or partially degraded. Review auth and backend health below."
-      : !backendReady
-        ? "Awaiting complete and meaningful current authenticated observations."
-        : "Live backend observations available.";
+  const shownConnection = !authConfigured ? "signed_out" : backendReady ? "ready" : connection === "ready" ? "checking" : connection;
+  const status = {
+    signed_out: { pill: "CONNECT BACKEND", tone: C.amber, title: "Connect to Queen Califia", note: "Enter your key to load live data. A key alone can't bring back a connection that is down." },
+    checking: { pill: "CHECKING", tone: C.textDim, title: "Checking her connection", note: "Loading current data." },
+    ready: { pill: "OBSERVATIONS READY", tone: C.green, title: "Live data", note: "Current observations are loaded." },
+    no_events: { pill: "CONNECTED", tone: C.accentBright, title: "Connected", note: "She is running and has not received any security events yet." },
+    limited: { pill: "PAUSED", tone: C.amber, title: "Paused for a minute", note: "Too many requests were sent. Updates start again on their own." },
+    refused: { pill: "KEY REFUSED", tone: C.red, title: "That key was refused", note: "Enter a current key for this server." },
+    unreachable: { pill: "NOT REACHABLE", tone: C.red, title: "Can't reach Queen Califia", note: "Check that she is running, then wait a few seconds." },
+    incomplete: { pill: "DATA INCOMPLETE", tone: C.amber, title: "Some data is missing", note: "Panels without current data are marked as not evaluated." },
+  }[shownConnection];
+  const observed = backendReady || shownConnection === "no_events";
+  const activeItem = NAV_ITEMS.find((item) => item.id === activeTab) || NAV_ITEMS[0];
+  const selectTab = (id) => {
+    setActiveTab(id);
+    requestAnimationFrame(() => document.getElementById(`tab-${id}`)?.scrollIntoView({ block: "nearest", inline: "center" }));
+  };
+  const onTabKey = (event) => {
+    const at = visibleNav.findIndex((item) => item.id === activeTab);
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: visibleNav.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const item = visibleNav[(to + visibleNav.length) % visibleNav.length];
+    selectTab(item.id);
+    document.getElementById(`tab-${item.id}`)?.focus();
+  };
 
   const renderActiveTab = () => {
     const livePanelNames = {
@@ -4113,36 +4215,36 @@ export default function QueenCalifiaCommandDashboard() {
     };
     if (livePanelNames[activeTab] && !overviewEvidence.available) {
       return (
-        <Panel title={livePanelNames[activeTab]} icon="◉" accent={C.textDim}>
+        <Panel title={livePanelNames[activeTab]} accent={C.textDim}>
           <div data-testid="qc-data-unavailable" role="status" style={{ padding: 16, color: C.textDim }}>
             <strong>NOT EVALUATED</strong>
-            <p>Current authenticated data is unavailable, incomplete or stale. Empty placeholders are not observed zero findings.</p>
+            <p>{shownConnection === "no_events" ? "She is connected, and no security events have arrived yet. This fills in when they do." : "Current authenticated data is unavailable, incomplete or stale. Empty placeholders are not observed zero findings."}</p>
           </div>
         </Panel>
       );
     }
-    if (activeTab === "overview") return <OverviewTab mesh={mesh} predictions={predictions} incidents={incidents} snapshotData={snapshotData} landscape={landscape} overviewEvidence={overviewEvidence} />;
+    if (activeTab === "overview") return <OverviewTab mesh={mesh} predictions={predictions} incidents={incidents} snapshotData={snapshotData} landscape={landscape} overviewEvidence={overviewEvidence} connection={shownConnection} onScan={openWizard} onAsk={() => selectTab("qc")} />;
     if (activeTab === "predictor" && expertMode) return <PredictorTab predictions={predictions} predictorStatus={predictorStatus} />;
     if (activeTab === "telemetry" && expertMode) return <TelemetryTab telemetry={telemetryData} />;
     if (activeTab === "mesh" && expertMode) return <MeshTab mesh={mesh} iocs={iocs} />;
     if (activeTab === "incidents") return <IncidentsTab incidents={incidents} onRefresh={loadLiveData} />;
     if (activeTab === "vulns") return <VulnsTab onAvatarStateChange={setQcAvatarState} onSound={play} />;
-    if (activeTab === "qc" && expertMode) return <QCConsoleTab conversation={conversation} />;
+    if (activeTab === "qc") return <QCConsoleTab conversation={conversation} />;
     if (activeTab === "research" && expertMode) return <ResearchLabTab />;
     if (activeTab === "identity" && expertMode) return <IdentityTab />;
     if (activeTab === "devops" && expertMode) return <DevOpsTab />;
-    return <OverviewTab mesh={mesh} predictions={predictions} incidents={incidents} snapshotData={snapshotData} landscape={landscape} overviewEvidence={overviewEvidence} />;
+    return <OverviewTab mesh={mesh} predictions={predictions} incidents={incidents} snapshotData={snapshotData} landscape={landscape} overviewEvidence={overviewEvidence} connection={shownConnection} onScan={openWizard} onAsk={() => selectTab("qc")} />;
   };
 
   // ── Guided Wizard ──────────────────────────────────────────────
   if (wizardMode) return <GuidedWizard onExit={closeWizard} onAvatarStateChange={setQcAvatarState} onSound={play} />;
 
   return (
-    <div style={{
+    <div className="qc-dash" style={{
       minHeight: "100vh", background: C.bg, color: C.text, fontFamily: FONT,
       padding: 0, margin: 0,
       position: "relative",
-      overflow: "hidden",
+      overflow: "clip",
     }}>
       <div style={{
         position: "absolute",
@@ -4186,7 +4288,7 @@ export default function QueenCalifiaCommandDashboard() {
         position: "relative",
         zIndex: 2,
       }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 16, minWidth: 0, flex: "1 1 420px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 16, minWidth: 0, flex: "1 1 300px" }}>
           <motion.div
             key={`header-avatar-${qcAvatarState}`}
             initial={{ opacity: 0.72, scale: 0.92, y: 4 }}
@@ -4232,7 +4334,7 @@ export default function QueenCalifiaCommandDashboard() {
             <div style={{ display: "grid", gap: 4 }}>
               <div
                 style={{
-                  fontSize: 9,
+                  fontSize: 11,
                   color: avatarHeaderState.accent,
                   fontFamily: MONO,
                   letterSpacing: "0.18em",
@@ -4243,7 +4345,7 @@ export default function QueenCalifiaCommandDashboard() {
               </div>
               <div
                 style={{
-                  fontSize: 12,
+                  fontSize: 14,
                   color: C.text,
                   fontWeight: 700,
                   letterSpacing: "0.08em",
@@ -4254,7 +4356,7 @@ export default function QueenCalifiaCommandDashboard() {
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <PulseDot color={avatarHeaderState.accent} size={10} />
-                <span style={{ fontSize: 10, color: C.textSoft, fontFamily: MONO, letterSpacing: "0.08em" }}>
+                <span style={{ fontSize: 12, color: C.textSoft, fontFamily: MONO, letterSpacing: "0.08em" }}>
                   {qcAvatarState.replaceAll("_", " ")}
                 </span>
               </div>
@@ -4264,122 +4366,42 @@ export default function QueenCalifiaCommandDashboard() {
             <div style={{ fontSize: 15, fontWeight: 700, color: C.text, letterSpacing: 0.3 }}>
               QUEEN CALIFIA <span style={{ color: C.accent }}>CYBERAI</span>
             </div>
-            <div style={{ fontSize: 9, color: C.textDim, letterSpacing: 1.5, textTransform: "uppercase" }}>
+            <div className="qc-subtitle" style={{ fontSize: 11, color: C.textDim, letterSpacing: 1.5, textTransform: "uppercase" }}>
               {expertMode ? "Cybersecurity Intelligence · Research Preview" : "Network Security · Test Preview"}
             </div>
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: isNarrow ? "flex-start" : "flex-end", gap: 12, flexWrap: "wrap", flex: "1 1 360px", marginTop: isNarrow ? 12 : 0 }}>
-          <button
-            onClick={() => setShowAuthPanel(v => !v)}
-            style={{
-              padding: isNarrow ? "10px 14px" : "6px 12px",
-              background: !backendReady ? `${C.red}10` : `${C.green}12`,
-              border: `1px solid ${!backendReady ? C.red + "35" : C.green + "40"}`,
-              borderRadius: 999,
-              cursor: "pointer",
-              fontSize: isNarrow ? 11 : 10,
-              fontWeight: 700,
-              fontFamily: MONO,
-              color: !backendReady ? C.red : C.green,
-              letterSpacing: "0.08em",
-            }}
-          >
-            {!authConfigured ? "CONNECT BACKEND" : !backendReady ? "AWAITING VERIFIED DATA" : "OBSERVATIONS READY"}
-          </button>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: isNarrow ? "flex-start" : "flex-end", gap: 10, flexWrap: "wrap", flex: isNarrow ? "1 1 100%" : "0 1 auto", marginTop: isNarrow ? 12 : 0 }}>
+          <button type="button" className="qc-state" aria-expanded={showAuthPanel} style={{ "--tone": status.tone }}
+            onClick={() => setShowAuthPanel(v => !v)}>{status.pill}</button>
           {/* Wizard launcher */}
-          <button onClick={openWizard} style={{
-            padding: "6px 14px", background: `linear-gradient(135deg, ${C.green}20, ${C.green}08)`,
-            border: `1px solid ${C.green}50`, borderRadius: 6, cursor: "pointer",
-            fontSize: 11, fontWeight: 600, color: C.green, fontFamily: FONT,
-          }}>⚡ Quick Scan</button>
+          <button type="button" className="qc-primary" onClick={openWizard}>Quick Scan</button>
 
           {/* Expert toggle */}
-          <button onClick={toggleExpert} title={expertMode ? "Switch to Simple Mode" : "Switch to Expert Mode"} style={{
-            padding: "6px 14px",
-            background: expertMode ? `${C.purple}15` : C.surface,
-            border: `1px solid ${expertMode ? C.purple + "50" : C.border}`,
-            borderRadius: 6, cursor: "pointer",
-            fontSize: 11, fontWeight: 600, fontFamily: FONT,
-            color: expertMode ? C.purple : C.textDim,
-          }}>{expertMode ? "🔬 Expert" : "👤 Simple"}</button>
+          <button type="button" onClick={toggleExpert} title={expertMode ? "Switch to Simple Mode" : "Switch to Expert Mode"}
+            aria-pressed={expertMode}>{expertMode ? "Expert view" : "Simple view"}</button>
 
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <PulseDot color={headlineColor} />
-            <span data-testid="qc-posture-headline" role="status" style={{ fontSize: 11, color: headlineColor, fontFamily: MONO }}>
+            <span data-testid="qc-posture-headline" role="status" style={{ fontSize: 13, color: headlineColor, fontFamily: MONO }}>
               {headline.text}
             </span>
           </div>
           {expertMode && highPreds > 0 && (
-            <Badge color={C.purple}>🔮 {highPreds} predictions</Badge>
+            <Badge color={C.purple}>{highPreds} predictions</Badge>
           )}
-          <button
-            onClick={toggle}
-            aria-pressed={enabled}
-            data-qc-sound={enabled ? "on" : "off"}
-            style={{
-              padding: "6px 12px",
-              background: enabled ? `${C.cyan}12` : C.surface,
-              border: `1px solid ${enabled ? C.cyan + "40" : C.border}`,
-              borderRadius: 999,
-              cursor: "pointer",
-              fontSize: 10,
-              fontWeight: 700,
-              fontFamily: MONO,
-              color: enabled ? C.cyan : C.textDim,
-              letterSpacing: "0.08em",
-            }}
-          >
-            {enabled ? "AUDIO ON" : "AUDIO OFF"}
-          </button>
-          <span style={{ fontSize: 10, fontFamily: MONO, color: C.textDim }}>
-            {new Date().toLocaleTimeString()}
-          </span>
+          <button type="button" onClick={toggle} aria-pressed={enabled} data-qc-sound={enabled ? "on" : "off"}>{enabled ? "Sound on" : "Sound off"}</button>
+          <Clock />
         </div>
       </header>
 
-      <div style={{
-        padding: isNarrow ? "12px 16px" : "12px 24px",
-        borderBottom: `1px solid ${C.border}`,
-        background: !backendReady
-          ? `linear-gradient(135deg, ${C.redGlow}, ${C.panel})`
-          : `linear-gradient(135deg, ${C.greenGlow}, ${C.panel})`,
-        position: "relative",
-        zIndex: 2,
-      }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-          <div style={{ display: "grid", gap: 4 }}>
-            <div style={{ fontSize: 10, color: !backendReady ? C.red : C.green, fontFamily: MONO, letterSpacing: "0.12em", textTransform: "uppercase" }}>
-              {!authConfigured ? "Backend auth required" : !backendReady ? "Backend data not evaluated" : "Backend observations available"}
-            </div>
-            <div style={{ fontSize: isNarrow ? 12 : 13, color: C.text }}>
-              {authPrompt}
-            </div>
-            {authConfigured && (
-              <div style={{ fontSize: 10, color: C.textDim, fontFamily: MONO }}>
-                Saved headers: `X-QC-API-Key` {authForm.adminKey ? "and `X-QC-Admin-Key`" : ""}
-              </div>
-            )}
-          </div>
-          <button
-            onClick={() => setShowAuthPanel(v => !v)}
-            style={{
-              padding: "10px 14px",
-              background: C.surface,
-              border: `1px solid ${C.borderLit}`,
-              borderRadius: 10,
-              color: C.text,
-              fontSize: 11,
-              fontWeight: 700,
-              cursor: "pointer",
-              fontFamily: FONT,
-              whiteSpace: "nowrap",
-            }}
-          >
-            {showAuthPanel ? "Hide Keys" : "Enter Keys"}
-          </button>
+      {shownConnection !== "ready" && (
+        <div className="qc-strip" role="status" style={{ "--tone": status.tone }}>
+          <p><strong>{status.title}</strong> {status.note}</p>
+          {(shownConnection !== "no_events" || showAuthPanel) &&
+            <button type="button" onClick={() => setShowAuthPanel(v => !v)}>{showAuthPanel ? "Hide Keys" : "Enter Keys"}</button>}
         </div>
-      </div>
+      )}
 
       {showAuthPanel && (
         <div style={{
@@ -4396,9 +4418,10 @@ export default function QueenCalifiaCommandDashboard() {
             alignItems: "end",
           }}>
             <div>
-              <div style={{ fontSize: 10, color: C.textDim, marginBottom: 6, fontFamily: MONO, letterSpacing: "0.08em" }}>X-QC-API-Key</div>
+              <div style={{ fontSize: 12, color: C.textDim, marginBottom: 6, fontFamily: FONT }}>API key</div>
               <input
                 data-testid="qc-auth-api-key"
+                aria-label="API key"
                 type="password"
                 value={authForm.apiKey}
                 onChange={(e) => setAuthForm((prev) => ({ ...prev, apiKey: e.target.value }))}
@@ -4411,15 +4434,16 @@ export default function QueenCalifiaCommandDashboard() {
                   borderRadius: 8,
                   color: C.text,
                   fontFamily: MONO,
-                  fontSize: 12,
+                  fontSize: 14,
                   outline: "none",
                 }}
               />
             </div>
             <div>
-              <div style={{ fontSize: 10, color: C.textDim, marginBottom: 6, fontFamily: MONO, letterSpacing: "0.08em" }}>X-QC-Admin-Key</div>
+              <div style={{ fontSize: 12, color: C.textDim, marginBottom: 6, fontFamily: FONT }}>Admin key (optional)</div>
               <input
                 data-testid="qc-auth-admin-key"
+                aria-label="Admin key"
                 type="password"
                 value={authForm.adminKey}
                 onChange={(e) => setAuthForm((prev) => ({ ...prev, adminKey: e.target.value }))}
@@ -4432,7 +4456,7 @@ export default function QueenCalifiaCommandDashboard() {
                   borderRadius: 8,
                   color: C.text,
                   fontFamily: MONO,
-                  fontSize: 12,
+                  fontSize: 14,
                   outline: "none",
                 }}
               />
@@ -4446,7 +4470,7 @@ export default function QueenCalifiaCommandDashboard() {
                 border: `1px solid ${C.green}50`,
                 borderRadius: 8,
                 color: C.green,
-                fontSize: 11,
+                fontSize: 13,
                 fontWeight: 700,
                 cursor: "pointer",
                 fontFamily: FONT,
@@ -4462,7 +4486,7 @@ export default function QueenCalifiaCommandDashboard() {
                 border: `1px solid ${C.border}`,
                 borderRadius: 8,
                 color: C.textSoft,
-                fontSize: 11,
+                fontSize: 13,
                 fontWeight: 700,
                 cursor: "pointer",
                 fontFamily: FONT,
@@ -4471,8 +4495,8 @@ export default function QueenCalifiaCommandDashboard() {
               Clear
             </button>
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginTop: 8, fontSize: 10, color: C.textDim }}>
-            <span>Enter the exact header values here: `X-QC-API-Key = your QC_API_KEY` and `X-QC-Admin-Key = your QC_ADMIN_KEY` for admin-only actions. These are stored only in this browser session.</span>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginTop: 8, fontSize: 12, color: C.textDim }}>
+            <span>Keys stay in this page only and are forgotten when you reload or close it.</span>
             <span style={{ fontFamily: MONO, color: authSavedAt ? C.green : C.textDim }}>
               {authSavedAt ? "SESSION AUTH SAVED" : "NOT SAVED"}
             </span>
@@ -4484,15 +4508,9 @@ export default function QueenCalifiaCommandDashboard() {
       <nav
         role="tablist"
         aria-label="Dashboard sections"
-        style={{
-          display: "flex", gap: 2, padding: isNarrow ? "0 8px" : "0 24px",
-          ...(isNarrow ? { flexWrap: "wrap", minWidth: 0, boxSizing: "border-box" } : {}),
-          borderBottom: `1px solid ${C.border}`, background: C.panel,
-          position: "relative",
-          zIndex: 2,
-          overflowX: isNarrow ? "visible" : "auto",
-          scrollbarWidth: "thin",
-        }}>
+        className="qc-tabs"
+        onKeyDown={onTabKey}
+      >
         {visibleNav.map(item => (
           <button
             key={item.id}
@@ -4500,49 +4518,34 @@ export default function QueenCalifiaCommandDashboard() {
             id={`tab-${item.id}`}
             aria-selected={activeTab === item.id}
             aria-controls={`tabpanel-${item.id}`}
-            onClick={() => setActiveTab(item.id)}
-            style={{
-              padding: isNarrow ? "10px 8px" : "10px 16px", background: "transparent",
-              ...(isNarrow ? {
-                flex: "1 1 132px", minWidth: 0, minHeight: 44, boxSizing: "border-box",
-                whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left",
-              } : {}),
-              border: "none", borderBottom: `2px solid ${activeTab === item.id ? C.accent : "transparent"}`,
-              color: activeTab === item.id ? C.text : C.textSoft,
-              fontSize: 11, fontWeight: 600, cursor: "pointer",
-              fontFamily: FONT, letterSpacing: 0.3,
-              display: "flex", alignItems: "center", gap: 6,
-              transition: "all 0.2s ease",
-            }}
+            tabIndex={activeTab === item.id ? 0 : -1}
+            onClick={() => selectTab(item.id)}
           >
-            <span style={{ fontSize: 13 }} aria-hidden="true">{item.icon}</span>
+            <NavIcon id={item.id} />
             {item.label}
             {item.id === "predictor" && highPreds > 0 && (
-              <span style={{ width: 16, height: 16, borderRadius: "50%", background: C.purple, color: "#fff", fontSize: 9, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{highPreds}</span>
+              <span style={{ width: 16, height: 16, borderRadius: "50%", background: C.purple, color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{highPreds}</span>
             )}
             {item.id === "telemetry" && overviewEvidence.available && telemetryData.beacons.length > 0 && (
-              <span style={{ width: 16, height: 16, borderRadius: "50%", background: C.cyan, color: "#fff", fontSize: 9, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{telemetryData.beacons.length}</span>
+              <span style={{ width: 16, height: 16, borderRadius: "50%", background: C.cyan, color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{telemetryData.beacons.length}</span>
             )}
             {item.id === "incidents" && critCount > 0 && (
-              <span style={{ width: 16, height: 16, borderRadius: "50%", background: C.red, color: "#fff", fontSize: 9, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{critCount}</span>
+              <span style={{ width: 16, height: 16, borderRadius: "50%", background: C.red, color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{critCount}</span>
             )}
           </button>
         ))}
       </nav>
 
       {/* Content */}
-      <main style={{ padding: 24, position: "relative", zIndex: 1 }}>
-        <section className="qc-register">
-          <img src={import.meta.env.BASE_URL+"studio/"+(activeTab==="overview"?"ridge":"vow")+"-uhd.webp"} alt="" />
-          <div><small>Queen Califia · {activeTab}</small>
-            <h2>{!authConfigured ? "Awaiting credentials" : !backendReady ? "Not evaluated" : "Command record"}</h2>
-            <a href="?classroom=1">Train locally →</a> &nbsp; <a href="?qc_training=1">Training records →</a></div>
-        </section>
-        {liveDataErrors.length > 0 && (
-          <div style={{ marginBottom: 16, padding: "10px 12px", background: C.amberDim, border: `1px solid ${C.amber}35`, borderRadius: 10, fontSize: 11, color: C.text }}>
-            Live dashboard data is partially degraded. Missing or incomplete observations are not evaluated; some engines may require auth, runtime input, or additional telemetry before their panels populate.
+      <main style={{ padding: isNarrow ? 16 : 24, position: "relative", zIndex: 1 }}>
+        <section className="qc-banner" data-tab={activeTab}>
+          <img src={import.meta.env.BASE_URL + "qc-assets/cinematic/" + (activeTab === "overview" ? "hall-desktop" : "continuity") + ".webp"} alt="" />
+          <div>
+            <h2>{activeItem.label}</h2>
+            <p>{TAB_NOTES[activeItem.id]}</p>
+            {activeTab === "overview" && <nav aria-label="Training"><a href="?classroom=1">Train locally</a><a href="?qc_training=1">Training records</a></nav>}
           </div>
-        )}
+        </section>
         {/* Keyed active panel replaces the previous panel immediately. Do not leave an
             exiting protected/old panel mounted after aria-selected has changed. */}
         <motion.div
@@ -4565,14 +4568,14 @@ export default function QueenCalifiaCommandDashboard() {
         display: "flex", justifyContent: "space-between", alignItems: "center",
         background: C.panel,
       }}>
-        <div style={{ fontSize: 9, color: C.textDim, fontFamily: MONO }}>
+        <div style={{ fontSize: 11, color: C.textDim, fontFamily: MONO }}>
           JONATHAN PEOPLES / QUEENCALIFIA-CYBERAI v4.2.1 — {expertMode ? (backendReady ? "LIVE DATA MODE" : "EXPERT PREVIEW · NOT EVALUATED") : "SCANNER MODE"}
         </div>
-        <div style={{ display: "flex", gap: 12, fontSize: 9, color: C.textDim, fontFamily: MONO }}>
-          <span>Mesh: <span style={{ color: backendReady ? C.green : C.textDim }}>{backendReady ? "OBSERVED" : "UNKNOWN"}</span></span>
+        <div style={{ display: "flex", gap: 12, fontSize: 11, color: C.textDim, fontFamily: MONO }}>
+          <span>Mesh: <span style={{ color: observed ? C.green : C.textDim }}>{observed ? "OBSERVED" : "UNKNOWN"}</span></span>
           {expertMode && <span>Predictor: <span style={{ color: backendReady ? C.purple : C.textDim }}>{backendReady ? "OBSERVED" : "UNKNOWN"}</span></span>}
           {expertMode && <span>Telemetry: <span style={{ color: backendReady ? C.cyan : C.textDim }}>{backendReady ? "OBSERVED" : "UNKNOWN"}</span></span>}
-          <span>Nodes: <span style={{ color: backendReady ? C.green : C.textDim }}>{backendReady ? `${mesh.topology.active_nodes}/${mesh.topology.total_nodes}` : "UNKNOWN"}</span></span>
+          <span>Nodes: <span style={{ color: observed ? C.green : C.textDim }}>{observed ? `${mesh.topology.active_nodes}/${mesh.topology.total_nodes}` : "UNKNOWN"}</span></span>
         </div>
       </footer>
     </div>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { boundedPercent, currentDashboardRequest, evaluateOverviewEvidence, overviewHeadline, unknownOverviewEvidence } from "./qcMetrics.js";
+import { boundedPercent, currentDashboardRequest, evaluateOverviewEvidence, overviewConnection, isLoopbackUrl, overviewHeadline, unknownOverviewEvidence } from "./qcMetrics.js";
 
 test("boundedPercent treats a missing denominator as no data", () => {
   assert.equal(boundedPercent(0, 0), 0);
@@ -123,4 +123,29 @@ test("late refresh or revoked/replaced credentials cannot publish stale evaluati
   assert.equal(currentDashboardRequest(2, 2, auth, {apiKey:"",adminKey:""}), false);
   assert.equal(currentDashboardRequest(2, 2, auth, {apiKey:"different",adminKey:""}), false);
   assert.equal(currentDashboardRequest(2, 2, auth, {apiKey:"fixture-only",adminKey:"changed"}), false);
+});
+
+test("connection state names the real reason and never turns missing data into a clear result", () => {
+  const now = Date.parse("2027-01-01T00:00:10Z");
+  const mesh = (events, nodes = 3, timestamp = "2027-01-01T00:00:00Z") =>
+    ({ success: true, data: { timestamp, topology: { total_nodes: nodes }, statistics: { events_ingested: events } } });
+  const ok = { status: "fulfilled" };
+  const bad = (message) => ({ status: "rejected", reason: new Error(message) });
+  const state = (extra) => overviewConnection({ authorized: true, results: [ok, ok], evidence: unknownOverviewEvidence(), meshResponse: mesh(0), now, ...extra });
+  assert.equal(state({ authorized: false }), "signed_out");
+  assert.equal(state({ results: [] }), "checking");
+  assert.equal(state({}), "no_events");
+  assert.equal(state({ evidence: { available: true } }), "ready");
+  assert.equal(state({ results: [ok, bad("rate_limited")] }), "limited");
+  assert.equal(state({ results: [ok, bad("unauthorized")] }), "refused");
+  assert.equal(state({ results: [bad("Failed to fetch"), bad("Failed to fetch")] }), "unreachable");
+  for (const meshResponse of [mesh(5), mesh(0, 0), mesh(undefined), mesh(0, 3, "2026-12-31T23:00:00Z"), mesh(0, 3, "bad"), null])
+    assert.equal(state({ meshResponse }), "incomplete");
+  assert.equal(state({ results: [ok, bad("HTTP 500")] }), "incomplete");
+});
+
+test("only a loopback backend may be described as this computer", () => {
+  for (const url of ["http://127.0.0.1:5050", "http://localhost:3000", "http://[::1]:5050"]) assert.equal(isLoopbackUrl(url), true, url);
+  for (const url of ["https://qc.tamerian-materials.com", "https://127.0.0.1.example.com", "https://localhost.example.com", "http://192.168.1.5", "", null])
+    assert.equal(isLoopbackUrl(url), false, String(url));
 });
