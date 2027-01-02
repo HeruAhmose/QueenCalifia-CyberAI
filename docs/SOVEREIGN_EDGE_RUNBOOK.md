@@ -218,6 +218,8 @@ Because the historical source was not recovered or migrated, `postgresql.product
 
 ## 8. Encrypted PostgreSQL backup and independent restore
 
+Backups need a quantum-safe key and age 1.3 or later. See [quantum-safe backups](QUANTUM_SAFE_BACKUPS.md).
+
 Future backup refreshes use the existing guarded scripts:
 
 ```bash

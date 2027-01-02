@@ -17,6 +17,7 @@ PKI = ROOT / "scripts/edge/generate-valkey-mtls.sh"
 DB_BACKUP = ROOT / "scripts/edge/backup-postgres.sh"
 DB_RESTORE = ROOT / "scripts/edge/restore-postgres.sh"
 HOST_BACKUP = ROOT / "scripts/edge/backup-host-state.sh"
+QUANTUM_SAFE_AGE = ROOT / "scripts/quantum-safe-age.sh"
 VERIFY_RUNTIME = ROOT / "scripts/edge/verify-runtime.sh"
 REBOOT_PROOF = ROOT / "scripts/edge/reboot-persistence-proof.sh"
 WATCHDOG = ROOT / "scripts/edge/health-watchdog.sh"
@@ -127,9 +128,10 @@ require(
     "subjectAltName=DNS:valkey,IP:127.0.0.1",
     "10001:10001",
 )
-require(DB_BACKUP.read_text(encoding="utf-8"), "postgres:18-alpine", "QC_DATABASE_DIRECT_URL", "sslmode=require", "-pooler.", "age -R")
-require(DB_RESTORE.read_text(encoding="utf-8"), "QC_RESTORE_DATABASE_URL", "zero public base tables", "postgres:18-alpine", "pg_restore", "age -d")
-require(HOST_BACKUP.read_text(encoding="utf-8"), "app evidence valkey pki", "age -R", "sha256sum")
+require(DB_BACKUP.read_text(encoding="utf-8"), "postgres:18-alpine", "QC_DATABASE_DIRECT_URL", "sslmode=require", "-pooler.", "qc_require_quantum_safe", "qc_encrypt_quantum_safe")
+require(DB_RESTORE.read_text(encoding="utf-8"), "QC_RESTORE_DATABASE_URL", "zero public base tables", "postgres:18-alpine", "pg_restore", '"$QC_AGE" -d')
+require(HOST_BACKUP.read_text(encoding="utf-8"), "app evidence valkey pki", "sha256sum", "qc_require_quantum_safe", "qc_encrypt_quantum_safe")
+require(QUANTUM_SAFE_AGE.read_text(encoding="utf-8"), "age1pq1", "AGE_PQC_REQUIRED=YES", '-R "$recipients"', "mlkem768x25519")
 require(
     VERIFY_RUNTIME.read_text(encoding="utf-8"),
     "--preauth",
