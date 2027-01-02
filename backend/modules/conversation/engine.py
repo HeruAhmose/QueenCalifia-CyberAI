@@ -902,11 +902,30 @@ def _call_anthropic_llm(system, messages, route):
         return "", 0, 0
 
 
+# Small local models sometimes drift into another language in the middle of an answer.
+_OTHER_SCRIPTS = re.compile(
+    "[\u0370-\u03ff\u0400-\u052f\u0590-\u06ff\u0900-\u097f\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]{2,}")
+_SAME_LANGUAGE = "\n\nReply only in the language of the user's latest message, from start to finish."
+
+
 def _call_external_llm(system, messages, route=None):
+    """Ask the resolved model. A local answer that drifts into another script is asked for once more."""
+    route = route or _environment_route()
+    if route.provider not in LOCAL_PORTS:
+        return _request_llm(system, messages, route)
+    system += _SAME_LANGUAGE
+    first = _request_llm(system, messages, route, temperature=0.3)
+    if not _OTHER_SCRIPTS.search(first[0]) or any(_OTHER_SCRIPTS.search(m.get("content") or "") for m in messages[-1:]):
+        return first
+    # A requested translation keeps its other script the second time, so the second answer stands.
+    second = _request_llm(system, messages, route, temperature=0)
+    return (second[0] or first[0], first[1] + second[1], first[2] + second[2])
+
+
+def _request_llm(system, messages, route, temperature=None):
     """Execute exactly the resolved route; no credential leaks, redirects or retry to another model."""
     import requests as http
 
-    route = route or _environment_route()
     if not route.url:
         return "", 0, 0
     if route.protocol == "anthropic":
@@ -919,6 +938,8 @@ def _call_external_llm(system, messages, route=None):
         "model": route.model, "max_tokens": LLM_MAX_TOKENS,
         "messages": [{"role": "system", "content": system}] + messages,
     }
+    if temperature is not None:
+        payload["temperature"] = temperature
     try:
         if route.provider in LOCAL_PORTS:
             resp = local_request("POST", route.url, headers=headers, json=payload, timeout=60)

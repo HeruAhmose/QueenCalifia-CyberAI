@@ -10,21 +10,20 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function patientFetch(send, { onWait, sleep = wait, now = Date.now, limitMs = 75000 } = {}) {
   const startedAt = now();
   let waited = false;
-  for (;;) {
-    const reply = await send();
-    if (reply.status !== 429) {
-      if (waited) onWait?.(false);
-      return reply;
+  try {
+    for (;;) {
+      const reply = await send();
+      if (reply.status !== 429) return reply;
+      // The server always suggests a full minute, but its window slides, so room often appears sooner.
+      const suggested = Number(reply.headers?.get?.("Retry-After"));
+      const pause = Math.min(Math.max(suggested > 0 ? suggested * 1000 : 5000, 1000), 5000);
+      if (now() - startedAt + pause > limitMs) throw new Error(BUSY_MESSAGE);
+      waited = true;
+      onWait?.(true);
+      await sleep(pause);
     }
-    // The server always suggests a full minute, but its window slides, so room often appears sooner.
-    const suggested = Number(reply.headers?.get?.("Retry-After"));
-    const pause = Math.min(Math.max(suggested > 0 ? suggested * 1000 : 5000, 1000), 5000);
-    if (now() - startedAt + pause > limitMs) {
-      if (waited) onWait?.(false);
-      throw new Error(BUSY_MESSAGE);
-    }
-    waited = true;
-    onWait?.(true);
-    await sleep(pause);
+  } finally {
+    // However the request ends, including a dropped connection, it is no longer waiting.
+    if (waited) onWait?.(false);
   }
 }

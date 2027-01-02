@@ -142,7 +142,8 @@ class SharedIntake:
                 if not self._greet(visitor, key):
                     return
                 batch = json.loads(visitor.recv_bytes())
-                answer = self._intake.ingest(batch["format"], batch["records"], include_ocsf=batch["include_ocsf"])
+                answer = self._intake.sources_seen() if batch.get("ask") == "sources" else \
+                    self._intake.ingest(batch["format"], batch["records"], include_ocsf=batch["include_ocsf"])
                 visitor.send_bytes(json.dumps({"result": _plain(answer)}).encode())
             except (EOFError, OSError, connection.AuthenticationError):
                 return
@@ -199,6 +200,17 @@ class SharedIntake:
                 logger.warning("counting this batch on its own: %s", exc)
                 # Missing a pattern across workers is better than losing the records.
                 return {**self._intake.ingest(log_format, records, include_ocsf=include_ocsf), "counted_separately": True}
+
+    def sources_seen(self) -> Dict[str, float]:
+        """What the counter has received. Asking never makes this worker the counter."""
+        own = self._intake.sources_seen()
+        if self._lock_file or not (self._folder / "address").exists():
+            return own
+        try:
+            counted = self._hand_over(b'{"ask": "sources"}')
+        except (OSError, EOFError, ValueError, KeyError, RuntimeError, connection.AuthenticationError):
+            return own  # The counter has stopped, and its counts went with it.
+        return {key: max(own.get(key, 0), counted.get(key, 0)) for key in own.keys() | counted.keys()}
 
     def close(self) -> None:
         with self._guard:

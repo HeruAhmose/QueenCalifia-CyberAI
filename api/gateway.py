@@ -2912,79 +2912,39 @@ def create_security_api(
         actors = threat_intel.search_actors(query) if query else []
         return jsonify({"actors": [a.__dict__ for a in actors]})
 
+    # ─── Detection coverage ────────────────────────────────────────────
+
+    @app.route("/api/v1/detections/coverage", methods=["GET"])
+    @require_permission("read")
+    def api_detection_coverage():
+        """Active rules by ATT&CK technique. ?technique=T1059.001 lists the rules for one."""
+        from engines.detection_coverage import coverage, technique_rules
+
+        if log_intake is None:
+            return jsonify({"error": "log_intake_unavailable"}), 503
+        technique = request.args.get("technique", "")
+        seen = log_intake.sources_seen()
+        if not technique:
+            return jsonify(coverage(security_mesh.signature_rules, seen))
+        if not re.fullmatch(r"T\d{4}(\.\d{3})?", technique):
+            return jsonify({"error": "invalid_technique"}), 400
+        return jsonify({"technique": technique, "rules": technique_rules(technique, security_mesh.signature_rules, seen)})
+
     # ─── Red / Blue / Purple Team ──────────────────────────────────────
+    # engines/red_team_tactics.py draws its "attack succeeded" results at random, and these blue
+    # team engines hold no rules. Serving them would show invented security scores, so they stay
+    # off. Real coverage is at /api/v1/detections/coverage.
 
-    red_team = blue_detection = blue_ioc = blue_hunt = blue_soar = purple_team = None
-    if not edge_api_only:
-        try:
-            from engines.red_team_tactics import RedTeamEngine
-            from engines.blue_team_tactics import DetectionRuleEngine, IOCCorrelationEngine, ThreatHuntEngine, SOAREngine
-            from engines.purple_team import PurpleTeamOrchestrator
-            red_team = RedTeamEngine()
-            blue_detection = DetectionRuleEngine()
-            blue_ioc = IOCCorrelationEngine()
-            blue_hunt = ThreatHuntEngine()
-            blue_soar = SOAREngine()
-            purple_team = PurpleTeamOrchestrator(red_team=red_team, blue_detection=blue_detection)
-        except Exception:
-            red_team = blue_detection = blue_ioc = blue_hunt = blue_soar = purple_team = None
+    def _simulation_not_evidence():
+        return jsonify({"error": "simulation_only", "message": "This engine gives simulated results, so it is switched off. "
+                        "Real coverage is at /api/v1/detections/coverage."}), 503
 
-    @app.route("/api/v1/purple-team/assess", methods=["POST"])
-    @require_permission("execute")
-    def api_purple_assess():
-        """Run a purple team assessment. Body: {engagement_id, techniques, target?}"""
-        if not purple_team:
-            return jsonify({"error": "Purple team engine not available"}), 503
-        body = request.get_json(force=True, silent=True) or {}
-        result = purple_team.run_assessment(
-            engagement_id=body.get("engagement_id", f"eng-{uuid.uuid4().hex[:8]}"),
-            techniques=body.get("techniques", []),
-            target=body.get("target", "10.0.0.1"),
-        )
-        return jsonify(result.__dict__ if hasattr(result, "__dict__") else result)
-
-    @app.route("/api/v1/purple-team/heatmap", methods=["GET"])
-    @require_permission("read")
-    def api_purple_heatmap():
-        """Get MITRE ATT&CK coverage heatmap"""
-        if not purple_team:
-            return jsonify({"error": "Purple team engine not available"}), 503
-        return jsonify(purple_team.get_mitre_heatmap())
-
-    @app.route("/api/v1/blue-team/rules", methods=["GET"])
-    @require_permission("read")
-    def api_blue_rules():
-        """Get active detection rules"""
-        if not blue_detection:
-            return jsonify({"error": "Blue team engine not available"}), 503
-        rules = blue_detection.get_active_rules()
-        return jsonify({"rules": [r.__dict__ for r in rules], "total": blue_detection.rule_count()})
-
-    @app.route("/api/v1/blue-team/iocs", methods=["GET"])
-    @require_permission("read")
-    def api_blue_iocs():
-        """Get IOC correlation engine status"""
-        if not blue_ioc:
-            return jsonify({"error": "Blue team engine not available"}), 503
-        return jsonify({"ioc_count": blue_ioc.ioc_count(), "correlations": blue_ioc.correlation_count()})
-
-    @app.route("/api/v1/blue-team/hunt", methods=["POST"])
-    @require_permission("execute")
-    def api_blue_hunt():
-        """Execute a threat hunt. Body: {query_id, data}"""
-        if not blue_hunt:
-            return jsonify({"error": "Blue team engine not available"}), 503
-        body = request.get_json(force=True, silent=True) or {}
-        result = blue_hunt.execute_hunt(body.get("query_id", ""), body.get("data", []))
-        return jsonify(result.__dict__ if hasattr(result, "__dict__") else result)
-
-    @app.route("/api/v1/blue-team/soar/playbooks", methods=["GET"])
-    @require_permission("read")
-    def api_soar_playbooks():
-        """Get SOAR playbook count and status"""
-        if not blue_soar:
-            return jsonify({"error": "SOAR engine not available"}), 503
-        return jsonify({"playbook_count": blue_soar.playbook_count()})
+    for path, method, permission in (
+        ("purple-team/assess", "POST", "execute"), ("purple-team/heatmap", "GET", "read"), ("blue-team/rules", "GET", "read"),
+        ("blue-team/iocs", "GET", "read"), ("blue-team/hunt", "POST", "execute"), ("blue-team/soar/playbooks", "GET", "read"),
+    ):
+        app.add_url_rule(f"/api/v1/{path}", endpoint="simulated_" + re.sub(r"\W", "_", path), methods=[method],
+                         view_func=require_permission(permission)(_simulation_not_evidence))
 
     # Expose for integration tests
     app.security_config = config

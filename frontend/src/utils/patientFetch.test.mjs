@@ -41,3 +41,19 @@ test("a network error is passed on without another attempt", async () => {
   await assert.rejects(patientFetch(async () => { sent += 1; throw new TypeError("Failed to fetch"); }), /Failed to fetch/);
   assert.equal(sent, 1);
 });
+
+test("the waiting note clears when the connection fails during a wait", async () => {
+  for (const failAt of ["send", "sleep"]) {
+    const failure = new TypeError("Failed to fetch");
+    const waits = [];
+    let sent = 0;
+    await assert.rejects(patientFetch(async () => {
+      sent += 1;
+      if (failAt === "send" && sent === 2) throw failure;
+      return reply(429);
+    }, { now: () => 0, sleep: async () => { if (failAt === "sleep") throw failure; }, onWait: (on) => waits.push(on) }),
+    (error) => error === failure);
+    assert.deepEqual(waits, [true, false]);
+    assert.equal(sent, failAt === "send" ? 2 : 1);
+  }
+});

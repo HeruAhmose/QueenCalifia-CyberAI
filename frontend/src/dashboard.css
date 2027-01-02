@@ -99,3 +99,35 @@ body:has([data-qc-command-frame]) .trai-v54-hologram{display:none!important}
  .qc-dash *{transition-duration:.01ms!important}
  .qc-working:before{animation:none;width:100%;opacity:.6}
 }
+
+/* Attack coverage map */
+.qc-coverage { display: grid; gap: 8px; font-size: 14px; line-height: 1.5; }
+.qc-coverage p { margin: 0; }
+.qc-coverage-lead { font-size: 16px; }
+.qc-coverage-note { color: #a9b6c9; font-size: 14px; }
+.qc-coverage-alert { color: #f5c451; }
+.qc-coverage-tactic { border: 1px solid rgba(212, 175, 55, .22); border-radius: 8px; }
+.qc-coverage-tactic > summary { display: grid; grid-template-columns: minmax(150px, 220px) 1fr auto; gap: 12px; align-items: center; min-height: 44px; padding: 6px 12px; cursor: pointer; }
+.qc-coverage-tactic > summary::-webkit-details-marker { display: none; }
+.qc-coverage-name { font-weight: 600; }
+.qc-coverage-name::before { content: "▸ "; color: #d4af37; }
+.qc-coverage-tactic[open] > summary .qc-coverage-name::before { content: "▾ "; }
+.qc-coverage-count { color: #a9b6c9; grid-column: 3; text-align: right; }
+.qc-coverage-bar { position: relative; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .06); overflow: hidden; }
+.qc-coverage-bar i, .qc-coverage-bar b { position: absolute; inset: 0 auto 0 0; border-radius: 4px; }
+.qc-coverage-bar i { background: rgba(212, 175, 55, .55); }
+.qc-coverage-bar b { background: #34d399; }
+.qc-coverage-techniques { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 12px; }
+.qc-coverage-techniques button { min-height: 44px; padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(212, 175, 55, .35); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.qc-coverage-techniques button.is-live { border-color: #34d399; }
+.qc-coverage-techniques button[aria-expanded="true"] { background: rgba(212, 175, 55, .16); }
+.qc-coverage small { color: #a9b6c9; font-size: 13px; }
+.qc-coverage-rules { padding: 0 12px 12px; }
+.qc-coverage-rules a { color: #7dd3fc; }
+.qc-coverage ul { margin: 8px 0 0; padding: 0 0 0 20px; display: grid; gap: 8px; max-height: 360px; overflow: auto; }
+.qc-coverage-sources { padding: 0 12px 12px 32px !important; }
+.qc-coverage li small { display: block; }
+@media (max-width: 640px) {
+  .qc-coverage-tactic > summary { grid-template-columns: 1fr; gap: 4px; }
+  .qc-coverage-count { grid-column: 1; text-align: left; }
+}
