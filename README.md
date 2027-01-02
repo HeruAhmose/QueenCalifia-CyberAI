@@ -282,7 +282,7 @@ Also: **`scripts/qc_perpetual_learner.py`** (live load, `QC_API_KEY`), **`script
 | `zeek` | JSON record | Connections, DNS, HTTP, TLS, SSH, SMB, files, and selected notices |
 | `cisco_asa` | ASA or FTD syslog line | Allowed and denied traffic, sign-ins, admin commands, new accounts |
 
-The response counts ignored and rejected records, so a parsing problem is visible. QC does not collect logs itself: a shipper must send them. Counting windows are held in memory per worker process, so with several workers a slow attack can be split between them and missed. Syslog lines without a time zone are read as UTC.
+The response counts ignored and rejected records, so a parsing problem is visible. QC does not collect logs itself: a shipper must send them. Counting windows are held in memory. Under Gunicorn with several workers, one worker does the counting and the others hand it their batches, so an attack cannot be split between them. If that worker cannot be reached, the batch is counted on its own and the response says `counted_separately`. Separate servers still count apart. Syslog lines without a time zone are read as UTC.
 
 - A request may be up to 1 MB, which can be fewer than 1,000 large records. A bigger one gets `413`.
 - Add `"include_ocsf": true` to also get each event in [OCSF](https://schema.ocsf.io) 1.10.0 form, as `ocsf_events`.
@@ -301,9 +301,24 @@ Zeek, Suricata and Cisco ASA records are also compared with each other, using th
 | `SIG-NET-012` | tries 20 closed ports on one computer within 5 minutes |
 | `SIG-NET-013` | tries one port on 20 computers that do not accept it within 5 minutes (50 for websites) |
 | `SIG-NET-014` | reaches file sharing on 10 computers within 10 minutes |
+| `SIG-NET-018` | fetches a program from an address that showed no website name, used by at most 2 computers |
+| `SIG-NET-019` | does that, then within an hour keeps a connection to another port there open for 45 seconds or more |
+| `SIG-NET-020` | opens 10 sessions in 10 minutes to such an address, with a self-signed certificate |
 | `SIG-NET-015` to `017` | creates a remote service or task, runs a remote WMI method, or copies a program to an admin share (Zeek only) |
 
-Limits: short or irregular remote-control sessions, and beacons to a service that many computers use, are not reported. A successful call to a website is judged only when a log shows the site's name, or shows that it has none. Cisco ASA logs never do. Calls through a web proxy are judged by the website. With fewer than 5 internal computers in the logs, a named website is never called rare. Two alerts of the same pattern for the same pair of computers are at least a day apart. An internal address is a private one, or one that Zeek marks as local. Backup servers, vulnerability scanners and remote management tools can raise `012` to `017` legitimately.
+Rules `018` and `019` need Zeek HTTP logs, or Suricata HTTP logs with the content type or a program's file name. Rule `020` needs the certificate details in the TLS log.
+
+**Approved computers.** Backup servers, vulnerability scanners and remote management tools do the same things as an intruder. List yours, separated by commas, as addresses or networks no wider than /24 (IPv6 /64):
+
+| Setting | Covers |
+|---|---|
+| `QC_EXPECTED_BACKUP` | `013`, `014` |
+| `QC_EXPECTED_SCANNERS` | `012`, `013`, `014`, and Zeek's own scan notices |
+| `QC_EXPECTED_MANAGEMENT` | `013` to `017` |
+
+Their activity is returned under `expected_activity` instead of raising an alert. Every other rule still applies to them. Anyone who takes over a listed computer gets the same exception, so list as few as possible. A wrong or too wide entry is ignored and reported under `expected_activity_errors`.
+
+Limits: short or irregular sessions that show none of these signs, and beacons to a service that many computers use, are not reported. A successful call to a website is judged only when a log shows the site's name, or shows that it has none. Cisco ASA logs never do. Calls through a web proxy are judged by the website. With fewer than 5 internal computers in the logs, a named website is never called rare. Two alerts of the same pattern for the same pair of computers are at least a day apart. An internal address is a private one, or one that Zeek marks as local. Devices with a self-signed web page opened by address can raise `020`.
 
 ### SigmaHQ detection rules
 

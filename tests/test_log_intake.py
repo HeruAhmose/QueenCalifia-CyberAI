@@ -140,6 +140,15 @@ def wrote(path, name, action="SMB::FILE_WRITE"):
     return zeek("smb_files", dst="10.0.0.9", port=445, path=path, name=name, action=action)
 
 
+def fetched(seconds=0, **kw):
+    return zeek("http", seconds, **{"port": 80, "method": "GET", "uri": "/a", "status_code": 200,
+                                    "resp_mime_types": ["application/x-dosexec"], **kw})
+
+
+def unproven(seconds=0, **kw):
+    return zeek("ssl", seconds, validation_status="self signed certificate", **kw)
+
+
 ADMINS, USERS = {"TargetSid": "S-1-5-32-544"}, {"TargetSid": "S-1-5-32-545"}
 B64 = "QQ" * 12
 LSASS = r"C:\Windows\system32\lsass.exe"
@@ -218,6 +227,13 @@ CASES = [
     ("SIG-NET-016", "zeek", [rpc("IWbemServices", "ExecMethod")], [rpc("IWbemServices", "ExecQuery")]),
     ("SIG-NET-017", "zeek", [wrote("\\\\PC9\\ADMIN$", "x\\a.exe")],
      [wrote("\\\\PC9\\ADMIN$", "a.exe", "SMB::FILE_OPEN"), wrote("\\\\PC9\\docs", "a.exe"), wrote("\\\\PC9\\C$", "a.txt")]),
+    ("SIG-NET-018", "zeek", [fetched()],
+     [fetched(host="downloads.example.com"), fetched(resp_mime_types=["text/html"], dst="198.51.100.21"), fetched(src="203.0.113.7", dst="198.51.100.22")]),
+    ("SIG-NET-019", "zeek", [fetched(), conn(60, "SHR", duration=90.0)],
+     [fetched(), conn(60, duration=9.0), conn(60, duration=90.0, port=80), conn(4000, duration=90.0)]),
+    ("SIG-NET-020", "zeek", [unproven(i * 30) for i in range(10)],
+     [unproven(i * 30) for i in range(9)] + [unproven(i * 30, server_name="intranet.example.com", dst="10.0.0.8") for i in range(20)]
+     + [unproven(i * 300, dst="10.0.0.9") for i in range(20)]),
 ]
 
 

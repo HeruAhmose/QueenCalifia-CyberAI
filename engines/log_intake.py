@@ -6,8 +6,9 @@ and Sysmon events as JSON), ``cloudtrail``, ``entra_signin``, ``okta``, and thos
 
 Limits that callers should know:
 
-* Counting windows use the time in the log, not arrival time. They live in this
-  process only, so several workers each see part of a stream.
+* Counting windows use the time in the log, not arrival time. They live in memory.
+  ``engines/shared_intake.py`` lets the workers of one server count together. Separate
+  servers still count apart.
 * Records are sent to QC by a shipper or an operator. QC does not collect them.
 * A record is ignored when neither the parsers below nor any bundled Sigma rule covers
   it, and rejected when it cannot be read. Both are counted. Nothing is dropped silently.
@@ -28,7 +29,10 @@ from engines.log_fields import (
     MAX_TEXT, REPEATED, LogRecordError, dict_items, _basename, _event, _get, _number, _text, _time,
 )
 from engines.log_sources import CHANGE_RULES, SOURCE_PARSERS
-from engines.network_watch import BEACON, HOST_SWEEP, PORT_SCAN, SPREAD, TUNNEL, NetworkWatch
+from engines.expected_activity import ExpectedActivity
+from engines.network_watch import (
+    BEACON, FOLLOW_UP, HOST_SWEEP, PORT_SCAN, PROGRAM, SPREAD, TUNNEL, UNPROVEN, NetworkWatch,
+)
 from engines.ocsf import to_ocsf
 from engines.sigma_rules import LICENSE_URL, SigmaRule, load_rules
 
@@ -411,7 +415,7 @@ INTAKE_SIGNATURES.update({
 
 # Patterns across many connections: rule ID -> the finding that engines/network_watch.py reports.
 NETWORK_RULES = {"SIG-NET-010": BEACON, "SIG-NET-011": TUNNEL, "SIG-NET-012": PORT_SCAN, "SIG-NET-013": HOST_SWEEP,
-                 "SIG-NET-014": SPREAD}
+                 "SIG-NET-014": SPREAD, "SIG-NET-018": PROGRAM, "SIG-NET-019": FOLLOW_UP, "SIG-NET-020": UNPROVEN}
 
 
 def _found(finding: str) -> Callable[[SecurityEvent], bool]:
@@ -440,11 +444,18 @@ INTAKE_SIGNATURES.update({
                          "A computer ran a WMI method on another computer", _remote("remote_wmi")),
     "SIG-NET-017": _rule("Program Copied to an Admin Share", _C.LATERAL_MOVEMENT, _S.MEDIUM, ["T1021.002", "T1570"],
                          "A computer wrote a program to another computer's administrative share", _remote("program_copied")),
+    "SIG-NET-018": _rule("Program Downloaded From a Bare Address", _C.COMMAND_AND_CONTROL, _S.MEDIUM, ["T1105"],
+                         "An internal computer fetched a program from an address that showed no website name", _found(PROGRAM)),
+    "SIG-NET-019": _rule("Session After a Program Download", _C.COMMAND_AND_CONTROL, _S.HIGH, ["T1105", "T1571"],
+                         "A computer fetched a program from a bare address, then held a session to another port there", _found(FOLLOW_UP)),
+    "SIG-NET-020": _rule("Repeated Sessions With a Self-Signed Certificate", _C.COMMAND_AND_CONTROL, _S.MEDIUM, ["T1573.002"],
+                         "A computer kept opening encrypted sessions to a bare address that proves no identity", _found(UNPROVEN)),
 })
 
 # Once over a threshold, every further event would repeat the same finding.
 _THRESHOLD_RULES = {"Brute Force Attack", "Authentication Failure Spike", "Password Spray", "Repeated MFA Denials",
                     "DNS Tunneling Detected", "Remote Service or Task Created", "Command Run Through Remote WMI", "Program Copied to an Admin Share"}
+_SCAN_NOTICES = {"zeek:Scan::Port_Scan": PORT_SCAN, "zeek:Scan::Address_Scan": HOST_SWEEP}
 _OUTSIDE_FINDINGS = ("sigma:", "suricata:", "zeek:")
 
 
@@ -457,11 +468,11 @@ def _distance_km(a: Tuple[float, float], b: Tuple[float, float]) -> float:
 class LogIntake:
     """Parse a batch, add windowed facts, and run each event through the mesh."""
 
-    def __init__(self, mesh: Any):
+    def __init__(self, mesh: Any, expected: Optional[ExpectedActivity] = None):
         self.mesh = mesh
         mesh.signature_rules.update(INTAKE_SIGNATURES)
         self._lock = threading.Lock()
-        self._network = NetworkWatch()
+        self._network = NetworkWatch(expected or ExpectedActivity())
         self._seen: "OrderedDict[Tuple[str, ...], Any]" = OrderedDict()
         self._signins: "OrderedDict[Tuple[str, str, int], None]" = OrderedDict()
 
@@ -502,6 +513,24 @@ class LogIntake:
                     raw["impossible_travel"] = distance > 500 and distance > 900 * hours
                 if not last or when >= last["when"]:
                     last.update(when=when, at=here)
+
+    def _set_aside_expected(self, event: SecurityEvent) -> None:
+        """Move an approved computer's remote actions and scans out of the alert rules."""
+        raw, source = event.raw_data, event.source_ip or ""
+        action = raw.get("remote_action", "")
+        role = self._network.expected.role(action, source) if action and source else ""
+        if role:
+            del raw["remote_action"]
+            raw.setdefault("expected_activity", {})[action] = f"{role}: {source} did this on {event.dest_ip or 'another computer'}"
+        kept = []
+        for found in event.external_detections:
+            pattern = _SCAN_NOTICES.get(found.get("signature_id", ""), "")
+            role = self._network.expected.role(pattern, source) if pattern and source else ""
+            if role:
+                raw.setdefault("expected_activity", {})[pattern] = f"{role}: {found['description']}"
+            else:
+                kept.append(found)
+        event.external_detections = kept
 
     def _already_read(self, event: SecurityEvent) -> bool:
         """Microsoft writes one sign-in to both the Entra and Microsoft 365 logs, with the same ID."""
@@ -547,12 +576,16 @@ class LogIntake:
         detections: List[Dict[str, Any]] = []
         chains: Dict[Tuple[str, str], Dict[str, Any]] = {}
         repeats = 0
+        approved: List[Dict[str, Any]] = []
         with self._lock:
             parsed_count = len(events)
             events = [event for event in events if not self._already_read(event)]
             for event in events:
                 self._enrich(event)
                 self._network.observe(event)
+                self._set_aside_expected(event)
+                approved += [{"pattern": pattern, "event_time": event.timestamp.isoformat(), "source_ip": event.source_ip, "description": detail}
+                             for pattern, detail in event.raw_data.get("expected_activity", {}).items()]
                 entity = event.source_ip or event.raw_data.get("host", "")
                 result = self.mesh.ingest_event(event)
                 for found in result["detections"]:
@@ -582,6 +615,8 @@ class LogIntake:
             "duplicates": parsed_count - len(events),
             "rejected": len(rejected), "rejected_records": rejected[:20],
             "detections_total": len(detections), "detections": detections[:MAX_REPORTED],
+            "expected_activity_total": len(approved), "expected_activity": approved[:MAX_REPORTED],
+            "expected_activity_errors": list(self._network.expected.errors),
             "repeat_detections_suppressed": repeats, "attack_chains": list(chains.values())[:MAX_REPORTED],
             **({"ocsf_events": [to_ocsf(event) for event in events]} if include_ocsf else {}),
         }

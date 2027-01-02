@@ -16,9 +16,10 @@ import statistics
 from collections import OrderedDict, deque
 from datetime import timedelta
 from functools import lru_cache
-from typing import Any, Callable, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.tamerian_mesh import SecurityEvent
+from engines.expected_activity import ExpectedActivity
 
 MAX_TRACKED = 50_000
 MAX_DETAILED = 10_000  # For tables whose entries hold many values.
@@ -45,6 +46,12 @@ _SCAN_SPAN, _SCAN_PORTS, _SWEEP_HOSTS, _SWEEP_WEB_HOSTS = 300, 20, 20, 50
 _SPREAD_SPAN, _SPREAD_HOSTS = 600, 10
 # What a finding is called in an event's ``network_findings``.
 BEACON, TUNNEL, PORT_SCAN, HOST_SWEEP, SPREAD = "beacon", "dns_tunnel", "port_scan", "host_sweep", "smb_spread"
+PROGRAM, FOLLOW_UP, UNPROVEN = "bare_program", "session_after_program", "self_signed_sessions"
+
+# A program fetched from a bare address, then a session this long to the same address within the hour.
+_FOLLOW_SPAN, _FOLLOW_SECONDS = 3600, 45
+# This many encrypted sessions to one bare address whose certificate nobody vouches for.
+_UNPROVEN_SPAN, _UNPROVEN_SESSIONS = 600, 10
 
 
 _INSIDE = [ipaddress.ip_network(n) for n in (
@@ -97,7 +104,10 @@ def _note(seen: Dict[Any, float], item: Any, when: float, span: float, limit: in
 
 
 class NetworkWatch:
-    def __init__(self) -> None:
+    def __init__(self, expected: Optional[ExpectedActivity] = None) -> None:
+        self.expected = expected or ExpectedActivity({})
+        self._programs = _Table()   # (source, target) -> [time, port] of a program fetched from a bare address
+        self._unproven = _Table(MAX_DETAILED)   # (source, target, port) -> recent sessions with a self-signed certificate
         self._calls = _Table(MAX_DETAILED)      # (source, target, port) -> recent start times
         self._minutes = _Table(MAX_DETAILED)    # the same key -> recent minutes with a call
         self._users = _Table()      # target address or domain -> up to _RARE + 1 sources
@@ -133,6 +143,8 @@ class NetworkWatch:
                 self._names[target] = base_domain(name) if name else ""
             if name:
                 self._used_by(base_domain(name), source)
+            elif raw.get("program") or raw.get("self_signed"):
+                self._bare_address(event, raw, source, target, when)
         elif target and raw.get("opened") is not None:
             # Other records, such as file-sharing details, describe a connection that is logged separately.
             self._connection(event, raw, source, target, raw["opened"])
@@ -152,7 +164,8 @@ class NetworkWatch:
             return
         self._told.touch(key, float)
         self._told[key] = when
-        raw.setdefault("network_findings", {})[finding] = detail
+        role = self.expected.role(finding, source)
+        raw.setdefault("expected_activity" if role else "network_findings", {})[finding] = f"{role}: {detail}" if role else detail
 
     def _connection(self, event: SecurityEvent, raw: Dict[str, Any], source: str, target: str, when: float) -> None:
         port = event.dest_port or 0
@@ -163,6 +176,11 @@ class NetworkWatch:
         if not inside or not single:
             return  # Strangers probing from the internet are constant and not actionable.
         protocol = str(event.protocol or "").lower()
+        fetched = self._programs.get((source, target))
+        # A sensor that sees one direction calls a working session failed, so only its length counts here.
+        if fetched and port != fetched[1] and 0 <= when - fetched[0] <= _FOLLOW_SPAN and (raw.get("lasted") or 0) >= _FOLLOW_SECONDS:
+            self._report(raw, FOLLOW_UP, source, target, when, f"{source} fetched a program from {target}, which showed no website name, "
+                         f"then kept a connection to its port {port} open for {raw['lasted']:.0f} seconds")
         if raw.get("failed") and port not in _REGULAR_PORTS and protocol in ("tcp", "udp", ""):
             self._scan(raw, source, target, port, target_inside, when)
         elif port == 445 and target_inside and not self._was_told(SPREAD, source, "", when):
@@ -172,6 +190,22 @@ class NetworkWatch:
         # HTTP/3 websites use QUIC, which runs over UDP.
         if (protocol == "tcp" or "quic" in raw.get("app", "")) and port not in _REGULAR_PORTS:
             self._beacon(raw, source, target, port, when, lambda: target not in self._proxies and self._is_rare(raw, target, port))
+
+    def _bare_address(self, event: SecurityEvent, raw: Dict[str, Any], source: str, target: str, when: float) -> None:
+        """A program or a self-signed certificate from an address that no log has given a name."""
+        if not (_place(source)[0] or "local_source" in raw) or self._names.get(target) or self._used_by(target, source) > _RARE:
+            return
+        port = event.dest_port or 0
+        if raw.get("program"):
+            self._programs.touch((source, target), list)
+            self._programs[source, target] = [when, port]
+            self._report(raw, PROGRAM, source, target, when, f"{source} fetched a program from {target} port {port}, which showed no website name")
+        elif not self._was_told(UNPROVEN, source, target, when):
+            recent = self._unproven.touch((source, target, port), lambda: deque(maxlen=_UNPROVEN_SESSIONS))
+            recent.append(when)
+            if len(recent) == _UNPROVEN_SESSIONS and when - recent[0] <= _UNPROVEN_SPAN:
+                self._report(raw, UNPROVEN, source, target, when, f"{source} opened {_UNPROVEN_SESSIONS} encrypted sessions to {target} port {port} within "
+                             "10 minutes. Its certificate is self-signed and it showed no website name")
 
     def _scan(self, raw: Dict[str, Any], source: str, target: str, port: int, target_inside: bool, when: float) -> None:
         # A reported pattern is not counted again that day, which keeps a flood cheap.
@@ -190,6 +224,8 @@ class NetworkWatch:
     def _through_proxy(self, raw: Dict[str, Any], source: str, when: float) -> None:
         """Every website shares the proxy's address, so judge the website that was asked for."""
         site = raw.get("domain") or (re.match(r"https?://([\d.]+)", raw.get("url", "")) or [None, ""])[1]
+        if _is_address(site) and raw.get("program") and (_place(source)[0] or "local_source" in raw) and self._used_by(site, source) <= _RARE:
+            self._report(raw, PROGRAM, source, site, when, f"{source} fetched a program from {site} through a web proxy, by address instead of a website name")
         if site:
             place = site if _is_address(site) else base_domain(site)
             self._used_by(place, source)
