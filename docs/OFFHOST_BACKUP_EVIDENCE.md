@@ -128,6 +128,16 @@ review and retain:
 
 If the external mount is later removed, the historical evidence remains valid for the copy that was proven at that time, but future backup freshness should be handled as a separate policy rather than rewriting the old evidence.
 
+## Recorded evidence (January 2027)
+
+The gate is satisfied by the quantum-safe backup of January 2, 2027 (UTC), held in Azure Files. The record is `backup.january_2027_offsite_evidence` in `config/sovereign-edge-deployment-state.json`.
+
+- **Checked from local files:** the archive was uploaded, downloaded again and found identical, and it is locked only with a hybrid key.
+- **Reported by the operator:** the backup opened on a second computer, and the recovery key is kept in a different building. The date the key was moved there is not recorded.
+- **Not shown:** a full host restore, storage that prevents deletion, or a backup of the PostgreSQL database, which is separate.
+
+The evidence files stay outside this public repository. This record does not authorize the runtime.
+
 ## Failure behavior
 
 Any source manifest mismatch, same-filesystem or same-physical-disk destination, unapproved mount type, mount ambiguity, destination collision, copy hash mismatch, or evidence-copy hash mismatch aborts the procedure.

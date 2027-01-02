@@ -35,6 +35,13 @@ def test_reviewed_recovery_records_accepted(backup):
     (("local_sqlite_preservation_evidence", "immutable_retention_verified"), True),
     (("local_sqlite_preservation_evidence", "readback_job_id"), "wrong-job"),
     (("local_sqlite_preservation_evidence", "unexpected_claim"), True),
+    (("january_2027_offsite_evidence",), None),
+    (("january_2027_offsite_evidence", "archive_sha256"), "c" * 64),
+    (("january_2027_offsite_evidence", "encryption"), "X25519"),
+    (("january_2027_offsite_evidence", "second_computer_decryption", "evidence_origin"), "independently-verified"),
+    (("january_2027_offsite_evidence", "recovery_key_custody", "moved_on"), "2027-01-01"),
+    (("january_2027_offsite_evidence", "full_host_restore_verified"), True),
+    (("january_2027_offsite_evidence", "database_included"), True),
 ])
 def test_altered_recovery_record_rejected(backup, path, value):
     candidate = copy.deepcopy(backup)
