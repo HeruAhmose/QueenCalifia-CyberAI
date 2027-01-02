@@ -29,10 +29,8 @@ export default function TabScroller({ children, ...props }) {
     return () => observer.disconnect();
   }, [children, measure]);
 
-  const move = (direction) => row.current.scrollBy({
-    left: direction * row.current.clientWidth * 0.7,
-    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-  });
+  // Moved directly: a smooth scroll can start late or be dropped while the dashboard is busy drawing.
+  const move = (direction) => { row.current.scrollLeft += direction * row.current.clientWidth * 0.7; };
 
   const overflowing = room.left || room.right;
   return (
