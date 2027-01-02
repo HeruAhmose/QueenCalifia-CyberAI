@@ -350,8 +350,8 @@ if backup.get("local_encrypted_host_state_backup_sha256") != "dc0d9c8eda6dcbbbdc
     raise SystemExit("local encrypted host-state backup digest mismatch")
 if backup.get("off_host_encrypted_copy_required") is not True:
     raise SystemExit("off-host encrypted copy must remain required")
-if backup.get("off_host_encrypted_copy_verified") is not False or backup.get("off_host_evidence_path") is not None or backup.get("off_host_evidence_sha256") is not None:
-    raise SystemExit("off-host copy gate must remain open until independent storage proof exists")
+if backup.get("off_host_encrypted_copy_verified") is not True or backup.get("off_host_evidence_path") != "QC-Recovery-Evidence/Host-State-20270102T012439Z-85268042/cloud-verification.json" or backup.get("off_host_evidence_sha256") != "9a959fde9222b9de3661b2887a9ee981aa76efca1cf0e1a74c50c4e55d528cc8":
+    raise SystemExit("off-host copy gate must match the reviewed January 2027 evidence")
 
 try:
     run_path(str(ROOT / "scripts/ci/recovery_evidence_contract.py"))["verify_recovery_evidence"](backup)
@@ -388,4 +388,4 @@ required_disposition = {
 if loss.get("disposition_review_evidence") != required_disposition:
     raise SystemExit("Render formal disposition requires exact reviewed evidence and bounded operator approval")
 
-print("Sovereign Edge guard verified: final Windows host and host-bound Valkey authority evidence are recorded; local encrypted backup is verified; Render loss is formally dispositioned without migration; BIOS/UPS/off-host/authorized-runtime/cutover gates remain closed")
+print("Sovereign Edge guard verified: final Windows host and host-bound Valkey authority evidence are recorded; local and off-site encrypted backups are verified; Render loss is formally dispositioned without migration; BIOS/UPS/authorized-runtime/cutover gates remain closed")

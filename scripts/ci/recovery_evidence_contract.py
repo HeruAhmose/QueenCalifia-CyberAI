@@ -1,4 +1,4 @@
-"""Pin the reviewed December recovery records, not production authorization.
+"""Pin the reviewed December 2026 and January 2027 recovery records, not production authorization.
 
 This is an exact ledger consistency check. It does not read or authenticate the
 private evidence originals, verify custody, or establish disaster recovery.
@@ -50,6 +50,34 @@ EXPECTED_RECOVERY = {'december_recovery_evidence': {'schema': 'queen-califia-azu
                                         'production_migration_verified': False,
                                         'live_restore_performed': False,
                                         'immutable_retention_verified': False}}
+
+# Opening on a second computer and key custody are the operator's own report.
+EXPECTED_RECOVERY['january_2027_offsite_evidence'] = {'schema': 'queen-califia-host-state-oauth-readback-v2',
+ 'verification_sha256': '9a959fde9222b9de3661b2887a9ee981aa76efca1cf0e1a74c50c4e55d528cc8',
+ 'verified_at_utc': '2027-01-02T01:26:37Z',
+ 'archive_name': 'edge-state-20270102T012506Z.pq.tar.age',
+ 'archive_sha256': '5c4f3f279d46e9cf05140603f87fb05c6e6360e90eb3ab4c3b500b3f2fe5d96d',
+ 'archive_bytes': 275453211,
+ 'encryption': 'mlkem768x25519',
+ 'recipient_file_sha256': 'b1b56d932cee3323bdc0413ef5d2b5a916e1978fec5b72f7b18f81c8a360078a',
+ 'transport': 'azure-files-https',
+ 'authentication': 'Microsoft Entra ID via Azure CLI',
+ 'upload_job_id': 'ed40bcdf-fecc-394b-4d74-f3a1a7e5ce7c',
+ 'readback_job_id': 'a3acc42c-bf27-b248-6e41-569249b4e799',
+ 'readback_identical': True,
+ 'storage_policy_reviewed': True,
+ 'authorization_marker_absent': True,
+ 'second_computer_decryption': {'evidence_origin': 'operator-reported',
+                                'reported_on': '2027-01-01',
+                                'result': 'QC_OPENED=PASS',
+                                'different_computer': True},
+ 'recovery_key_custody': {'evidence_origin': 'operator-reported',
+                          'reported_on': '2027-01-01',
+                          'separate_building': True,
+                          'moved_on': None},
+ 'full_host_restore_verified': False,
+ 'immutable_retention_verified': False,
+ 'database_included': False}
 
 
 def verify_recovery_evidence(backup: dict) -> None:

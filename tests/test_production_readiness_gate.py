@@ -88,7 +88,6 @@ def test_current_authorization_state_is_fail_closed() -> None:
     assert gates == {
         "host.bios_restore_after_power_loss_verified",
         "host.ups_verified",
-        "backup.off_host_encrypted_copy_verified",
     }
     assert "host.provisioned" not in gates
     assert "queue.authority_verified" not in gates
