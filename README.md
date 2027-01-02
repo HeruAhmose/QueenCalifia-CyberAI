@@ -2,9 +2,13 @@
 
 **Sovereign agent platform for cybersecurity, market intelligence, forecasting, and adaptive operator workflows**
 
-Version 4.3 | Tamerian Materials | Proprietary
+Version 4.3 | Owned by Jonathan Peoples | Personal use | Proprietary
 
 ---
+
+## Ownership and use
+
+Queen Califia is owned by Jonathan Peoples, an individual, and is maintained for personal, non-commercial use. Its place in TRAI below is a shared story and design, not ownership by another entity. See [LICENSE](LICENSE).
 
 ## Part of TRAI
 
@@ -129,8 +133,8 @@ python cli.py quantum
 | Persona | Visibility | Purpose |
 |---------|-----------|---------|
 | Cyber Guardian | Public | Threat analysis, vulnerability assessment, security architecture |
-| Research Companion | Public | Market data, economic indicators, company filings analysis |
-| Quant Lab | Internal (admin) | Experiments, signal ensembles, paper trading, quantum research |
+| Research Companion | Public | Market data, economic indicators, company filings analysis ([personal use only](#market-research-is-personal-use-only)) |
+| Quant Lab | Internal (admin) | Experiments, signal ensembles, paper trading, quantum research ([personal use only](#market-research-is-personal-use-only)) |
 
 ### Chat safety gate
 
@@ -150,6 +154,18 @@ QC does NOT browse random web pages. All market data comes from a whitelist:
 | Nasdaq Data Link | Market datasets | 96% | data.nasdaq.com (key required) |
 
 Every fetched datum is stamped with source + timestamp + SHA-256 hash.
+
+### Market research is personal use only
+
+Since January 1, 2027, QC's market data, forecasting, and quant features are for the owner's personal, non-commercial research. They are not offered as a product or service.
+
+- Market data and research results are not sold, shared, or published, including in this repository.
+- Research runs on the owner's own computer. It places no orders.
+- An adapter in the table above is not permission to use its source. Each provider's terms apply, and some need written consent first.
+- Kraken needs written consent: its [terms](https://www.kraken.com/legal/global-terms) restrict scripts and third-party applications. The adapter is still in the code as the fallback for crypto snapshots, so don't request crypto snapshots until consent is in place.
+- ECB rates may be reused free of charge with the credit "Source: ECB statistics." and unmodified figures, under the [ESCB reuse policy](https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html).
+
+This statement describes intended use. It does not by itself qualify anyone for a provider's personal-use license.
 
 ## LLM Evolution Path
 
@@ -185,6 +201,7 @@ See [Cognitive runtime integration](docs/COGNITIVE_RUNTIME_INTEGRATION.md) for t
 ## What This Is NOT
 
 - NOT a live trading engine
+- NOT a commercial market-data, forecasting, or trading service
 - NOT a guaranteed prediction system
 - NOT an uncontrolled self-modifying AI
 - NOT investment advice (research and analysis only)
@@ -420,5 +437,5 @@ python -m playwright install chromium
 
 ---
 
-*Queen Califia CyberAI — Designed and built by Jonathan Peoples at Tamerian Materials*
+*Queen Califia CyberAI — Designed, built, and owned by Jonathan Peoples*
 *Proprietary · github.com/HeruAhmose/QueenCalifia-CyberAI*

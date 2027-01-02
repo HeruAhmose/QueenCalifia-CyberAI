@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 
-LABEL maintainer="Tamerian Materials - Jon"
+LABEL maintainer="Jonathan Peoples"
 LABEL description="Queen Califia Quantum CyberAI - Defense-Grade Cybersecurity Platform"
 
 # Security: use a deterministic numeric non-root runtime identity so

@@ -95,7 +95,7 @@ def print_banner():
     ║   🛡  QUEEN CALIFIA CyberAI  v4.0                        ║
     ║   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━                        ║
     ║   Autonomous Threat Intelligence Platform                 ║
-    ║   Tamerian Materials • Defense-Grade Security             ║
+    ║   Jonathan Peoples • Personal Use                         ║
     ║                                                           ║
     ║   ⚡ One-Command Scan + Fix    🧬 Self-Evolving           ║
     ║   🕷  Spider Web Mesh          🧠 Self-Learning           ║

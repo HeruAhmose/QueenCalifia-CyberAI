@@ -234,4 +234,4 @@ The learning cycle connects all three cores:
 
 ---
 
-*Queen Califia CyberAI — Designed and built by Jonathan Peoples at Tamerian Materials*
+*Queen Califia CyberAI — Designed, built, and owned by Jonathan Peoples*
