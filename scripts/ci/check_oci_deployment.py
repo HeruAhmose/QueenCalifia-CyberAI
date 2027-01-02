@@ -59,7 +59,7 @@ require(
     "QC_CELERY_BROKER_URL",
     "QC_CELERY_RESULT_BACKEND",
 )
-require(BACKUP.read_text(encoding="utf-8"), "postgres:18-alpine", "QC_DATABASE_DIRECT_URL", "-pooler.")
+require(BACKUP.read_text(encoding="utf-8"), "postgres:18-alpine", "QC_DATABASE_DIRECT_URL", "-pooler.", "qc_require_quantum_safe", "qc_encrypt_quantum_safe")
 require(RESTORE.read_text(encoding="utf-8"), "postgres:18-alpine", "QC_RESTORE_DATABASE_URL", "zero public base tables")
 
 topology = json.loads(TOPOLOGY.read_text(encoding="utf-8"))

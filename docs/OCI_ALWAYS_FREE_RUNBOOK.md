@@ -114,6 +114,8 @@ CI migration tests are contract evidence, not production migration evidence.
 
 ## 6. Encrypted backup and independent restore
 
+Backups need a quantum-safe key and age 1.3 or later. See [quantum-safe backups](QUANTUM_SAFE_BACKUPS.md).
+
 Back up the real Neon authority through its direct TLS endpoint:
 
 ```bash

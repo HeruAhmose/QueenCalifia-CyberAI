@@ -30,6 +30,7 @@ jobs:
         run: |
           bash -n scripts/edge/bootstrap-ubuntu.sh
           bash -n scripts/edge/generate-valkey-mtls.sh
+          bash -n scripts/quantum-safe-age.sh
           bash -n scripts/edge/backup-postgres.sh
           bash -n scripts/edge/restore-postgres.sh
           bash -n scripts/edge/backup-host-state.sh

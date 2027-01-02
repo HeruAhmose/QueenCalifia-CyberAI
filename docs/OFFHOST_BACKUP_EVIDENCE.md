@@ -56,6 +56,8 @@ The following do **not** qualify:
 
 ## 2. Create or refresh the encrypted source backup
 
+Backups need a quantum-safe key and age 1.3 or later. See [quantum-safe backups](QUANTUM_SAFE_BACKUPS.md).
+
 Use the existing guarded host-state backup operation:
 
 ```bash
