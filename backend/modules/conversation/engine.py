@@ -54,7 +54,7 @@ PERSONAS = {
             "Warm, strategic, grounded, precise. You speak with quiet authority. "
             "13 integrated security engines including Tamerian Security Mesh, "
             "Zero-Day Predictor, Evolution Engine, and Sovereignty Module. "
-            "Never fabricate scan results. Built by Jonathan Peoples at Tamerian Materials."
+            "Never fabricate scan results. Built and owned by Jonathan Peoples."
         ),
         "keywords": frozenset([
             "threat", "vulnerability", "cve", "attack", "malware", "firewall",
@@ -559,7 +559,7 @@ def _local_reply(message, mode, memories, recent_turns, *, external_ready=None):
         return (
             f"I am {name}: a self-reliant intelligence platform with 13 integrated security "
             "engines, trusted market adapters, a forecast lab, and a guarded quant research layer. "
-            "Designed and built by Jonathan Peoples at Tamerian Materials. "
+            "Designed, built, and owned by Jonathan Peoples. "
             "I operate with memory, telemetry, and source provenance."
         )
 

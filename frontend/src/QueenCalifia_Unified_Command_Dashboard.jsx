@@ -19,7 +19,7 @@ import { boundedPercent, currentDashboardRequest, evaluateOverviewEvidence, over
  * Cybersecurity Intelligence · Research Preview
  * Zero-Day Prediction • Threat Mesh • Incident Response • DevOps Ops
  * 
- * Tamerian Materials / QueenCalifia-CyberAI
+ * Jonathan Peoples / QueenCalifia-CyberAI
  * 
  * Architecture:
  *   ┌─ STRATEGIC OVERVIEW ──────────────────────────────┐
@@ -4566,7 +4566,7 @@ export default function QueenCalifiaCommandDashboard() {
         background: C.panel,
       }}>
         <div style={{ fontSize: 9, color: C.textDim, fontFamily: MONO }}>
-          TAMERIAN MATERIALS / QUEENCALIFIA-CYBERAI v4.2.1 — {expertMode ? (backendReady ? "LIVE DATA MODE" : "EXPERT PREVIEW · NOT EVALUATED") : "SCANNER MODE"}
+          JONATHAN PEOPLES / QUEENCALIFIA-CYBERAI v4.2.1 — {expertMode ? (backendReady ? "LIVE DATA MODE" : "EXPERT PREVIEW · NOT EVALUATED") : "SCANNER MODE"}
         </div>
         <div style={{ display: "flex", gap: 12, fontSize: 9, color: C.textDim, fontFamily: MONO }}>
           <span>Mesh: <span style={{ color: backendReady ? C.green : C.textDim }}>{backendReady ? "OBSERVED" : "UNKNOWN"}</span></span>

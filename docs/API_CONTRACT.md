@@ -19,6 +19,8 @@ Conversation with LLM brain (mode: cyber/research/lab). Public in the current Re
 ## GET /api/chat/memories
 List user memories. Public in the current Render profile; requires API auth in strict mode.
 
+> The market and forecast endpoints below are for the owner's [personal, non-commercial research](../README.md#market-research-is-personal-use-only). "Public" describes how an endpoint is authenticated. It is not permission to offer, share, or publish the data.
+
 ## GET /api/market/snapshot?asset_type=&symbol=
 Unified market snapshot. Types: crypto, forex, stock, macro. Public in the current Render profile; requires API auth in strict mode.
 
